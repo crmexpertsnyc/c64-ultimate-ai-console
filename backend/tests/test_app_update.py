@@ -8,6 +8,7 @@ from types import SimpleNamespace
 import httpx
 
 from app.services.app_update import AppUpdate, _version_tuple
+from app.version import VERSION
 
 
 def _upd(repo, handler):
@@ -40,5 +41,5 @@ def test_same_version_and_errors():
 def test_update_endpoints(app_client):
     with app_client() as client:
         st = client.get("/api/system/update").json()
-        assert st["version"] == "0.5.0" and "command" in st
+        assert st["version"] == VERSION and "command" in st
         assert client.post("/api/system/update/apply").status_code == 403    # not this computer, no password
