@@ -19,7 +19,7 @@ async def ask_json(ask, system: str, user: str, *, search: str | None = None, co
     """Returns (reply, web results). Raises AskError with a user-friendly message."""
     provider = ask.provider
     if not provider.configured:
-        raise AskError("This needs an AI model — set one up under Settings → AI assistant")
+        raise AskError("This needs an AI model — add your Claude API key under Settings → AI assistant")
     results: list[dict[str, str]] = []
     if search and ask.web_search_on:
         try:
@@ -27,6 +27,7 @@ async def ask_json(ask, system: str, user: str, *, search: str | None = None, co
         except AskError as exc:
             log.info("web search for %s failed: %s", what, exc)
     if results:
+        provider = ask.answering("brave")
         user += "\n\nNumbered web search results:\n" + "\n".join(
             f"[{n}] {r['title']}\n{r['description'][:300]}" for n, r in enumerate(results, 1))
     st = ask.settings

@@ -40,7 +40,7 @@ class EnrichAllBody(BaseModel):
 @router.post("/api/library/details", summary="Fill in details for the whole library (runs in the background)")
 async def fill_all(body: EnrichAllBody | None = None, c: Container = Depends(get_container)):
     if not c.ask.provider.configured:
-        raise HTTPException(409, "This needs an AI model — set one up under Settings → AI assistant")
+        raise HTTPException(409, "This needs an AI model — add your Claude API key under Settings → AI assistant")
     return c.enrich.start_all(only_missing=body.onlyMissing if body else True)
 
 
@@ -256,11 +256,34 @@ async def game_progress(game_id: int, body: ProgressBody, c: Container = Depends
         raise _fail(exc) from exc
 
 
+class DeviceProgressBody(BaseModel):
+    force: bool = Field(False, description="Read even though a disk is in a drive (the player knows nothing is loading)")
+
+
+async def _reading_is_unsafe(c: Container) -> str | None:
+    """"launching" / "disk" when a memory read could cut a load short, else None. Asks only for the drive list."""
+    from app.ultimate.client import UltimateError
+    if c.launcher.current_job():
+        return "launching"
+    try:
+        drives = await c.device.refresh_drives()
+    except UltimateError:
+        drives = c.device.drive_list
+    # Drives A and B only matter with a disk in; the software drive and printer always have something to transfer.
+    return "disk" if any(d.enabled and (d.mounted or d.id not in ("a", "b")) for d in drives) else None
+
+
 @router.post("/api/device/progress", summary="Real C64: read the screen and update scores / achievements")
-async def device_progress(c: Container = Depends(get_container)):
-    """The console reads the real C64's screen itself (read-only), so these scores can't be typed in."""
+async def device_progress(body: DeviceProgressBody | None = None, c: Container = Depends(get_container)):
+    """The console reads the real C64's screen itself (read-only), so these scores can't be typed in.
+
+    Each read halts the C64's CPU for a moment, and a disk load that is running then ends early without an error.
+    The firmware doesn't say when a drive is busy, so while a disk is in a drive nothing is read unless asked to."""
     from app.api.device import screen_sample
     game_id = c.launcher.session.game_id
+    paused = await _reading_is_unsafe(c)
+    if paused == "launching" or (paused and not (body and body.force)):
+        return {"gameId": game_id, "metrics": {}, "unlocked": [], "newBest": None, "sample": None, "paused": paused}
     sample = await screen_sample(c)
     if not game_id:
         return {"gameId": None, "metrics": {}, "unlocked": [], "newBest": None, "sample": sample}

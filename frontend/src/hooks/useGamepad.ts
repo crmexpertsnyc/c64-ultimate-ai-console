@@ -29,6 +29,22 @@ function readPad(pad: Gamepad): Set<PadAction> {
   return held
 }
 
+/** Everything held on any controller: joystick adapters show up as two, and either can be the one in use. */
+function readPads(joystick: boolean): Set<PadAction> {
+  const held = new Set<PadAction>()
+  for (const pad of navigator.getGamepads?.() ?? []) {
+    if (!pad?.connected) continue
+    const one = readPad(pad)
+    // A raw joystick (public/emulator/gamepad-map.js) has no known second button: every main button is plain fire.
+    if (joystick && (pad as Gamepad & { remapped?: boolean }).remapped && one.delete('b')) one.add('a')
+    one.forEach((a) => held.add(a))
+  }
+  return held
+}
+
+/** Pages where the gamepad is the C64's joystick instead of moving around the app. */
+const JOYSTICK_PAGES = ['/stream', '/controller']
+
 function focusables(): HTMLElement[] {
   const root = document.querySelector('.modal') ?? document.querySelector('.shell') ?? document.body
   return Array.from(root.querySelectorAll<HTMLElement>(
@@ -83,7 +99,7 @@ const JOY: Partial<Record<PadAction, string>> = { up: 'up', down: 'down', left: 
 
 /**
  * Gamepad support (couch mode). By default it navigates the app. Components can claim actions
- * (remote Ultimate menu). On the Display page with firmware that supports network input, the pad
+ * (remote Ultimate menu). On the C64 Screen and Controller pages with firmware that supports network input, the pad
  * becomes the C64 joystick (press/release follow the real buttons).
  */
 export function useGamepad({ joystickMode, joystickPort, singleFire = false, onConnect }: {
@@ -139,10 +155,10 @@ export function useGamepad({ joystickMode, joystickPort, singleFire = false, onC
     }
 
     const loop = () => {
-      const pad = Array.from(navigator.getGamepads?.() ?? []).find((p) => p && p.connected) ?? null
-      const held = pad ? readPad(pad) : new Set<PadAction>()
       const now = performance.now()
-      const { joystickMode: joy, path } = state.current
+      const { joystickMode, path } = state.current
+      const joy = joystickMode && JOYSTICK_PAGES.includes(path)
+      const held = readPads(joy)
       if (path.startsWith('/emulate/')) {
         // The emulator reads the gamepad itself; app navigation would fight it.
         releaseJoystick()
@@ -151,7 +167,7 @@ export function useGamepad({ joystickMode, joystickPort, singleFire = false, onC
         return
       }
 
-      if (joy && path === '/stream') {
+      if (joy) {
         // Joystick passthrough: mirror the pad onto the C64 joystick.
         const want = new Set([...held].map((a) => JOY[a]).filter(Boolean)
           .map((j) => (state.current.singleFire && j!.startsWith('fire') ? 'fire' : j)) as string[])

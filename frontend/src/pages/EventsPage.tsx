@@ -88,7 +88,7 @@ export function EventsPage() {
   const [whenId, setWhenId] = useState('')
   const [from, setFrom] = useState('')
   const [to, setTo] = useState('')
-  const [homeFirst, setHomeFirst] = useState(() => { try { return localStorage.getItem('c64.eventsHomeFirst') !== '0' } catch { return true } })
+  const [homeFirst, setHomeFirst] = useState(() => { try { return localStorage.getItem('c64.eventsHomeOnTop') === '1' } catch { return false } })
   const [q, setQ] = useState('')
   const [past, setPast] = useState(false)
   const [showHidden, setShowHidden] = useState(false)
@@ -101,7 +101,7 @@ export function EventsPage() {
       home_first: homeFirst, ...dateWindow(whenId, from, to) })
       .then(setData).catch((e) => toast(errorMessage(e), 'error'))
   }, [type, country, q, past, showHidden, region, scope, homeFirst, whenId, from, to, toast])
-  useEffect(() => { try { localStorage.setItem('c64.eventsHomeFirst', homeFirst ? '1' : '0') } catch { /* private mode */ } }, [homeFirst])
+  useEffect(() => { try { localStorage.setItem('c64.eventsHomeOnTop', homeFirst ? '1' : '0') } catch { /* private mode */ } }, [homeFirst])
   useEffect(() => { const t = window.setTimeout(load, q ? 300 : 0); return () => window.clearTimeout(t) }, [load, q, news?.at])
 
   const months = useMemo(() => {
@@ -178,7 +178,7 @@ export function EventsPage() {
       <header className="page-head">
         <div>
           <h1>📅 Retro events</h1>
-          <p className="muted">Retro gaming expos, vintage computer festivals, conferences, demoparties and meetups — {data?.homeCountry ?? 'your country'} first, then the world.
+          <p className="muted">Retro gaming expos, vintage computer festivals, conferences, demoparties and Commodore meetups from around the world, by date. ⭐ marks {data?.homeCountry ?? 'your country'}.
             {' '}<Link to="/settings#updates">🔄 Updated automatically</Link>.
             {st?.csdbAt ? ` CSDb checked ${new Date(st.csdbAt).toLocaleString([], { dateStyle: 'short', timeStyle: 'short' })}.` : ''}</p>
         </div>
@@ -249,6 +249,11 @@ export function EventsPage() {
 
       <div className="ev-filters">
         <div className="ev-filter-row">
+          <div className="seg" role="group" aria-label="Where">
+            {([['', '🌍 Worldwide'], ['abroad', `✈ Outside the ${data?.homeCountry ?? 'home country'}`], ['home', `⭐ ${data?.homeCountry ?? 'Home'}`]] as const).map(([id, label]) => (
+              <button key={id} className={`seg-btn ${country === id ? 'on' : ''}`} onClick={() => { setCountry(id); setRegion('') }}>{label}</button>
+            ))}
+          </div>
           <div className="seg" role="group" aria-label="Which events">
             <button className={`seg-btn ${scope === '' ? 'on' : ''}`} onClick={() => setScope('')}>All retro</button>
             <button className={`seg-btn ${scope === 'commodore' ? 'on' : ''}`} onClick={() => setScope('commodore')}>Commodore & scene</button>
@@ -273,6 +278,7 @@ export function EventsPage() {
         <div className="ev-filter-row">
           <select value={country} onChange={(e) => { setCountry(e.target.value); setRegion('') }} aria-label="Country">
             <option value="">🌍 All countries</option>
+            {data && <option value="abroad">✈ Outside the {data.homeCountry}</option>}
             {data && <option value="home">⭐ {data.homeCountry} ({data.homeCount})</option>}
             {data?.countries.filter((c) => c !== data.homeCountry).map((c) => <option key={c} value={c}>{c}</option>)}
           </select>
@@ -283,7 +289,7 @@ export function EventsPage() {
             </select>
           )}
           <input type="search" placeholder="Search events, cities…" value={q} onChange={(e) => setQ(e.target.value)} />
-          {!country && <label className="ev-toggle small"><input type="checkbox" checked={homeFirst} onChange={(e) => setHomeFirst(e.target.checked)} /> ⭐ {data?.homeCountry ?? 'Home'} first</label>}
+          {!country && <label className="ev-toggle small"><input type="checkbox" checked={homeFirst} onChange={(e) => setHomeFirst(e.target.checked)} /> ⭐ List {data?.homeCountry ?? 'home'} first</label>}
           <label className="ev-toggle small"><input type="checkbox" checked={past} onChange={(e) => setPast(e.target.checked)} /> Past events</label>
           {(data?.hiddenCount ?? 0) > 0 && (
             <label className="ev-toggle small"><input type="checkbox" checked={showHidden} onChange={(e) => setShowHidden(e.target.checked)} /> Hidden ({data?.hiddenCount})</label>

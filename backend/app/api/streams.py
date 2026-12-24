@@ -40,9 +40,13 @@ async def stream_control(kind: Literal["video", "audio"], action: Literal["start
         raise HTTPException(502, str(exc)) from exc
 
 
+def _simulated_frame(sim) -> bytes:  # noqa: ANN001
+    return render_text_frame(sim.lines, pointer=sim.pointer if sim.mouse_attached else None)
+
+
 def _current_jpeg(c: Container) -> bytes | None:
     if c.device.simulator is not None:
-        return render_text_frame(c.device.simulator.lines)
+        return _simulated_frame(c.device.simulator)
     return c.device.streams.latest_jpeg()
 
 
@@ -133,7 +137,7 @@ async def video_ws(ws: WebSocket, fps: int = 50):
             if c.device.simulator is not None:
                 await asyncio.sleep(0.2)
                 t0 = time.time()
-                jpeg = await asyncio.to_thread(render_text_frame, c.device.simulator.lines)
+                jpeg = await asyncio.to_thread(_simulated_frame, c.device.simulator)
                 meta = {"n": int(t0 * 5), "complete": t0 * 1000, "assemblyMs": 0.0, "srcFps": 5.0}
             else:
                 try:
@@ -280,6 +284,63 @@ async def joystick_ws(ws: WebSocket):
         for port in touched:
             with contextlib.suppress(Exception):
                 await c.device.inputs.set_joystick([], port)
+
+
+@router.websocket("/ws/mouse")
+async def mouse_ws(ws: WebSocket):
+    """Live mouse for the trackpad and the captured mouse. The client sends
+    {"ops": [["move", 3, -1], ["press", "left"], ["wheel", 1]]}; moves are merged and paced for the firmware.
+    Buttons are released and the mouse is unplugged when the socket closes."""
+    from app.ultimate.mouse import LiveMouse, Mouse
+
+    c: Container = ws.app.state.container
+    await ws.accept()
+    async with c.audit.action("ui", "input.mouse.live", "live mouse started"):
+        pass
+    inputs = c.device.inputs
+    live = LiveMouse(Mouse(inputs), lambda detail: ws.send_json({"type": "error", "detail": detail}))
+    try:
+        while True:
+            msg = await ws.receive_json()
+            if c.device.inputs is not inputs:                   # settings changed: start over on the new device
+                await ws.close()
+                break
+            ops = msg.get("ops") if isinstance(msg, dict) else None
+            for op in ops[:64] if isinstance(ops, list) else []:
+                with contextlib.suppress(ValueError):
+                    live.push(op)
+    except (WebSocketDisconnect, RuntimeError, ValueError):
+        pass
+    finally:
+        await live.close()
+
+
+@router.websocket("/ws/keyboard")
+async def keyboard_ws(ws: WebSocket):
+    """Live typing for the full-screen desktop. The client sends what is held after every change,
+    {"key": "commodore+c"}, {"key": ""} for nothing. Everything is released when the socket closes.
+    Keys are not written to the activity log: they can be anything, passwords included."""
+    from app.ultimate.keyboard import LiveKeyboard
+
+    c: Container = ws.app.state.container
+    await ws.accept()
+    async with c.audit.action("ui", "input.keyboard.live", "live keyboard started"):
+        pass
+    inputs = c.device.inputs
+    live = LiveKeyboard(inputs, lambda detail: ws.send_json({"type": "error", "detail": detail}))
+    try:
+        while True:
+            msg = await ws.receive_json()
+            if c.device.inputs is not inputs:                   # settings changed: start over on the new device
+                await ws.close()
+                break
+            if isinstance(msg, dict):
+                with contextlib.suppress(ValueError):
+                    live.push(msg.get("key"))
+    except (WebSocketDisconnect, RuntimeError, ValueError):
+        pass
+    finally:
+        await live.close()
 
 
 @router.websocket("/ws")

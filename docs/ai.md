@@ -14,15 +14,17 @@ text → rule parser (deterministic) ──UNKNOWN──▶ LLM → JSON → Int
 
 | `AI_PROVIDER` | Endpoint | Example `AI_BASE_URL` |
 |---|---|---|
-| `none` | — (default, rules only) | |
+| `anthropic` | `{base}/v1/messages` + API key (**default**) | leave empty |
+| `none` | — (AI off, rules only) | |
 | `vllm` | `{base}/chat/completions` | `http://dgx-spark:8000/v1` |
 | `ollama` | `{base}/api/chat` with `format: json` | `http://localhost:11434` |
 | `openwebui` | `{base}/chat/completions` + API key | `http://host:3000/api` |
 | `openai` | `{base}/chat/completions` | any OpenAI‑compatible server |
-| `anthropic` | `{base}/v1/messages` + API key | `https://api.anthropic.com` (default) |
 
-Local/private providers are the intended default; the UI marks a provider as *local* when its URL is on a
-private network. **Settings → Test provider** lists the server's models and checks that `AI_MODEL` exists.
+Claude is the app's AI, with `claude-opus-5-6` as the default model. Enter a Claude API key under **Settings → AI
+assistant**; use is billed to that API account. **Test Claude** checks the key and model for free. Without a key the
+app works, with the AI features off. The other providers can only be chosen in `.env`; saving a key or model on the
+Settings page switches back to Claude.
 
 ## Vision mode (experimental)
 
@@ -38,19 +40,33 @@ It is off unless `VISION_ENABLED=true`, and each session must be started explici
 with a goal ("press whatever starts the game"). MCP clients cannot start it. Treat it as a prototype:
 quality depends entirely on the vision model.
 
-## Ask mode (questions, with optional Brave web search)
+## Ask mode (questions, with optional web search)
 
 The command bar understands questions as well as commands: "what are the best C64 shoot 'em ups?",
 "research the best Epyx games", "tell me about The Last Ninja", "is Summer Games multiplayer?". Click
 **▶ Do** to switch it to **💬 Ask** to force question mode.
 
 * The configured AI model answers (`POST /api/ask`, also reachable as intent `ASK`).
-* With a **Brave Search API key** (Settings → AI assistant → Brave Search API key, stored as a secret)
-  the question is searched on the web first and the model answers from the results, citing them [1] [2].
-  Without a key, or if the search fails, it answers from its own knowledge and says so.
+* **Web search for your questions** (Settings → AI assistant) has three choices:
+  * **Brave Search** (`WEB_SEARCH_ENGINE=brave`, needs `BRAVE_API_KEY`): the app runs one search and Claude answers from
+    the result summaries. $5 per 1,000 searches.
+  * **Claude search** (`WEB_SEARCH_ENGINE=claude`): Claude searches with the Claude key and reads the pages, at most
+    `WEB_SEARCH_MAX` searches per question. $10 per 1,000 searches, plus the tokens it reads. Only pages its searches
+    returned are shown as sources.
+  * **No web search** (`ASK_WEB_SEARCH=false`).
+  Answers cite their sources [1] [2]. If a search isn't possible, the answer says so.
+* `WEB_SEARCH_MODEL` is the Claude model for answers that use web results; blank = `AI_MODEL`. Guides, details, picks and
+  event research search only with Brave, and use this model too.
 * Every game the answer names is matched to your library, else to the Assembly64 catalog, and shown
   with **📺 On my C64 / 💻 In browser** buttons.
 * Asking never performs a machine action — playing is always a separate click.
+
+### What it costs
+
+Each answer shows its estimated cost, the question box shows what a question usually costs, and Settings shows this
+month's total for every AI feature. `app/ai/costs.py` works these out from the tokens and searches Claude reports, the
+Brave searches made, and list prices (`PRICES_AS_OF`; update them there). The Claude Console and the Brave dashboard have
+the real bill. Counting starts with the first request after this feature was installed.
 
 ### Games from other sources (itch.io, CSDb, Lemon64)
 
@@ -63,7 +79,7 @@ Lemon64**) — the console searches those sites (needs the Brave key) and shows 
 * **itch.io** — **▶ Play on itch.io ↗** (the game's browser build, on itch) or **🛒 Get it on itch.io ↗**
   (buy / name your price / download). itch.io pages cannot be embedded, and buying there supports the developer.
 * **Lemon64** — link to the game page.
-* **⬆ Add downloaded file** / Library → **⬆ Add game file** (or drag & drop): .prg .d64 .crt .t64 .g64 .tap
+* **⬆ Add downloaded file** / Library → **⬆ Add game file** (or drag & drop): .prg .d64 .crt .t64 .p00 .g64 .tap
   .zip … go to `DATA_DIR/imports/` and play like any other title. The same file is never added twice.
 
 Automatic downloads are only ever made from CSDb; everything else is a link you open.
@@ -177,10 +193,18 @@ player count, command format), but it can't verify game trivia.
 
 ## 🤖 AI on the real C64
 
-The **C64 Screen** page now has an *AI assist* bar whenever the C64 Ultimate is connected. Every 2 seconds the console reads the
+The **C64 Screen** page now has an *AI assist* bar whenever the C64 Ultimate is connected. (On firmware 1.1.0 it is
+off until you turn it on, because reading memory there closes the Ultimate's own menu.) Every 2 seconds the console reads the
 real machine's screen from its memory (`GET /api/device/screen/sample`, built on the Ultimate's read-only `machine:readmem` —
 nothing is ever written). It finds the screen the way the VIC-II does ($DD00/$D018, text vs bitmap from $D011) and falls back to
 $0288 if the I/O area isn't visible. It then runs the same startup analyzer as Browser Play:
+
+**Disks.** Every read halts the C64's CPU for a moment, and a disk load running at that time ends early without an error
+([1541ultimate issue 1120](https://github.com/GideonZ/1541ultimate/issues/1120), confirmed on a C64 Ultimate with firmware 1.2.1).
+The firmware doesn't say when a drive is busy, so the assist pauses while a game is being launched and while a disk is in a
+drive. **Check once** reads the screen one time; **Keep reading** turns the 2-second reading on until you press **Pause for
+loading**. Real drives connected to the C64 can't be detected. Launching a disk game reads nothing during the load either:
+`RUN` is queued in the C64's keyboard buffer before the load starts.
 
 - **▶ Next: X — press it.** The console presses the key itself when it can:
   - joystick directions and fire go through the joystick bridge;

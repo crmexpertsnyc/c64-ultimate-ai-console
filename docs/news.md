@@ -5,8 +5,9 @@ The console checks these feeds every 30 minutes (Settings: `NEWS_MONITOR`, on by
 | Source | What | In the app |
 |---|---|---|
 | CSDb latest releases | New games, cracks, demos, intros, music and graphics from the scene | ▶ 💻 play in the browser or 📺 on the C64 with one click. The file is downloaded from CSDb into the library; only files hosted on CSDb can be added this way. |
-| itch.io (tag: Commodore 64) | Homebrew games | ▶ On itch.io ↗: play, buy or support the developer there |
-| Indie Retro News (C64 label) | News articles | Summary, plus a link to the article |
+| itch.io, worldwide (newest, new & popular, tag C64), plus Psytronik's and Protovision's pages | Homebrew games | ▶ On itch.io ↗: play, buy or support the developer there |
+| Publishers' shops (🛍 Game Store, below) | New physical releases, once a day | 🛍 Buy ↗ on the publisher's site |
+| Indie Retro News, RetroGamerNation, Commodore Spain, RetroMagazine World (Italy), Games That Weren't and Time Extension (UK), RetroRGB (US), TPUG (Canada), Individual Computers (Germany), demoparty.net and others. General retro sites are filtered to Commodore stories | News articles | Summary, plus a link to the article |
 | YouTube: 27 channels (list in `app/services/news.py` → `FEEDS`). C64-only: Protovision, RetroGamerNation, FREEZE64, The Highlander C64 Gaming, Retro C64 Gaming, C64 Television, Commodore-64 longplays, Transmission64 Demoparty, EverythingSid, Official Commodore. Filtered: Retro Recipes, 8-Bit Show And Tell, Shallan, Chicken 64, Commodore Realm, Linus Åkesson, The 8-Bit Guy, Jan Beta, ChinnyVision, 20th Century Gaming, Adrian's Digital Basement, MonroeWorld, Noel's Retro Lab, The Retro Hour | Videos (kept for a year) | 🎬 Watched in the app with YouTube's privacy-enhanced player. Channels that aren't only about the C64 are filtered to videos that mention it. Shorts are skipped. |
 
 - **New-item alerts:** new items appear as a 🆕 badge on **What's new** in the menu and as a short pop-up message.
@@ -19,7 +20,8 @@ Each source's own numbers are used:
 - **CSDb:** downloads, comments, votes and the 0–10 user rating, read from the release page.
   - CSDb shows the average only after 8 votes, but the vote count is visible before then.
   - The rating is weighted by how many votes it has, so 3 votes of 10 don't beat 100 votes of 9.5.
-- **itch.io:** number of ratings and the star average.
+- **itch.io:** number of ratings, the star average, and the place on its worldwide "new & popular" list.
+- **Publishers' shops:** they share no sales numbers, so their games have no popularity and show under Newest.
 - **YouTube:** views and likes (included in the channel feed).
 
 Because downloads and views aren't on the same scale, each item gets a **percentile within its own source**. "🔥 Top 5%"
@@ -36,3 +38,24 @@ API:
 - `GET /api/news/new?since=`
 - `GET|POST /api/news/digest`
 - `POST /api/news/{id}/add` → `{gameId}`
+
+**🌍 Where this comes from**, at the bottom of the page, lists every source with its country.
+
+## 🛍 Game Store
+
+C64 games on sale, read once a day (or with **Check prices now**): cover, price, format and stock, with search and filters
+by publisher, country and format. **Buy ↗** opens the seller's own page: the console takes no payment and earns nothing.
+
+| Shop | Country |
+|---|---|
+| itch.io developers (paid C64 games) | Worldwide |
+| Psytronik, Bitmap Soft, Thalamus Digital, RGCD, The Future Was 8 Bit | United Kingdom |
+| Protovision, poly.play | Germany |
+| Double Sided Games | Canada |
+
+Knights of Bytes, Cronosoft, K&A Plus and EveryGameGoing are linked only: they have no readable product list, or refuse
+or block automated readers. "Best sellers first" uses itch.io's own best-seller list, mixed with a game from each publisher
+in turn. If a shop can't be reached, its last known list stays. To add a shop, add it to `SHOPS` in
+`app/services/game_store.py` (Big Cartel and WooCommerce shops need only that one entry).
+
+API: `GET /api/store`, `POST /api/store/refresh`

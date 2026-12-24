@@ -40,7 +40,7 @@ export function ControlsCard({ game, compact = false }: { game: Game; compact?: 
           <table className="keys-table">
             <tbody>
               <tr><td>Joystick</td><td>Arrow keys · gamepad D-pad · touch</td></tr>
-              <tr><td>Fire</td><td>Space · gamepad A, B or Y</td></tr>
+              <tr><td>Fire</td><td>Space · gamepad A, B or Y · any main button on a USB joystick</td></tr>
               <tr><td>Y/N, letters, Enter</td><td>Type normally (also while playing)</td></tr>
               <tr><td>RUN/STOP</td><td>Ctrl+R · on-screen button</td></tr>
               <tr><td>C= (Commodore)</td><td>Ctrl</td></tr>

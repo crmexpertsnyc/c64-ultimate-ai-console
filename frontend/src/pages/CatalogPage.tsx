@@ -127,8 +127,9 @@ export function CatalogPage() {
 
       {cfg && !cfg.configured && (
         <div className="banner banner-warn">
-          The Assembly64 catalog needs a <strong>Client-Id</strong> it accepts (unknown ids are rejected with HTTP 464).
-          Spiffy firmware uses <code>Spiffy</code>. Set it below.
+          Catalog search is off because no <strong>Client-Id</strong> is set yet. Nothing is wrong with your C64. Enter one under
+          "Catalog settings" at the bottom of this page. Assembly64 only accepts ids it knows: Spiffy firmware, for example,
+          identifies itself as <code>Spiffy</code>. Use one you are allowed to use.
         </div>
       )}
 

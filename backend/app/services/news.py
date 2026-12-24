@@ -5,8 +5,9 @@ Feeds (all public RSS / Atom, read-only):
 * CSDb latest releases — every new scene release (games, demos, music, graphics, tools) with its type, group,
   screenshot and download. Releases whose file is hosted on CSDb can be added to the library and played
   (💻 in the browser, 📺 on the C64) with one click — the download goes through ``ImportService.import_url``.
-* itch.io newest games tagged Commodore 64 — homebrew; played / bought on itch.io (new tab).
-* Indie Retro News (C64 label) — news articles.
+* itch.io newest and most popular games tagged Commodore 64, worldwide — homebrew; played / bought on itch.io (new tab).
+* News sites from several countries (some filtered to C64 stories).
+* Publishers' shops: new physical releases, added by ``game_store``.
 * YouTube channels about the C64 — videos, watched right in the app (privacy-enhanced embed).
 
 A background loop checks every ``INTERVAL`` seconds; new items are announced on the event hub ("news").
@@ -34,6 +35,8 @@ from app.models.db import NewsItem
 
 from .ai_json import ask_json, strs
 from .ask import AskError
+from .game_store import LABELS as STORE_LABELS
+from .game_store import SHOPS
 from .imports import DOWNLOAD_HOSTS, IMPORT_EXT
 
 log = logging.getLogger("c64.news")
@@ -48,24 +51,46 @@ C64_WORDS = re.compile(r"\b(c64|c-64|commodore\s*64|commodore|1541|sid\s*chip|si
                        r"c64u|thec64|kernal|cbm|breadbin|petscii)\b", re.I)
 
 FEEDS: list[dict[str, Any]] = [
-    {"source": "csdb", "label": "CSDb", "kind": "release", "url": "https://csdb.dk/rss/latestreleases.php"},
-    {"source": "itch", "label": "itch.io", "kind": "release", "url": "https://itch.io/games/newest/tag-commodore-64.xml"},
+    {"source": "csdb", "label": "CSDb", "kind": "release", "country": "Worldwide",
+     "url": "https://csdb.dk/rss/latestreleases.php"},
+    {"source": "itch", "label": "itch.io", "kind": "release", "country": "Worldwide",
+     "url": "https://itch.io/games/newest/tag-commodore-64.xml"},
+    # "ranked": the order of the list is itch.io's own popularity, across all countries
+    {"source": "itch", "label": "itch.io: new & popular", "kind": "release", "country": "Worldwide", "ranked": True,
+     "url": "https://itch.io/games/new-and-popular/tag-commodore-64.xml"},
+    {"source": "itch", "label": "itch.io: tag C64", "kind": "release", "country": "Worldwide",
+     "url": "https://itch.io/games/newest/tag-c64.xml"},
     {"source": "indieretronews", "label": "Indie Retro News", "kind": "news",
      "url": "https://www.indieretronews.com/feeds/posts/default/-/C64?alt=rss"},
-    {"source": "psytronik", "label": "Psytronik (itch.io)", "kind": "release",
+    {"source": "psytronik", "label": "Psytronik (itch.io)", "kind": "release", "country": "United Kingdom",
      "url": "https://itch.io/games/by-psytronik.xml"},
-    {"source": "protovision-itch", "label": "Protovision (itch.io)", "kind": "release",
+    {"source": "protovision-itch", "label": "Protovision (itch.io)", "kind": "release", "country": "Germany",
      "url": "https://itch.io/games/by-protovision.xml"},
+    # "filter": only stories that mention the C64 / Commodore
+    {"source": "retrogamernation", "label": "RetroGamerNation", "kind": "news", "url": "https://www.retrogamernation.com/feed"},
+    {"source": "commodorespain", "label": "Commodore Spain", "kind": "news", "country": "Spain", "filter": True,
+     "url": "https://www.commodorespain.es/feed/"},
+    {"source": "retromagazine", "label": "RetroMagazine World", "kind": "news", "country": "Italy", "filter": True,
+     "url": "https://www.retromagazine.net/feed/"},
+    {"source": "gtw", "label": "Games That Weren't", "kind": "news", "country": "United Kingdom", "filter": True,
+     "url": "https://www.gamesthatwerent.com/feed/"},
+    {"source": "timeextension", "label": "Time Extension", "kind": "news", "country": "United Kingdom", "filter": True,
+     "url": "https://www.timeextension.com/feeds/latest"},
+    {"source": "retrorgb", "label": "RetroRGB", "kind": "news", "country": "United States", "filter": True,
+     "url": "https://retrorgb.com/feed"},
     {"source": "oasisbbs", "label": "The Oasis BBS", "kind": "news", "url": "https://theoasisbbs.com/feed/"},
     {"source": "commodore", "label": "Commodore", "kind": "news", "url": "https://commodore.net/feed/"},
     {"source": "freeze64", "label": "FREEZE64", "kind": "news", "url": "https://freeze64.com/feed/"},
     {"source": "protovision", "label": "Protovision", "kind": "news",
      "url": "https://www.protovision.games/wordpress/category/english/feed/"},
-    {"source": "tpug", "label": "TPUG (Toronto PET Users Group)", "kind": "news", "url": "https://www.tpug.ca/feed/"},
-    {"source": "icomp", "label": "Individual Computers", "kind": "news", "url": "https://shop.icomp.de/share/rss_icomp_english.xml"},
+    {"source": "tpug", "label": "TPUG (Toronto PET Users Group)", "kind": "news", "country": "Canada",
+     "url": "https://www.tpug.ca/feed/"},
+    {"source": "icomp", "label": "Individual Computers", "kind": "news", "country": "Germany",
+     "url": "https://shop.icomp.de/share/rss_icomp_english.xml"},
     {"source": "reddit-c64", "label": "Reddit r/c64", "kind": "news", "url": "https://www.reddit.com/r/c64/new/.rss"},
     {"source": "vcf", "label": "Vintage Computer Federation", "kind": "news", "url": "https://vcfed.org/feed/"},
-    {"source": "demoparty-news", "label": "demoparty.net", "kind": "news", "url": "https://www.demoparty.net/news.xml"},
+    {"source": "demoparty-news", "label": "demoparty.net", "kind": "news", "country": "Worldwide",
+     "url": "https://www.demoparty.net/news.xml"},
     # YouTube: "c64only" channels are about the C64 anyway; the others are filtered with C64_WORDS
     {"source": "youtube:commodore", "label": "Official Commodore", "kind": "video", "c64only": True,
      "url": "https://www.youtube.com/feeds/videos.xml?channel_id=UCVtHSIwgtd_ahsmNwCP9W5g"},
@@ -116,7 +141,8 @@ FEEDS: list[dict[str, Any]] = [
     {"source": "youtube:monroeworld", "label": "MonroeWorld", "kind": "video",
      "url": "https://www.youtube.com/feeds/videos.xml?channel_id=UCEHlQAWyRwVOunhw6FyHKdA"},  # Commodore hardware
 ]
-LABELS = {f["source"]: f["label"] for f in FEEDS}
+LABELS = {**STORE_LABELS, **{f["source"]: f["label"] for f in reversed(FEEDS)}}   # (a source's first feed names it)
+ITCH = ("itch", "psytronik", "protovision-itch")      # sources whose items are itch.io pages
 
 # CSDb release type → category shown in the app ("C64 Crack" releases are cracked games)
 _CSDB_CATEGORY = [
@@ -323,16 +349,17 @@ def raw_score(source: str, stats: dict[str, Any] | None) -> float | None:
         quality = _bayes(stats.get("rating"), stats.get("votes", 0), 6.5) - 6.5
         return (math.log1p(stats.get("downloads", 0)) + 1.5 * math.log1p(stats.get("comments", 0))
                 + 1.5 * math.log1p(stats.get("votes", 0)) + 0.8 * quality)
-    if source == "itch":
+    if source in ITCH:
         quality = _bayes(stats.get("stars"), stats.get("ratings", 0), 3.5) - 3.5
-        return 2.0 * math.log1p(stats.get("ratings", 0)) + 1.5 * quality
+        listed = 3.0 * max(0.0, 1 - (stats["rank"] - 1) / 40) if stats.get("rank") else 0.0   # itch.io's popular list
+        return 2.0 * math.log1p(stats.get("ratings", 0)) + 1.5 * quality + listed
     if source.startswith("youtube:"):
         return math.log1p(stats.get("views", 0)) + 0.5 * math.log1p(stats.get("likes", 0))
     return None
 
 
 def _group(source: str) -> str:
-    return "youtube" if source.startswith("youtube:") else source
+    return "youtube" if source.startswith("youtube:") else "itch" if source in ITCH else source
 
 
 def _percentiles(values: dict[int, float]) -> dict[int, float]:
@@ -401,6 +428,8 @@ class NewsService:
             items = parse_youtube(xml, feed["label"], bool(feed.get("c64only")))
         else:
             items = parse_rss(xml, feed["kind"])
+        if feed.get("filter"):
+            items = [i for i in items if C64_WORDS.search(f"{i['title']} {i['summary'] or ''}")]
         for i in items:
             i["source"] = feed["source"]
         return items
@@ -413,13 +442,16 @@ class NewsService:
                 results = await asyncio.gather(*(self._one(f) for f in FEEDS), return_exceptions=True)
                 errors: dict[str, str] = {}
                 items: list[dict[str, Any]] = []
+                ranks: dict[str, int] | None = None
                 for feed, r in zip(FEEDS, results, strict=True):
                     if isinstance(r, BaseException):
                         errors[feed["label"]] = f"{type(r).__name__}: {str(r)[:120]}"
                         log.info("news feed %s failed: %s", feed["label"], errors[feed["label"]])
                     else:
                         items.extend(r)
-                added = self._store(items)
+                        if feed.get("ranked"):
+                            ranks = {i["guid"]: n for n, i in enumerate(r, 1)}
+                added = self.store_items(items, ranks)
                 self.state.update(checkedAt=datetime.now(UTC).isoformat(), errors=errors, added=len(added))
                 if added:
                     self.digest = None
@@ -429,7 +461,7 @@ class NewsService:
             finally:
                 self.state["running"] = False
 
-    def _store(self, items: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    def store_items(self, items: list[dict[str, Any]], ranks: dict[str, int] | None = None) -> list[dict[str, Any]]:
         fields = {c.name for c in NewsItem.__table__.columns} - {"id", "fetched_at", "game_id"}
         added = []
         with self.sf() as s:
@@ -456,6 +488,13 @@ class NewsService:
                                      NewsItem.kind != "video").delete(synchronize_session=False)
             s.query(NewsItem).filter(NewsItem.published_at < video_cutoff, NewsItem.kind == "video").delete(
                 synchronize_session=False)
+            s.flush()
+            if ranks is not None:                                         # places on itch.io's popular list, as of now
+                for n in s.scalars(select(NewsItem).where(NewsItem.source.in_(ITCH))):
+                    place = ranks.get(n.guid)
+                    if place != (n.stats or {}).get("rank"):
+                        rest = {k: v for k, v in (n.stats or {}).items() if k != "rank"}
+                        n.stats = {**rest, "rank": place} if place else rest
             s.commit()
         self.rank()
         return added
@@ -471,7 +510,7 @@ class NewsService:
         now = datetime.now(UTC)
         with self.sf() as s:
             rows = s.scalars(select(NewsItem).where(
-                NewsItem.kind == "release", NewsItem.source.in_(("csdb", "itch")),
+                NewsItem.kind == "release", NewsItem.source.in_(("csdb", *ITCH)),
                 NewsItem.published_at > now - timedelta(days=STATS_DAYS))).all()
             due = []
             for n in rows:
@@ -492,6 +531,8 @@ class NewsService:
             with self.sf() as s:
                 n = s.get(NewsItem, item_id)
                 if n:
+                    if (n.stats or {}).get("rank"):
+                        stats["rank"] = n.stats["rank"]
                     n.stats, n.stats_at = stats, datetime.now(UTC)
                     s.commit()
                     done += 1
@@ -565,7 +606,10 @@ class NewsService:
 
     def status(self) -> dict[str, Any]:
         return {**self.state, "intervalMinutes": INTERVAL // 60,
-                "feeds": [{"source": f["source"], "label": f["label"], "kind": f["kind"]} for f in FEEDS]}
+                "feeds": [{"source": f["source"], "label": f["label"], "kind": f["kind"], "country": f.get("country")}
+                          for f in FEEDS]
+                + [{"source": f"store:{x['key']}", "label": x["name"], "kind": "release", "country": x["country"]}
+                   for x in SHOPS if x["key"] != "itch"]}
 
     def get(self, item_id: int) -> NewsItem | None:
         with self.sf() as s:

@@ -4,7 +4,7 @@ import { CapabilityTable } from '../components/CapabilityTable'
 import { Spinner, Stat } from '../components/common'
 import { FolderPicker } from '../components/FolderPicker'
 import { useLive } from '../hooks/useLive'
-import { api, errorMessage } from '../services/api'
+import { api, errorMessage, type FoundUltimate } from '../services/api'
 
 const STEPS = ['Welcome', 'Device', 'Password', 'Test', 'Library', 'Scan', 'Done']
 
@@ -22,13 +22,43 @@ export function SetupWizard() {
   const [error, setError] = useState<string | null>(null)
   const [paths, setPaths] = useState<string[]>([])
   const [simulated, setSimulated] = useState(false)
+  const [finding, setFinding] = useState(false)
+  const [search, setSearch] = useState<{ found: FoundUltimate[]; searched: string[] } | null>(null)
+  const [findError, setFindError] = useState<string | null>(null)
 
-  const runTest = async () => {
+  const find = async () => {
+    setFinding(true)
+    setSearch(null)
+    setFindError(null)
+    try {
+      setSearch(await api.findUltimates())
+    } catch (e) {
+      setFindError(errorMessage(e))
+    } finally {
+      setFinding(false)
+    }
+  }
+
+  const pick = (d: FoundUltimate) => {
+    setHost(d.host)
+    setPort(80)
+    setProtocol('http')
+    setHasPassword(d.passwordRequired)
+    setPassword('')
+    if (d.passwordRequired) {
+      setStep(2)
+    } else {
+      setStep(3)
+      void runTest({ host: d.host, port: 80, protocol: 'http', password: '' })
+    }
+  }
+
+  const runTest = async (d = { host: host.trim(), port, protocol, password: hasPassword ? password : '' }) => {
     setBusy(true)
     setError(null)
     setTest(null)
     try {
-      const r = await api.testConnection(host.trim(), port, hasPassword ? password : '', protocol)
+      const r = await api.testConnection(d.host, d.port, d.password, d.protocol)
       setTest(r)
       if (!r.ok) setError(r.authRequired ? 'The Ultimate rejected the password (HTTP 403).' : r.error ?? 'Connection failed')
     } catch (e) {
@@ -102,7 +132,7 @@ export function SetupWizard() {
             <p>This console controls your Commodore 64 Ultimate over its documented network API. It never touches
               firmware, FPGA images or your files.</p>
             <div className="row-actions big">
-              <button className="btn btn-primary btn-lg" onClick={() => setStep(1)}>Connect my C64 Ultimate</button>
+              <button className="btn btn-primary btn-lg" onClick={() => { setStep(1); void find() }}>Connect my C64 Ultimate</button>
               <button className="btn btn-lg" onClick={useSimulator} disabled={busy}>Try simulation mode</button>
             </div>
           </div>
@@ -111,8 +141,31 @@ export function SetupWizard() {
         {step === 1 && (
           <form className="wizard-body" onSubmit={(e) => { e.preventDefault(); setStep(2) }}>
             <h2>Where is your C64 Ultimate?</h2>
-            <p className="muted">Find the IP address in the Ultimate menu under network settings. Make sure the web/REST
-              service is enabled.</p>
+            <div className="find-box" aria-live="polite">
+              {finding && <p><Spinner /> Looking for it on your network… (a few seconds)</p>}
+              {findError && <p className="error-text">The search didn't work: {findError}</p>}
+              {search && search.found.length > 0 && (
+                <ul className="find-list">
+                  {search.found.map((d) => (
+                    <li key={d.host}>
+                      <div>
+                        <strong>{d.confirmed ? d.product || 'Ultimate' : 'Possible match'}</strong> <span className="mono">{d.host}</span>
+                        <div className="muted">{d.confirmed
+                          ? [d.hostname, d.firmwareVersion && `firmware ${d.firmwareVersion}`].filter(Boolean).join(' · ')
+                          : 'Asks for a password: an Ultimate with a network password, or another device'}</div>
+                      </div>
+                      <button type="button" className={`btn ${d.confirmed ? 'btn-primary' : ''}`} onClick={() => pick(d)}>Use this one</button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+              {search && !search.found.length && (
+                <p>No Ultimate found{search.searched.length > 0 && <> on <span className="mono">{search.searched.join(', ')}</span></>}.
+                  Is it switched on, connected to this network, and is its web/REST service enabled?</p>
+              )}
+              {!finding && <button type="button" className="btn btn-sm" onClick={find}>Search again</button>}
+            </div>
+            <p className="muted">Or type its address: it's in the Ultimate menu under network settings.</p>
             <div className="form-grid">
               <label className="field field-wide"><span>IP address or hostname</span>
                 <input autoFocus value={host} onChange={(e) => setHost(e.target.value)} placeholder="192.168.1.64" required /></label>
@@ -166,7 +219,7 @@ export function SetupWizard() {
             {caps && <CapabilityTable caps={caps} compact />}
             <div className="row-actions">
               {!simulated && <button className="btn" onClick={() => setStep(error?.includes('403') ? 2 : 1)}>Back</button>}
-              {!simulated && <button className="btn" onClick={runTest} disabled={busy}>Retry</button>}
+              {!simulated && <button className="btn" onClick={() => runTest()} disabled={busy}>Retry</button>}
               {simulated
                 ? <button className="btn btn-primary" onClick={() => setStep(4)}>Next</button>
                 : <button className="btn btn-primary" disabled={!test?.ok || busy} onClick={saveDevice}>Save & continue</button>}
@@ -195,7 +248,7 @@ export function SetupWizard() {
         {step === 5 && (
           <div className="wizard-body">
             <h2>Scanning…</h2>
-            {scan?.running !== false ? <p><Spinner /> Looking for D64, D71, D81, G64, G71, PRG, CRT, T64, SID and MOD files…</p> : (
+            {scan?.running !== false ? <p><Spinner /> Looking for D64, D71, D81, G64, G71, PRG, CRT, T64, P00, SID and MOD files…</p> : (
               <>
                 {scan.error && <div className="banner banner-bad">{scan.error}</div>}
                 <ul>{scan.results.map((r: any) => (

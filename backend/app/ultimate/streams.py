@@ -124,7 +124,8 @@ def frame_to_jpeg(frame: bytes, height: int, quality: int = 80, scale: int = 2) 
     return buf.getvalue()
 
 
-def render_text_frame(lines: list[str], label: str = "SIMULATED", fmt: str = "JPEG") -> bytes:
+def render_text_frame(lines: list[str], label: str = "SIMULATED", fmt: str = "JPEG",
+                      pointer: list[int] | None = None) -> bytes:
     """Synthesise a C64-looking frame (for SIMULATE_C64) as JPEG (or PNG)."""
     img = Image.new("RGB", (WIDTH, PAL_HEIGHT), PALETTE[14])
     draw = ImageDraw.Draw(img)
@@ -132,6 +133,9 @@ def render_text_frame(lines: list[str], label: str = "SIMULATED", fmt: str = "JP
     for i, line in enumerate(lines[:25]):
         draw.text((32, 36 + i * 8 - 1), line[:40], fill=PALETTE[14])
     draw.text((4, 4), label, fill=PALETTE[1])
+    if pointer:                         # the mouse, once something has moved it
+        x, y = 32 + pointer[0], 36 + pointer[1]
+        draw.polygon([(x, y), (x, y + 11), (x + 3, y + 8), (x + 8, y + 8)], fill=PALETTE[1], outline=PALETTE[0])
     img = img.resize((WIDTH * 2, PAL_HEIGHT * 2), Image.NEAREST)
     buf = io.BytesIO()
     if fmt.upper() == "PNG":

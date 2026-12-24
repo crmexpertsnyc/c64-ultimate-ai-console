@@ -203,8 +203,11 @@ async def emulator_files(game_id: int, c: Container = Depends(get_container)):
         g = s.get(Game, game_id)
         if not g:
             raise HTTPException(404, "game not found")
-        files = [{"mediaId": m.id, "name": Path(m.path).name, "format": m.format.lower(), "disk": m.disk_number,
-                  "url": f"/api/media/{m.id}/file/{Path(m.path).name}"}
+        def name(m) -> str:  # noqa: ANN001 - a P00 is served as the program inside it
+            return Path(m.path).stem + ".prg" if m.format.lower() == "p00" else Path(m.path).name
+
+        files = [{"mediaId": m.id, "name": name(m), "format": m.format.lower(), "disk": m.disk_number,
+                  "url": f"/api/media/{m.id}/file/{name(m)}"}
                  for m in g.media
                  if m.storage == "local" and not m.missing and m.format.lower() in EMULATOR_FORMATS]
         if not files:
@@ -267,19 +270,25 @@ async def emulator_bundle(game_id: int, c: Container = Depends(get_container)):
 @router.api_route("/api/media/{media_id}/file/{name}", methods=["GET", "HEAD"], include_in_schema=False)
 async def media_file(media_id: int, name: str, c: Container = Depends(get_container)):
     """Serve one local game file (read-only) to the browser emulator. Only files the library indexed."""
-    from fastapi.responses import FileResponse
+    from fastapi.responses import FileResponse, Response
 
+    from app.library.media import p00_extract_prg
     from app.models.db import Media
 
     with c.sf() as s:
         m = s.get(Media, media_id)
         if not m or m.storage != "local" or m.missing or m.format.lower() not in EMULATOR_FORMATS:
             raise HTTPException(404, "not found")
-        path = Path(m.path)
+        path, fmt = Path(m.path), m.format.lower()
     if not path.is_file():
         raise HTTPException(404, "file is missing")
-    return FileResponse(path, media_type="application/octet-stream",
-                        headers={"Cache-Control": "private, max-age=86400"})
+    headers = {"Cache-Control": "private, max-age=86400"}
+    if fmt == "p00":
+        try:
+            return Response(p00_extract_prg(path.read_bytes())[1], media_type="application/octet-stream", headers=headers)
+        except ValueError as exc:
+            raise HTTPException(409, str(exc)) from exc
+    return FileResponse(path, media_type="application/octet-stream", headers=headers)
 
 
 # --------------------------------------------------------- browser emulator saves

@@ -25,7 +25,7 @@ from typing import Any
 
 from sqlalchemy.orm import sessionmaker
 
-from app.library.media import DiskImage, t64_extract_prg
+from app.library.media import DiskImage, p00_extract_prg, t64_extract_prg
 from app.library.repository import LibraryRepository, game_to_dict
 from app.models.db import Game, Media
 from app.ultimate.input import InputUnsupported
@@ -63,12 +63,14 @@ class LaunchJob:
     error: str | None = None
     started_at: float = field(default_factory=time.time)
     finished_at: float | None = None
+    load_seconds: float = 0.0       # estimate: the disk is still loading for this long after the launch
 
     def to_dict(self) -> dict[str, Any]:
         d = asdict(self)
         d["gameId"] = d.pop("game_id")
         d["startedAt"] = d.pop("started_at")
         d["finishedAt"] = d.pop("finished_at")
+        d["loadSeconds"] = round(d.pop("load_seconds"))
         return d
 
 
@@ -103,6 +105,8 @@ def resolve_method(game: Game, media: Media) -> str:
         return "mod"
     if fmt == "t64":
         return "t64_extract"
+    if fmt == "p00":
+        return "p00_extract"
     if fmt in DISK_FORMATS:
         return "mount_and_load"
     raise LaunchError(f"don't know how to launch format {fmt}")
@@ -281,6 +285,12 @@ class Launcher:
             name, prg = t64_extract_prg(Path(path).read_bytes())
             await self._step(job, f"extract '{name}' from T64", None, f"{len(prg)} bytes")
             await self._step(job, "run_prg (upload)", dev.client.run_prg_upload(prg, f"{name or 'tape'}.prg"))
+        elif method == "p00_extract":
+            if not local:
+                raise LaunchError("P00 extraction needs a local file")
+            name, prg = p00_extract_prg(Path(path).read_bytes())      # works on every firmware, unlike sending the P00
+            await self._step(job, f"unpack '{name}' from P00", None, f"{len(prg)} bytes")
+            await self._step(job, "run_prg (upload)", dev.client.run_prg_upload(prg, f"{name or 'program'}.prg"))
         elif method == "dma_first_prg":
             if not local or fmt not in ("d64", "d71", "d81"):
                 raise LaunchError("dma_first_prg needs a local D64/D71/D81 image")
@@ -302,7 +312,7 @@ class Launcher:
             raise LaunchError(f"unknown launch method {method}")
 
         if game.get("needsFire"):
-            await asyncio.sleep(float(game.get("startupDelay") or 3))
+            await asyncio.sleep(job.load_seconds + float(game.get("startupDelay") or 3))
             if dev.caps.supported("directJoystick"):
                 port = game.get("joystickPort") or dev.inputs.joystick_port
                 await self._step(job, f"press fire (port {port})", dev.inputs.tap_joystick(["fire"], port))
@@ -324,19 +334,29 @@ class Launcher:
         await self._step(job, "wait for BASIC READY.", self._wait_ready(delay, timeout=delay + 10))
         cmd = (game.get("loadCommand") or self._boot_command(game) or DEFAULT_LOAD).strip()
         run_after = bool(game.get("runAfterLoad", True)) and "RUN" not in cmd.upper().split(":")[-1:]
-        if mode == "legacy":
-            await self._step(job, f"type {cmd} (keyboard buffer)", dev.inputs.legacy_type_text(cmd + "\r"))
-            if run_after:
-                # Queued in the KERNAL buffer; BASIC executes it when the load returns to READY.
-                await self._step(job, "queue RUN", dev.inputs.legacy_type_text("RUN\r", wait_drain=False))
+        job.load_seconds = 0.05 if dev.simulator is not None else await asyncio.to_thread(self._load_seconds, game)
+        if run_after:
+            queued = await self._step(job, f"type {cmd} and queue RUN", dev.inputs.load_then_run(cmd))
+            if queued:
                 return
         else:
             await self._step(job, f"type {cmd}", dev.inputs.type_text(cmd + "\r"))
-        if not run_after:
             return
         timeout = float(game.get("loadTimeout") or 90)
         await self._step(job, "wait for load to finish", self._wait_load_done(timeout))
         await self._step(job, "type RUN", dev.inputs.type_text("RUN\r"))
+
+    def _load_seconds(self, game: dict[str, Any]) -> float:
+        """Roughly how long the first program takes to load at the 1541's normal speed (about 400 bytes a second)."""
+        disk = next((d for d in self.session.disks if d["diskNumber"] == self.session.current_disk), None)
+        try:
+            if disk and disk["storage"] == "local" and self.session.format in ("d64", "d71", "d81"):
+                found = DiskImage(Path(disk["path"]).read_bytes(), self.session.format).boot_prg()
+                if found:
+                    return min(240.0, 5 + len(found[1]) / 400)
+        except (OSError, ValueError, IndexError):
+            pass
+        return 60.0
 
     def _boot_command(self, game: dict[str, Any]) -> str | None:
         """LOAD"<boot program>",8,1 when the disk's boot program isn't its first directory entry
@@ -371,7 +391,7 @@ class Launcher:
             await asyncio.sleep(min(timeout, 20))
             return "waited 20s (screen not readable; timing is a guess)"
         deadline = time.monotonic() + timeout
-        poll = 0.05 if dev.simulator is not None else 0.5
+        poll = 0.05 if dev.simulator is not None else 5.0     # rarely: every read can cut the load short
         while time.monotonic() < deadline:
             await asyncio.sleep(poll)
             lines = await dev.inputs.read_text_screen() or []

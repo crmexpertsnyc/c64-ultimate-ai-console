@@ -176,6 +176,7 @@ a token, then **Connect → List tools**. Try `c64_device_info` and `c64_screens
 | `c64_mount_disk` / `c64_next_disk` / `c64_previous_disk` | Disk swapping for multi‑disk games |
 | `c64_reset` | Reset the C64 |
 | `c64_press_key` / `c64_type_text` / `c64_joystick` / `c64_release_all` | Input (typing works at the BASIC prompt on current C64U firmware; joystick in games needs the [joystick bridge](joystick-bridge.md) or firmware with network input; keys in games need firmware with network input) |
+| `c64_mouse` | Relative mouse moves, buttons and wheel in port 1 (firmware 1.2.1 or newer) |
 | `c64_open_menu` / `c64_read_menu` / `c64_menu_navigate` | Ultimate menu (reading/navigating needs firmware with `menu_screen`) |
 | `c64_record` | Start/stop recording to MP4 |
 | `c64_command` | Any natural‑language command, same as the command bar |

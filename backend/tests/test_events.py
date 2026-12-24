@@ -278,3 +278,22 @@ def test_research_stores_sourced_events(app_client, monkeypatch):
         assert c.post("/api/events/research").json()["added"] == 0
         system, user, _ = cont.provider.calls[0]
         assert "[1] Retro Computer Festival 2027" in user and "2026-10-03" in user
+
+
+def test_outside_the_home_country(app_client):
+    with app_client() as c:
+        for name, country in (("Home Expo", "United States"), ("Doreco Party", "Germany"), ("Online Compo", None)):
+            c.post("/api/events", json={"name": name, "start": "2099-01-02", "country": country})
+        names = {e["name"] for e in c.get("/api/events?country=abroad").json()["items"]}
+        assert names == {"Doreco Party", "Online Compo"}
+        assert [e["name"] for e in c.get("/api/events?country=home").json()["items"]] == ["Home Expo"]
+
+
+@pytest.mark.parametrize(("name", "kept"), [
+    ("Amiga Dublin", 1), ("Retro exhibition (name not given in search result)", 0), ("Amiga Treffen Ost (nicht öffentlich)", 0),
+])
+def test_nameless_and_private_events_are_left_out(name, kept):
+    from app.services.retro_events import filter_research
+    results = [{"url": "https://example.test/2027", "title": "Events 2027", "description": ""}]
+    events, dropped = filter_research({"events": [{"name": name, "start": "2027-03-06", "sources": [1]}]}, results, date(2026, 12, 24))
+    assert (len(events), dropped) == (kept, 1 - kept)

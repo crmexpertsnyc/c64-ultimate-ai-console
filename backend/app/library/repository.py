@@ -20,7 +20,7 @@ EDITABLE_GAME_FIELDS = {
     "load_timeout", "needs_fire", "notes", "tags", "cover_url", "favorite",
 }
 LAUNCH_METHODS = {"auto", "run_prg", "load_prg", "run_crt", "mount_and_load", "mount_only", "dma_first_prg",
-                  "t64_extract", "sid", "mod"}
+                  "t64_extract", "p00_extract", "sid", "mod"}
 
 
 def media_to_dict(m: Media) -> dict[str, Any]:

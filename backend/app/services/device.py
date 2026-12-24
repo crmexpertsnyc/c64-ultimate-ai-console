@@ -43,6 +43,7 @@ class DeviceService:
         self.streams = StreamService(config.settings.STREAM_VIDEO_PORT, config.settings.STREAM_AUDIO_PORT)
         self._poll_task: asyncio.Task | None = None
         self._viewers: dict[str, int] = {"video": 0, "audio": 0}
+        self._stream_asked: dict[str, float] = {}       # when the device was last asked to send
         self._stoppers: dict[str, asyncio.Task] = {}
         self._connect_lock = asyncio.Lock()
         self.session_provider = None  # set by app wiring: returns current session dict
@@ -175,6 +176,7 @@ class DeviceService:
                 else:
                     await self.client.version()  # type: ignore[union-attr]
                 failures = 0
+                await self.revive_streams()
                 if before != [drive_to_dict(d) for d in self.drive_list]:
                     self._publish_status()
             except asyncio.CancelledError:
@@ -238,15 +240,38 @@ class DeviceService:
         target = f"{self.stream_target_host()}:{port}"
         await self.client.stream_start(kind, target)  # type: ignore[union-attr, arg-type]
         self.streams.active[kind] = target
+        self._stream_asked[kind] = time.time()
         self.caps.record_use(cap, True)
         return self.streams.status()
 
     async def stop_stream(self, kind: str) -> dict[str, Any]:
-        if self.simulator is None and kind in self.streams.active:
-            await self.client.stream_stop(kind)  # type: ignore[union-attr, arg-type]
-        self.streams.active.pop(kind, None)
-        self.streams.unbind(kind)
+        try:
+            if self.simulator is None and kind in self.streams.active:
+                await self.client.stream_stop(kind)  # type: ignore[union-attr, arg-type]
+        finally:
+            # Also when the device did not answer: it may well have stopped, and the next viewer must ask again.
+            self.streams.active.pop(kind, None)
+            self.streams.unbind(kind)
         return self.streams.status()
+
+    STREAM_STALL_SECONDS = 4.0
+
+    def _stream_stalled(self, kind: str) -> bool:
+        """The device was asked to send but nothing has arrived for a while (it was reset or switched off and on)."""
+        if self.simulator is not None or kind not in self.streams.active:
+            return False
+        last = self.streams.video.last_frame_at if kind == "video" else self.streams.audio.last_packet_at
+        return time.time() - max(last, self._stream_asked.get(kind, 0.0)) > self.STREAM_STALL_SECONDS
+
+    async def revive_streams(self) -> None:
+        """Ask again for streams somebody is watching that went silent."""
+        for kind, viewers in self._viewers.items():
+            if viewers and self._stream_stalled(kind):
+                log.info("%s stream went silent; asking the device for it again", kind)
+                try:
+                    await self.start_stream(kind)
+                except UltimateError as exc:
+                    log.warning("restarting %s stream failed: %s", kind, exc)
 
     # Viewer counting: the Display page, an OBS "stream view", a live broadcast and cover
     # capture can all watch at once. The device stream starts with the first viewer and stops
@@ -259,7 +284,7 @@ class DeviceService:
         pending = stoppers.pop(kind, None)
         if pending:
             pending.cancel()
-        if kind not in self.streams.active:
+        if kind not in self.streams.active or self._stream_stalled(kind):
             try:
                 await self.start_stream(kind)
             except Exception:

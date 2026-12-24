@@ -180,6 +180,12 @@ EVENT_SITES: list[dict[str, Any]] = [dict(zip(_SITE_FIELDS, row, strict=False)) 
     ("classic-computing", "Classic Computing",
      "https://www.classic-computing.de/",
      None, None, "Germany", "Vintage Computer Festival"),
+    ("vcf-berlin", "Vintage Computing Festival Berlin",
+     "https://vcfb.de/",
+     "Berlin", None, "Germany", "Vintage Computer Festival"),
+    ("kickstart", "Kickstart Amiga User Group",
+     "https://www.kickstartamigagroup.org.uk/",
+     "Ottershaw", None, "United Kingdom", "User Group Meeting", "commodore"),
 )]
 
 # The month each show is usually held: event sites also list other dates (a swap meet in the sidebar, last year's
@@ -189,7 +195,7 @@ SITE_MONTHS: dict[str, tuple[int, ...]] = {
     "vcf-socal": (2,), "vcf-pnw": (5,), "kansasfest": (7,), "cocofest": (5,), "amiwest": (10,), "pacommex": (6,),
     "prge": (10,), "retro-world-expo": (9,), "southern-fried": (7,), "toomanygames": (6,), "li-retro": (8,),
     "classic-game-fest": (7,), "texas-pinball": (3,), "pinball-expo": (10,), "california-extreme": (8,),
-    "world-of-commodore": (12,), "vcf-europa": (5,), "classic-computing": (9, 10),
+    "world-of-commodore": (12,), "vcf-europa": (5,), "classic-computing": (9, 10), "vcf-berlin": (9, 10, 11),
 }
 for _site in EVENT_SITES:
     _site["months"] = SITE_MONTHS.get(_site["key"])

@@ -62,7 +62,7 @@ class GuideService:
             title, year, publisher = g.title, g.year, g.publisher
         provider = self.ask.provider
         if not provider.configured:
-            raise AskError("Guides need an AI model — set one up under Settings → AI assistant")
+            raise AskError("Guides need an AI model — add your Claude API key under Settings → AI assistant")
         clean = re.sub(r"\s*\((?:EasyFlash|Cartridge|Preview|NTSC|PAL)\)\s*$", "", title)
         results: list[dict[str, str]] = []
         if self.ask.web_search_on:
@@ -71,6 +71,8 @@ class GuideService:
                                              self.ask.settings.BRAVE_API_KEY)
             except AskError as exc:
                 log.info("guide search failed: %s", exc)
+        if results:
+            provider = self.ask.answering("brave")
         numbered = "\n".join(f"[{n}] {r['title']} — {r['url']}\n{r['description']}" for n, r in enumerate(results, 1))
         system = SYSTEM.format(sources_rule=WITH_SOURCES if results else NO_SOURCES, keys=", ".join(sorted(START_KEYS)))
         about = clean + (f" ({year}" + (f", {publisher}" if publisher else "") + ")" if year else "")

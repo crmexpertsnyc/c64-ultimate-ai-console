@@ -21,6 +21,8 @@ const STEPS: { to: string; icon: string; title: string; text: string }[] = [
     text: 'Use your phone, keyboard or a gamepad as the joystick and keyboard for the real C64.' },
   { to: '/news', icon: '🆕', title: "What's new",
     text: 'New games and demos, news, videos and new hardware — checked automatically all day.' },
+  { to: '/store', icon: '🛍', title: 'Game Store',
+    text: 'New C64 games on sale from publishers around the world. You pay on their own site.' },
   { to: '/bbs', icon: '📟', title: 'Call a BBS',
     text: 'Bulletin boards are still alive! Open one in the browser, or let the console dial it on your real C64.' },
   { to: '/jukebox', icon: '🎵', title: 'Jukebox',

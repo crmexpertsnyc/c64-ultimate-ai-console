@@ -11,10 +11,12 @@ import { ShareAccessPanel } from '../components/ShareAccess'
 import { JoyBridgeCard } from '../components/JoyBridgeCard'
 import { PasswordCard } from '../components/SignIn'
 import { startTour } from '../components/Tour'
+import { AiSpending, WebSearchSettings } from '../components/WebSearchSettings'
 import { UpdateCard } from '../components/UpdateCard'
 import { useToast } from '../components/Toasts'
 import { useLive } from '../hooks/useLive'
 import { api, errorMessage } from '../services/api'
+import type { AiCosts } from '../services/api'
 import type { Settings } from '../shared/types'
 
 const STREAM_PRESETS: Record<string, string> = {
@@ -22,13 +24,10 @@ const STREAM_PRESETS: Record<string, string> = {
   youtube: 'rtmp://a.rtmp.youtube.com/live2',
 }
 
-const AI_PRESETS: Record<string, { base: string; hint: string }> = {
-  none: { base: '', hint: 'Rules-only parser. Everything works without AI.' },
-  vllm: { base: 'http://dgx-spark:8000/v1', hint: 'vLLM OpenAI-compatible server (e.g. on a DGX Spark).' },
-  ollama: { base: 'http://localhost:11434', hint: 'Ollama native API.' },
-  openwebui: { base: 'http://localhost:3000/api', hint: 'OpenWebUI (API key from Settings → Account).' },
-  openai: { base: 'https://api.openai.com/v1', hint: 'Any OpenAI-compatible endpoint.' },
-  anthropic: { base: 'https://api.anthropic.com', hint: 'Anthropic Messages API.' },
+const CLAUDE_MODELS: Record<string, string> = {
+  'claude-opus-5-6': 'Claude Opus 5.6 — best answers (default)',
+  'claude-sonnet-5-6': 'Claude Sonnet 5.6 — about half the price',
+  'claude-haiku-5-5': 'Claude Haiku 5.5 — fastest and cheapest',
 }
 
 export function SettingsPage() {
@@ -40,6 +39,7 @@ export function SettingsPage() {
   const [saving, setSaving] = useState(false)
   const [aiPing, setAiPing] = useState<any>(null)
   const [stats, setStats] = useState<any>(null)
+  const [costs, setCosts] = useState<AiCosts | null>(null)
 
   const location = useLocation()
 
@@ -47,6 +47,8 @@ export function SettingsPage() {
     api.settings().then(setS).catch((e) => toast(errorMessage(e), 'error'))
     api.stats().then(setStats).catch(() => {})
   }, [toast, scan?.running])
+
+  useEffect(() => { api.aiCosts().then(setCosts).catch(() => {}) }, [s])
 
   // Deep links such as /settings#streaming scroll to that section once the page has loaded.
   useEffect(() => {
@@ -88,7 +90,11 @@ export function SettingsPage() {
   }
 
   const dirty = Object.keys(draft).length > 0
-  const aiDirty = Object.keys(draft).some((k) => k.startsWith('AI_') || k === 'BRAVE_API_KEY' || k === 'ASK_WEB_SEARCH')
+  const aiDirty = Object.keys(draft).some((k) => k.startsWith('AI_') || k.startsWith('WEB_SEARCH_') || k === 'BRAVE_API_KEY' || k === 'ASK_WEB_SEARCH')
+
+  const usesClaude = v('AI_PROVIDER') === 'anthropic'
+  const claudeModel: string = String(v('AI_MODEL') || '').startsWith('claude-') ? v('AI_MODEL') : 'claude-opus-5-6'
+  const claudeSettings = () => ({ AI_PROVIDER: 'anthropic', AI_BASE_URL: '', AI_MODEL: claudeModel })
 
   return (
     <div className="page">
@@ -152,49 +158,36 @@ export function SettingsPage() {
           </div>
         </Card>
 
-        <Card title="AI assistant (optional)">
-          <p className="muted small">{AI_PRESETS[v('AI_PROVIDER')]?.hint}</p>
+        <Card title="AI assistant (optional)" className="anchor">
+          <div id="ai" />
+          {costs && usesClaude && <AiSpending costs={costs} />}
+          <p className="muted small">Claude answers your questions and runs the app's AI features. It needs a Claude API key:{' '}
+            <a href="https://platform.claude.com/settings/keys" target="_blank" rel="noopener noreferrer">create one ↗</a>, paste it here and save.
+            Each use is billed to that Claude API account.</p>
+          {!usesClaude && <p className="small error-text">This app is set to “{v('AI_PROVIDER')}” instead of Claude. Saving here switches it to Claude.</p>}
           <div className="form-grid">
-            <label className="field"><span>Provider</span>
-              <select value={v('AI_PROVIDER')} onChange={(e) => {
-                set('AI_PROVIDER', e.target.value)
-                if (!v('AI_BASE_URL')) set('AI_BASE_URL', AI_PRESETS[e.target.value]?.base ?? '')
-              }}>
-                {Object.keys(AI_PRESETS).map((p) => <option key={p} value={p}>{p}</option>)}
+            <label className="field field-wide"><span>Claude API key {usesClaude && s.AI_API_KEY_SET ? '(set)' : '(none)'}</span>
+              <input type="password" value={draft.AI_API_KEY ?? ''} placeholder={usesClaude && s.AI_API_KEY_SET ? '•••••• (unchanged)' : 'sk-ant-…'}
+                onChange={(e) => set('AI_API_KEY', e.target.value.trim())} autoComplete="new-password" /></label>
+            <label className="field field-wide"><span>Claude model</span>
+              <select value={claudeModel} onChange={(e) => set('AI_MODEL', e.target.value)}>
+                {!(claudeModel in CLAUDE_MODELS) && <option value={claudeModel}>{claudeModel}</option>}
+                {Object.entries(CLAUDE_MODELS).map(([id, label]) => <option key={id} value={id}>{label}</option>)}
               </select></label>
-            <label className="field"><span>Model</span>
-              <input value={v('AI_MODEL') ?? ''} onChange={(e) => set('AI_MODEL', e.target.value)} placeholder="e.g. llama3.1:8b" /></label>
-            <label className="field field-wide"><span>Base URL</span>
-              <input value={v('AI_BASE_URL') ?? ''} onChange={(e) => set('AI_BASE_URL', e.target.value)} placeholder={AI_PRESETS[v('AI_PROVIDER')]?.base} /></label>
-            <label className="field field-wide"><span>API key {s.AI_API_KEY_SET ? '(set)' : '(none)'}</span>
-              <input type="password" value={draft.AI_API_KEY ?? ''} placeholder={s.AI_API_KEY_SET ? '•••••• (unchanged)' : 'not needed for most local servers'}
-                onChange={(e) => set('AI_API_KEY', e.target.value)} autoComplete="new-password" /></label>
-            <label className="field field-wide"><span>🔎 Brave Search API key for 💬 Ask {s.BRAVE_API_KEY_SET ? '(set)' : '(none)'}</span>
-              <input type="password" value={draft.BRAVE_API_KEY ?? ''} placeholder={s.BRAVE_API_KEY_SET ? '•••••• (unchanged)' : 'optional — lets Ask research the web (brave.com/search/api)'}
-                onChange={(e) => set('BRAVE_API_KEY', e.target.value)} autoComplete="new-password" /></label>
-            <label className="toggle"><input type="checkbox" checked={v('ASK_WEB_SEARCH') !== false}
-              onChange={(e) => set('ASK_WEB_SEARCH', e.target.checked)} /> Use web search when answering questions</label>
           </div>
+          <WebSearchSettings s={s} draft={draft} set={set} mainModel={claudeModel} costs={costs} />
           <div className="row-actions">
             <button className="btn" onClick={async () => {
               try {
-                const unsaved = Object.fromEntries(Object.entries(draft).filter(([k]) => k.startsWith('AI_')))
-                setAiPing(await api.aiTest(unsaved))
+                const typed = Object.fromEntries(Object.entries(draft).filter(([k, val]) => k.startsWith('AI_') && val !== ''))
+                setAiPing(await api.aiTest(usesClaude ? typed : { ...typed, ...claudeSettings() }))
               } catch (e) { toast(errorMessage(e), 'error') }
-            }}>Test provider</button>
-            <button className="btn" onClick={async () => {
-              try {
-                const r = await api.testSearch(draft.BRAVE_API_KEY || undefined)
-                toast(r.ok ? `🔎 Brave Search works (${r.results} results, e.g. “${r.sample}”)` : `Brave Search: ${r.error}`, r.ok ? 'ok' : 'error')
-              } catch (e) { toast(errorMessage(e), 'error') }
-            }} title="Checks the Brave key (the typed one, or the saved one)">Test search</button>
-            <button className="btn btn-primary" disabled={!aiDirty || saving} onClick={() => save()}>Save AI settings</button>
+            }}>Test Claude</button>
+            <button className="btn btn-primary" disabled={!aiDirty || saving} onClick={() => save(usesClaude ? undefined : { ...draft, ...claudeSettings() })}>Save AI settings</button>
           </div>
           {aiPing && (
             <div className={`small ${aiPing.ping?.ok ? '' : 'error-text'}`}>
-              {aiPing.ping?.ok
-                ? `Reachable. ${aiPing.ping.models?.length ? `Models: ${aiPing.ping.models.join(', ')}. Configured model ${aiPing.ping.modelAvailable === false ? 'NOT found' : 'found'}.` : ''}`
-                : `Not reachable: ${aiPing.ping?.detail}${aiPing.ping?.detail === 'HTTP 401' ? ' — the server needs an API key' : ''}`}
+              {aiPing.ping?.ok ? `Claude accepted the key (${aiPing.model}). This free check can't see whether the account has credit.` : `Not working: ${aiPing.ping?.detail}`}
               {aiPing.unsaved && <strong> Tested unsaved values — click “Save AI settings” to keep them.</strong>}
             </div>
           )}

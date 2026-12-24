@@ -1,6 +1,6 @@
 # Joystick bridge: control games from your PC, phone or gamepad
 
-The C64 Ultimate's current firmware (1.1.0) cannot receive joystick input over the network. The
+Firmware 1.2.0 and newer takes joystick input over the network, so you no longer need this bridge there. Firmware 1.1.0 cannot receive joystick input over the network. The
 **joystick bridge** gets around that with a small ESP32 board plugged into the C64's joystick
 port. When the console says "fire", the board closes the fire switch, exactly like a real
 joystick does. It works with every game and every firmware, because to the C64 it simply

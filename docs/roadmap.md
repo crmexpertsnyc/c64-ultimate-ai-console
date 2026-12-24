@@ -13,6 +13,7 @@ managers, debug tracing) are intentionally out of scope.
 | Capture | Pixel-perfect **screenshots** + gallery (share/download/use as cover), automatic cover art, CSDB box art |
 | Stream | **Go live** to Twitch/YouTube (RTMP), **Record** to MP4, OBS **stream view** page |
 | Control | Telnet **remote Ultimate menu** (works on current C64U firmware), **gamepad** navigation; **ESP32 joystick bridge** (joystick from PC keyboard, gamepad, phone and AI agents on any firmware; hardware not yet built/verified); **Open on phone** QR code |
+| Setup | The setup wizard **finds the Ultimate** on the home network by itself |
 | Smart | Optional private LLM (e.g. gpt-oss on a DGX Spark) to understand descriptions; MCP server for agents |
 
 ## Business track (suggested order)
@@ -66,11 +67,9 @@ interfaces) and whether video/audio can be captured for streaming.
 
 ### 4. Play polish
 - SID jukebox basics: next/previous tune, subsongs, simple queue.
-- Find the Ultimate automatically on the network in the setup wizard.
 - Box art from Gamebase screenshots where licensing allows.
 - Private voice recognition via a Whisper model on the Spark (LiteLLM), replacing browser speech.
 
-### Waiting on firmware
-- Keyboard/joystick injection on the C64 Ultimate (`machine:input`, Ultimate firmware 3.15 lists it
-  for U64-class hardware only; no C64U build yet). The on-screen joystick/keyboard and gamepad
-  → joystick mapping are already built and switch on automatically when available.
+### To verify on a real C64 Ultimate
+- Network keyboard/joystick/menu (Commodore firmware 1.2.0) and mouse (1.2.1). All are built, switch on
+  automatically when the firmware has them, and have only run against the simulator.

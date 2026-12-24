@@ -104,6 +104,16 @@ async def c64_joystick(inputs: list[str], port: int = 2,
     return await _call("POST", "/api/device/joystick", json={"inputs": inputs, "port": port, "transition": transition})
 
 
+@mcp.tool(description="Mouse on control port 1 (GEOS, C64 OS, mouse games; needs firmware 1.2.1). Moves are relative: dx right, "
+                      "dy down, one step is about one pixel of the 320x200 screen. Then the button (left/right/middle), "
+                      "then wheel clicks (positive = up). There is no absolute position: move -1000,-1000 first to reach "
+                      "the top left corner, or look at a screenshot between moves.")
+async def c64_mouse(dx: int = 0, dy: int = 0, button: Literal["left", "right", "middle"] | None = None,
+                    transition: Literal["tap", "press", "release"] = "tap", wheel: int = 0) -> dict[str, Any]:
+    return await _call("POST", "/api/device/mouse",
+                       json={"dx": dx, "dy": dy, "button": button, "transition": transition, "wheel": wheel})
+
+
 @mcp.tool(description="Release every injected key and joystick input (emergency stop).")
 async def c64_release_all() -> dict[str, Any]:
     return await _call("POST", "/api/device/release-all")
