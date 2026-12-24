@@ -32,4 +32,4 @@ The "Built" column of [IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md), checked 
 ## To resume
 1. `git switch feat/unified-platform` (or open its worktree), then run the checks in TEST_MATRIX.md.
 2. After changing a firmware call: `python scripts/api_coverage.py`.
-3. Next useful step: the hardware test sheet, the two stream stops of step 1 and the missed RUN/STOP tap; step 12 needs a TeensyROM.
+3. Next useful step: the hardware test sheet, the two stream stops of step 1; step 12 needs a TeensyROM.

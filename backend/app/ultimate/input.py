@@ -100,6 +100,8 @@ def _validate_joystick(port: int, inputs: list[str] | tuple[str, ...]) -> tuple[
         raise ValueError(f"invalid joystick inputs: {bad or 'none'}")
     return clean
 
+STOP_HOLD = 0.15    # seconds; BASIC only looks for RUN/STOP between statements and can miss a short tap
+
 
 class InputController:
     def __init__(self, client: UltimateClient, caps: CapabilityMatrix, type_delay_ms: int = 60,
@@ -213,7 +215,14 @@ class InputController:
         if self.mode == "rest":
             keys = resolve_key(key)
             async with self._lock:
-                await self._send([{"kind": "keyboard", "inputs": list(keys), "transition": "tap"}])
+                if "run_stop" in keys and "restore" not in keys:
+                    await self._send([{"kind": "keyboard", "inputs": list(keys), "transition": "press"}])
+                    try:
+                        await asyncio.sleep(STOP_HOLD)
+                    finally:
+                        await self._send([{"kind": "keyboard", "inputs": list(keys), "transition": "release"}])
+                else:
+                    await self._send([{"kind": "keyboard", "inputs": list(keys), "transition": "tap"}])
             return
         if self.mode == "legacy":
             await self.legacy_tap(key)

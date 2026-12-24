@@ -53,14 +53,15 @@ let through. The rest **has not been done**. Do it in this order, with nothing i
 | 11 | AI Studio, Load on C64 | Not started; RUN works | Passed: in memory byte for byte, not started, and RUN printed what it should. Run from a script, not the AI Studio page |
 | 12 | TeensyROM: copy one PRG, start it, scan one card | The card starts it | |
 
-### Seen, not fixed
-- One of three RUN/STOP taps did not stop a running BASIC program; a second tap did. The cause is not known. A tap may be too
-  short for BASIC to notice while it scrolls the screen.
-
 ### What the real C64 showed, and was fixed
 - The stick is called USB1, not Usb0: the standard folder is now `/USB/C64Console`, on any stick.
 - An empty SD slot is listed but can't be opened: it no longer counts as storage.
 - SID addresses and the user interface settings were hidden as private: they are shown now.
 - A 5xx answer counted as "supported": it now counts as "unknown".
 - Loading a program restarts the C64 first: the question before loading, and the one for an agent's request, now say so.
+- A RUN/STOP tap was too short: 8 of 37 did not stop a running BASIC program. The app now holds it for 0.15 seconds, which
+  worked 37 of 37 times, tried in turns with the tap.
 - "Check again" includes a stream stop: it is refused while the picture or sound is on.
+
+### Seen once, not explained
+- One letter was lost while typing (`RUN` arrived as `RN`). It did not happen again in about 700 more keys, so typing was not changed.
