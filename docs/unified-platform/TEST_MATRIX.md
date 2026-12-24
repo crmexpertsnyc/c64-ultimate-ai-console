@@ -53,6 +53,14 @@ let through. The rest **has not been done**. Do it in this order, with nothing i
 | 11 | AI Studio, Load on C64 | Not started; RUN works | Passed: in memory byte for byte, not started, and RUN printed what it should. Run from a script, not the AI Studio page |
 | 12 | TeensyROM: copy one PRG, start it, scan one card | The card starts it | |
 
+### The pages themselves, with the real C64
+On 2026-12-23 the new version ran beside the user's console with an empty data folder and a filter on what it could send.
+- Files: the stick listed; one file copied a second time, compared and skipped. A copy that writes was not done from the page.
+- Library: the test disk added from the stick, then "Insert in B" (read-only).
+- Devices: eject and switch off drive B, Check again (without the stream stops), the list of settings groups, what is held down.
+- AI Studio: a project made, changed and loaded. The project's name was supplied by the test, as that browser has no prompt window.
+- Not used: New blank disk, New save disk, holding a key and drive reset and type from the page, and pictures and sound.
+
 ### What the real C64 showed, and was fixed
 - The stick is called USB1, not Usb0: the standard folder is now `/USB/C64Console`, on any stick.
 - An empty SD slot is listed but can't be opened: it no longer counts as storage.

@@ -25,6 +25,7 @@ The "Built" column of [IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md), checked 
   Reading, copying one small file, making a blank D64, typing, holding a key, saving to
   it in drive B, drive B power, reset and type, and loading a
   program from AI Studio were checked on firmware 1.2.1. Steps: [TEST_MATRIX.md](TEST_MATRIX.md#on-real-hardware).
+- Some pages with the real C64: New blank disk, New save disk, and pictures and sound. See TEST_MATRIX.md.
 - The TeensyROM screens in a browser: only its service code is tested, against a fake TeensyROM-Web.
 - Drive B plan, copy and play, and sync triggers with real drives and sticks.
 - Approving an agent's request by clicking in a browser: the rules are tested through the API.
