@@ -5,10 +5,11 @@ import { useLive } from '../hooks/useLive'
 import { useVisiblePoll } from '../hooks/useVisiblePoll'
 import { api, errorMessage } from '../services/api'
 import { platformApi, saveJson } from '../services/platformApi'
+import { C64Program } from '../components/C64Program'
 import type { CapabilityReport, Machines, SettingDiff, SettingItem, Snapshot } from '../services/platformApi'
 import './platform.css'
 
-const TABS = [['machines', 'Machines'], ['drives', 'Drives'], ['capabilities', 'Capabilities'], ['settings', 'Hardware settings'], ['input', 'Input']] as const
+const TABS = [['machines', 'Machines'], ['drives', 'Drives'], ['capabilities', 'Capabilities'], ['settings', 'Hardware settings'], ['input', 'Input'], ['program', 'C64 program']] as const
 type Tab = (typeof TABS)[number][0]
 const KIND: Record<string, string> = { ultimate: 'Ultimate', teensyrom: 'TeensyROM', simulator: 'Simulator' }
 
@@ -26,6 +27,7 @@ export function DevicesPage() {
       {tab === 'capabilities' && <CapabilitiesTab />}
       {tab === 'settings' && <SettingsTab />}
       {tab === 'input' && <InputTab />}
+      {tab === 'program' && <C64Program />}
     </div>
   )
 }

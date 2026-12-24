@@ -272,8 +272,10 @@ def assemble(source: str) -> dict[str, Any]:
 
 
 # ------------------------------------------------------------------ trying it
-def run(memory: bytearray, start: int, steps: int = MAX_STEPS) -> dict[str, Any]:
-    """Runs until the last RTS or BRK. CHROUT ($FFD2) is the only ROM routine; anything else in ROM stops it."""
+def run(memory: bytearray, start: int, steps: int = MAX_STEPS, rom: dict[int, Any] | None = None) -> dict[str, Any]:
+    """Runs until the last RTS or BRK. CHROUT ($FFD2) is the only ROM routine; anything else in ROM stops it.
+
+    ``rom`` stands in for more ROM routines: address -> function(a), which returns the new A or None to stop."""
     a = x = y = 0
     sp, c, z, n, v, d, irq = 0xFF, 0, 0, 0, 0, 0, 0
     pc, out, depth = start, bytearray(), 0
@@ -375,7 +377,12 @@ def run(memory: bytearray, start: int, steps: int = MAX_STEPS) -> dict[str, Any]
         elif name == "JMP":
             nxt = addr
         elif name == "JSR":
-            if addr == 0xFFD2:
+            if rom and addr in rom:
+                got = rom[addr](a)
+                if got is None:
+                    return stop("ended")
+                res = a = got
+            elif addr == 0xFFD2:
                 out.append(a)
             elif addr >= 0xE000 or 0xA000 <= addr < 0xC000:
                 return stop(f"the ROM routine ${addr:04X} is not there")

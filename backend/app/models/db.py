@@ -328,6 +328,7 @@ def init_db(url: str) -> sessionmaker:
         magazines,
         manuals,
         media_notes,
+        native,
         platform,
         releases,
         scheduler,
