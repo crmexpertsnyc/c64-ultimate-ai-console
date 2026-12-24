@@ -35,11 +35,12 @@ One run each, both at the same time, on the development PC with the simulator. R
 ## On real hardware
 Steps 1, 2 and 4 were done on 2026-12-23 on a C64 Ultimate, firmware 1.2.1, FPGA 126, core 1.50, with a filter that let only
 GET requests and FTP listings through. Steps 5 and 6 followed the same day, with writing limited to one folder and one 44-byte file, then 7 and 8,
-with one create command allowed, and 9, with only key taps and the drive B commands it needs, and 10 in the same way, and 11 with one upload of a 43-byte program. Step 3 was done last. The rest **has not been done**. Do it in this order, with nothing important running. Stop at the first surprise.
+with one create command allowed, and 9, with only key taps and the drive B commands it needs, and 10 in the same way, and 11 with one upload of a 43-byte program. Then step 3, and step 1 again with its incomplete commands
+let through. The rest **has not been done**. Do it in this order, with nothing important running. Stop at the first surprise.
 
 | # | Step | Good when | Result |
 |---|---|---|---|
-| 1 | Devices → Capabilities, Check again | A running game doesn't notice | Partly: the reading half works. No game was running; the commands it sends besides reads were blocked |
+| 1 | Devices → Capabilities, Check again | A running game doesn't notice | Passed with a BASIC counter instead of a game: it kept counting, the drives stayed the same, and the seven incomplete commands were each rejected with 400. The two stream stops were left out because a picture was being watched |
 | 2 | Devices → Hardware settings, open each group | Values match the C64's menu; passwords hidden | 20 groups read, private values hidden. Not compared with the menu on the screen |
 | 3 | Devices → Input, hold a key on the C64 Screen page | The key appears and disappears | Passed: A held for a second was reported by the C64 Ultimate and seen by the C64, and gone from both after release. Typing lines as key taps works too. Run from a script, not the Devices page |
 | 4 | Files, look at a USB stick that holds nothing you need | The listing is right | One stick, "USB1", with one file. Not compared with the stick itself |
@@ -51,6 +52,10 @@ with one create command allowed, and 9, with only key taps and the drive B comma
 | 10 | Drive B off, on, reset, 1571, 1541 | Drive A and the program keep going | Passed: a BASIC counter kept counting through on, reset, 1571, 1541 and off; the drive took each type and its ROM; all drives ended as they began. Drive A was on but empty, so a program loading from it was not tried. Run from a script |
 | 11 | AI Studio, Load on C64 | Not started; RUN works | Passed: in memory byte for byte, not started, and RUN printed what it should. Run from a script, not the AI Studio page |
 | 12 | TeensyROM: copy one PRG, start it, scan one card | The card starts it | |
+
+### Seen, not fixed
+- One of three RUN/STOP taps did not stop a running BASIC program; a second tap did. The cause is not known. A tap may be too
+  short for BASIC to notice while it scrolls the screen.
 
 ### What the real C64 showed, and was fixed
 - The stick is called USB1, not Usb0: the standard folder is now `/USB/C64Console`, on any stick.
