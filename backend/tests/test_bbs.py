@@ -168,7 +168,7 @@ def test_admin_endpoints_need_admin(svc, monkeypatch):
 # ------------------------------------------------------------------ destination policy
 @pytest.mark.parametrize("addr,ok", [
     ("93.184.216.34", True), ("2606:4700:4700::1111", True),
-    ("127.0.0.1", False), ("10.1.2.3", False), ("172.16.0.1", False), ("192.168.1.167", False),
+    ("127.0.0.1", False), ("10.1.2.3", False), ("172.16.0.1", False), ("192.168.1.50", False),
     ("169.254.169.254", False), ("100.64.0.1", False), ("0.0.0.0", False), ("224.0.0.1", False),
     ("240.0.0.1", False), ("255.255.255.255", False), ("192.0.2.1", False), ("198.18.0.1", False),
     ("::1", False), ("::", False), ("fe80::1", False), ("fc00::1", False), ("fd00:ec2::254", False),
@@ -371,7 +371,7 @@ def test_relay_refusals(svc):
         assert "isn't approved" in json.loads(ws.receive_text())["detail"]
     # a board whose name resolves to a private address is refused (and never dialed)
     bbs.review(bid, "approved")
-    bbs.resolver = _resolver(["192.168.1.167"])
+    bbs.resolver = _resolver(["192.168.1.50"])
     dialed = []
 
     async def opener(ip, port):  # noqa: ANN001
