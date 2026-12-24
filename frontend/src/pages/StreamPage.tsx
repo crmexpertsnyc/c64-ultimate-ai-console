@@ -208,7 +208,7 @@ export function StreamPage() {
           {!status ? <div className="center"><Spinner /></div>
             : videoOn && canVideo
               ? <DisplaySurface videoKey={videoKey} onStats={setStats} fallback={mjpegFallback}
-                  onFallback={() => setMjpegFallback(true)} gameId={session?.gameId} title={session?.title} mouse={canMouse} />
+                  onFallback={() => setMjpegFallback(true)} gameId={session?.gameId} title={session?.title} mouse={canMouse} keyboard={canKeyboard} />
               : <Empty>{canVideo ? 'Video is off.' : 'Video is not available.'}</Empty>}
         </Card>
         {showMenu && canTelnet && <Card title="Ultimate menu"><Suspense fallback={<Spinner />}><RemoteMenu /></Suspense></Card>}

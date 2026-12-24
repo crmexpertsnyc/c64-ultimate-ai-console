@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { setJoystickKeys } from '../services/joystickKeys'
 import { input } from './inputQueue'
 
 type Dir = 'up' | 'down' | 'left' | 'right' | 'fire' | 'fire2' | 'fire3'
@@ -53,10 +54,12 @@ export function Joystick({ port, enabled, onPortChange, singleFire = false, port
       release(d)
     }
     const blur = () => heldRef.current.forEach((d) => release(d))
+    setJoystickKeys((k) => !!map(k))
     window.addEventListener('keydown', down)
     window.addEventListener('keyup', up)
     window.addEventListener('blur', blur)
     return () => {
+      setJoystickKeys(null)
       window.removeEventListener('keydown', down)
       window.removeEventListener('keyup', up)
       window.removeEventListener('blur', blur)

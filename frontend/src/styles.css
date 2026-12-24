@@ -467,6 +467,7 @@ th, td { padding: .5rem .5rem; border-bottom: 1px solid var(--line); vertical-al
 
 /* ---------- TV mode display surface ---------- */
 .display-surface { position: relative; outline: none; border-radius: 8px; overflow: hidden; background: #000; }
+.display-surface.is-typing { box-shadow: 0 0 0 2px var(--accent); }
 .display-surface:focus-visible { box-shadow: 0 0 0 2px var(--accent); }
 .display-surface.is-full { display: grid; place-items: center; width: 100vw; height: 100vh; border-radius: 0; }
 .display-surface.is-full .video-wrap, .display-surface.is-full img.video { width: 100%; height: 100%; }
