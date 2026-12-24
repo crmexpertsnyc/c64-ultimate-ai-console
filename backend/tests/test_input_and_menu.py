@@ -75,6 +75,30 @@ async def test_run_stop_is_held_long_enough_for_basic(monkeypatch):
     assert sent[-1] == (["run_stop"], "release")
 
 
+async def test_joystick_tap_is_held_long_enough_for_a_game(monkeypatch):
+    """On a real C64 Ultimate (firmware 1.2.1) a game menu missed 11 of 24 plain taps, and none of 24 held for 0.12 s."""
+    import asyncio
+
+    from app.ultimate import input as module
+    _, client, _, inputs = await build("modern")
+    sent = []
+
+    async def send(events):
+        sent.append((events[0]["port"], events[0]["inputs"], events[0]["transition"]))
+        return {}
+    monkeypatch.setattr(client, "send_input", send)
+    monkeypatch.setattr(module, "JOY_HOLD", 0.01)
+    await inputs.tap_joystick(["up", "fire"], 2)
+    assert sent == [(2, ["up", "fire"], "press"), (2, ["up", "fire"], "release")]
+    monkeypatch.setattr(module, "JOY_HOLD", 30)
+    task = asyncio.create_task(inputs.tap_joystick(["fire"], 1))
+    await asyncio.sleep(0.05)
+    task.cancel()                                       # never left held down
+    with pytest.raises(asyncio.CancelledError):
+        await task
+    assert sent[-1] == (1, ["fire"], "release")
+
+
 async def test_invalid_inputs_rejected():
     _, _, _, inputs = await build("modern")
     with pytest.raises(ValueError):

@@ -61,6 +61,14 @@ On 2026-12-23 the new version ran beside the user's console with an empty data f
 - AI Studio: a project made, changed and loaded. The project's name was supplied by the test, as that browser has no prompt window.
 - Not used: New blank disk, New save disk, holding a key and drive reset and type from the page, and pictures and sound.
 
+### The combined version (0.6.0 plus this work), with the real C64
+On 2026-12-23, firmware 1.2.1, with an empty data folder beside the user's console. Run from scripts unless noted.
+- Web directory page, "On my C64": Metal Warrior 4 downloaded, mounted, loaded and played, with the live picture.
+- Next disk: the game asked for side 2, got it and went on. Fire and directions on port 2 work.
+- Files: a 25-byte PRG refused while writing is off, then copied and compared, then skipped as identical.
+- That PRG started straight from the stick with `run_prg`, and printed its text.
+- Not used: sound, CRT, SID and MOD files, a PC joystick, and a TeensyROM.
+
 ### What the real C64 showed, and was fixed
 - The stick is called USB1, not Usb0: the standard folder is now `/USB/C64Console`, on any stick.
 - An empty SD slot is listed but can't be opened: it no longer counts as storage.
@@ -69,6 +77,7 @@ On 2026-12-23 the new version ran beside the user's console with an empty data f
 - Loading a program restarts the C64 first: the question before loading, and the one for an agent's request, now say so.
 - A RUN/STOP tap was too short: 8 of 37 did not stop a running BASIC program. The app now holds it for 0.15 seconds, which
   worked 37 of 37 times, tried in turns with the tap.
+- A joystick tap was too short as well: a game menu missed 11 of 24. The app now holds it for 0.12 seconds, and none of 24 was missed.
 - "Check again" includes a stream stop: it is refused while the picture or sound is on.
 
 ### Seen once, not explained

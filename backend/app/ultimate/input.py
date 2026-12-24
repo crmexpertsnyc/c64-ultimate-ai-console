@@ -101,6 +101,7 @@ def _validate_joystick(port: int, inputs: list[str] | tuple[str, ...]) -> tuple[
     return clean
 
 STOP_HOLD = 0.15    # seconds; BASIC only looks for RUN/STOP between statements and can miss a short tap
+JOY_HOLD = 0.12     # seconds; a game that looks at the joystick once per frame misses about half of the plain taps
 
 
 class InputController:
@@ -284,7 +285,12 @@ class InputController:
             await self._bridge_call(self.bridge.tap(port, clean))  # type: ignore[union-attr]
             return
         async with self._lock:
-            await self._send([{"kind": "joystick", "port": port, "inputs": list(clean), "transition": "tap"}])
+            event = {"kind": "joystick", "port": port, "inputs": list(clean)}
+            await self._send([{**event, "transition": "press"}])
+            try:
+                await asyncio.sleep(JOY_HOLD)
+            finally:
+                await self._send([{**event, "transition": "release"}])
 
     async def set_joystick(self, inputs: list[str], port: int | None = None) -> None:
         """Make exactly ``inputs`` held on the port (empty = all released). Used by live gamepad/keyboard
