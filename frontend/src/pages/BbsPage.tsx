@@ -4,7 +4,7 @@ import { Card, Empty, Modal, Spinner } from '../components/common'
 import { useToast } from '../components/Toasts'
 import { api, errorMessage } from '../services/api'
 import { bbsApi, connectionText } from '../services/bbsApi'
-import type { Bbs, BbsHardware, BbsList, Compat } from '../services/bbsApi'
+import type { Bbs, BbsCall, BbsHardware, BbsList, Compat } from '../services/bbsApi'
 import './bbs.css'
 
 /**
@@ -210,6 +210,65 @@ function Intro() {
   )
 }
 
+type ModemKind = 'builtin' | 'wifi' | 'rs232'
+const MODEMS: { kind: ModemKind; label: string; steps: string[] }[] = [
+  { kind: 'builtin', label: 'Built into the C64 Ultimate', steps: [
+    'In the Ultimate menu, open Modem Settings. Set Modem Interface to ACIA / SwiftLink, the address to DE00, and NMI.',
+    'Start a terminal program that knows SwiftLink, for example CCGMS or StrikeTerm. In it choose SwiftLink at DE00, 2400 to 9600 baud.',
+    'Type AT and RETURN. The answer must be OK.',
+    'Dial with ATDT, then the address, a colon and the port.',
+    'To hang up: type +++, wait a second, then ATH and RETURN.'] },
+  { kind: 'wifi', label: 'WiFi modem on the user port', steps: [
+    'Switch the C64 off before you plug the modem into the user port. The label normally faces up; check the manual of your modem.',
+    'In the terminal program choose User Port, not SwiftLink. Start with 1200 or 2400 baud, whatever the manual names as its first speed.',
+    'Type AT and RETURN. No OK: try the other speeds. Wrong characters also mean the wrong speed.',
+    'Join your WiFi once. The command differs per modem, so use the one in its manual. Type the WiFi password only there, never in the console.',
+    'Dial with ATDT, then the address, a colon and the port. Some modems want the address in quotes.',
+    'The Modem Settings of the Ultimate are not used here. “Dial on my C64” does not work with this modem.'] },
+  { kind: 'rs232', label: 'RS-232 modem or cartridge', steps: [
+    'A real SwiftLink or Turbo232 cartridge: choose it in the terminal program, with the address set by its jumpers (often DE00).',
+    'An RS-232 adapter on the user port: choose User Port, up to 2400 baud. The adapter must change the voltage; never connect RS-232 to the C64 directly.',
+    'If the Ultimate also has its own modem on DE00, only one of the two may use that address. Turn one of them off.',
+    'Type AT and RETURN, and wait for OK. No answer often means that a null-modem cable is needed, or that it must be left out.',
+    'Dial the way the manual of the modem says.'] },
+]
+
+function ModemHelp() {
+  const [kind, setKind] = useState<ModemKind>('builtin')
+  const m = MODEMS.find((x) => x.kind === kind)!
+  return (
+    <>
+      <h3>Steps for your modem</h3>
+      <div className="chips" role="group" aria-label="Kind of modem">
+        {MODEMS.map((x) => <button key={x.kind} className={`chip ${x.kind === kind ? 'on' : ''}`} aria-pressed={x.kind === kind} onClick={() => setKind(x.kind)}>{x.label}</button>)}
+      </div>
+      <ol className="small">{m.steps.map((s) => <li key={s}>{s}</li>)}</ol>
+    </>
+  )
+}
+
+function Calls() {
+  const toast = useToast()
+  const [calls, setCalls] = useState<BbsCall[]>([])
+  useEffect(() => { bbsApi.calls().then((r) => setCalls(r.calls)).catch(() => {}) }, [])
+  if (!calls.length) return null
+  const forget = () => {
+    if (window.confirm('Forget all your calls? Other people keep theirs.')) bbsApi.forgetCalls().then(() => setCalls([])).catch((e) => toast(errorMessage(e), 'error'))
+  }
+  return (
+    <details className="card bbs-intro">
+      <summary><b>🕘 Your last calls</b> <span className="muted small">— only the board, the time and how it ended</span></summary>
+      <ul className="small bbs-calls">
+        {calls.slice(0, 20).map((c) => (
+          <li key={c.id}><Link to={`/bbs/${c.boardId}/terminal`}>{c.name}</Link> · {new Date(c.at).toLocaleString()} · {c.way === 'c64' ? 'from the C64' : 'in the browser'}
+            {c.seconds >= 60 ? ` · ${Math.round(c.seconds / 60)} min` : ''}{c.result ? ` · ${c.result}` : ''}</li>
+        ))}
+      </ul>
+      <button className="btn btn-sm btn-ghost" onClick={forget}>Forget my calls</button>
+    </details>
+  )
+}
+
 function HardwareTab() {
   const toast = useToast()
   const [hw, setHw] = useState<BbsHardware | null>(null)
@@ -232,16 +291,7 @@ function HardwareTab() {
         {!hw ? <Spinner /> : hw.error ? <p className="muted small">{hw.error}</p> : (
           <dl className="bbs-dl small">{Object.entries(m).map(([k, v]) => <Fragment key={k}><dt>{k}</dt><dd>{String(v)}</dd></Fragment>)}</dl>
         )}
-        <h3>Steps</h3>
-        <ol className="small">
-          <li>In the Ultimate menu (<b>F2</b>), <b>Modem Settings</b>: Modem Interface <b>ACIA / SwiftLink</b>, ACIA address <b>DE00</b>,
-            NMI. (Yours is shown above.)</li>
-          <li>Load a terminal program that supports SwiftLink, e.g. <b>CCGMS 2021</b> or <b>StrikeTerm 2014</b>, and pick
-            <b> SwiftLink / DE00</b> as the modem with a speed of 2400–9600 baud.</li>
-          <li>In the terminal, type <code>AT</code> and RETURN — the modem should answer <code>OK</code>.</li>
-          <li>Dial a board: <code>ATDT host:port</code>, e.g. the address shown on a board's card. Use <b>Copy connection details</b>.</li>
-          <li>To hang up: <code>+++</code>, wait, then <code>ATH</code>.</li>
-        </ol>
+        <ModemHelp />
       </Card>
       <Card title="☎ Dial on my C64">
         <p className="small">Let the console do the steps above for you: it starts CCGMS on the real C64, picks SwiftLink inside CCGMS,
@@ -327,16 +377,21 @@ function ManageTab({ data, reload }: { data: BbsList; reload: () => void }) {
                 <label className="bbs-toggle"><input type="checkbox" checked={s.enabled} onChange={(e) => toggle(s.setting, e.target.checked)} />
                   <b>{s.label}</b></label> <a className="small" href={s.url} target="_blank" rel="noopener noreferrer">{s.url} ↗</a>
                 <div className="muted small">{s.terms}</div>
-                {res && <div className="small">{res.error ? `⚠ ${res.error}` : `${res.records} boards listed · ${res.added} new`}</div>}
+                {res && <div className="small">{res.error ? `⚠ ${res.error}` : `${res.records} boards listed · ${res.added} new${res.skipped ? ` · ${res.skipped} entries left out (no usable address or port)` : ''}`}</div>}
               </li>
             )
           })}
         </ul>
       </Card>
       <Card title="✅ Approvals">
+        <label className="bbs-toggle"><input type="checkbox" checked={data.checks} onChange={(e) => toggle('BBS_CHECKS', e.target.checked)} />
+          <b>Let the console contact boards by itself</b></label>
+        <p className="muted small">Off: no board is contacted until someone connects or presses “Check now”. On: once a day it looks whether up
+          to 25 boards answer, each at most weekly, and fetches pictures from the web pages of approved boards. The boards then see your
+          internet address. The time of the last look is shown on each board.</p>
         <label className="bbs-toggle"><input type="checkbox" checked={data.autoApprove} onChange={(e) => toggle('BBS_AUTO_APPROVE', e.target.checked)} />
           <b>Auto-approve boards that answer</b></label>
-        <p className="muted small">When on, the daily reachability check approves any pending board whose address answers. Boards you
+        <p className="muted small">When on, the daily look (above) approves any pending board whose address answers. Boards you
           reject stay rejected.</p>
         <p className="small">{data.counts.pending} pending · {data.counts.approved} approved · {data.counts.rejected} rejected.
           Approve boards one by one in their details (Directory → filter "Pending only"), or all at once:</p>
@@ -346,7 +401,7 @@ function ManageTab({ data, reload }: { data: BbsList; reload: () => void }) {
       </Card>
       <Card title="🖼 Thumbnails" actions={<button className="btn btn-sm" onClick={findArt} disabled={!!busy}>{busy === 'art' ? <Spinner /> : '🔍'} Look now</button>}>
         <p className="muted small">Logos and screen shots come from each approved board's own web page (its listed website, or a web page
-          on the same host that names the board) — never from the BBS itself. Checked daily for new boards; a wrong picture can be
+          on the same host that names the board) — never from the BBS itself. Checked daily for new boards if you allow it above; a wrong picture can be
           removed in the board's details.</p>
       </Card>
       <Card title="➕ Add a board by hand">
@@ -405,6 +460,7 @@ export function BbsPage() {
       {tab === 'directory' && (
         <>
           <Intro />
+          <Calls />
           <Card className="bbs-filters">
             <input type="search" placeholder="Search name, description or location…" value={q} maxLength={80} onChange={(e) => setQ(e.target.value)} aria-label="Search boards" />
             <div className="chips">

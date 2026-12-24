@@ -82,6 +82,9 @@ export function LiveProvider({ children }: { children: ReactNode }) {
           case 'news':
             setNews({ ...msg.data, at: Date.now() })
             break
+          case 'jukebox':
+            window.dispatchEvent(new CustomEvent('jukebox', { detail: msg.data }))
+            break
           case 'cover':
             setCoverVersion((v) => v + 1)
             break

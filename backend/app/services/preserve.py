@@ -50,8 +50,8 @@ TOOLS = {
         "steps": [
             "Connect the drive to this computer with the cable, not to the C64.",
             "For your own disks, read a D64 with the OpenCBM program: d64copy {source} mydisk.d64",
-            "For a protected original, read a NIB with nibtools: nibread mydisk.nib (this needs a 1541 or 1571 with a "
-            "parallel cable or a 1571; see the cable's own manual).",
+            "For a protected original, read a NIB with nibtools: nibread mydisk.nib (this needs a 1571, or a 1541 with a "
+            "parallel cable; see the cable's own manual).",
         ],
     },
     "flux": {

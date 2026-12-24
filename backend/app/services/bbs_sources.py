@@ -68,6 +68,20 @@ class Record:
     extra: dict[str, Any] = field(default_factory=dict)
 
 
+class Rows(list):
+    """The records of a list, and how many of its entries could not be used."""
+
+    skipped = 0
+
+
+def port_of(text: str | None) -> int | None:
+    """1 to 65535, 23 when it is not given, None when it is not a port."""
+    t = (text or "").strip()
+    if not t:
+        return 23
+    return int(t) if t.isascii() and t.isdigit() and len(t) <= 5 and 1 <= int(t) <= 65535 else None
+
+
 def normalize_host(host: str) -> str | None:
     """Lower case, no scheme/path/trailing dot; None for anything that isn't a hostname or IP literal."""
     h = (host or "").strip().lower()
@@ -139,17 +153,15 @@ def parse_syncterm(text: str, url: str = SYNCTERM_URL) -> list[Record]:
             cur[last_key] = kv.group(2).strip()
         elif last_key == "comment":             # a comment that wrapped onto the next line
             cur["comment"] = f"{cur.get('comment', '')} {line.strip()}".strip()
-    out: list[Record] = []
+    out = Rows()
     for e in entries:
         kind = e.get("connectiontype", "telnet").strip().lower()
         if kind not in ("telnet", "raw"):
             continue
         host = normalize_host(e.get("address", ""))
-        try:
-            port = int(e.get("port") or 23)
-        except ValueError:
-            continue
-        if not host or not 1 <= port <= 65535:
+        port = port_of(e.get("port"))
+        if not host or port is None:
+            out.skipped += 1
             continue
         desc = re.sub(r"\s+", " ", e.get("comment") or "").strip() or None
         rec = Record(name=e["name"][:120], host=host, port=port, source="syncterm", source_label="SyncTERM directory",
@@ -181,16 +193,14 @@ class SyncTermSource:
 
 # ------------------------------------------------------------------ Telnet BBS Guide
 def parse_tbg_csv(text: str, url: str, updated: str | None = None) -> list[Record]:
-    out: list[Record] = []
+    out = Rows()
     rows = csv.DictReader(io.StringIO(text), skipinitialspace=True)
     for row in rows:
-        row = {(k or "").strip(): (v or "").strip() for k, v in row.items()}
+        row = {(k or "").strip(): v.strip() for k, v in row.items() if isinstance(v, str)}      # extra columns come as a list
         host = normalize_host(row.get("TelnetAddress", ""))
-        if not host:
-            continue
-        try:
-            port = int(row.get("bbsPort") or 23)
-        except ValueError:
+        port = port_of(row.get("bbsPort"))
+        if not host or port is None:
+            out.skipped += 1
             continue
         sw = row.get("software") or None
         rec = Record(name=(row.get("bbsName") or host)[:120], host=host, port=port, source="tbg",
@@ -236,7 +246,7 @@ def parse_oasis(page: str, url: str = OASIS_URL) -> list[Record]:
     import html as _html
     updated = re.search(r"Last updated on (\d{1,2})/(\d{1,2})/(\d{4})", page)
     listing = f"{updated.group(3)}-{int(updated.group(1)):02d}-{int(updated.group(2)):02d}" if updated else None
-    out: list[Record] = []
+    out = Rows()
     for table in re.findall(r"<table[^>]*tablepress[^>]*>(.*?)</table>", page, re.S | re.I):
         rows: dict[str, str] = {}
         site = None
@@ -249,11 +259,9 @@ def parse_oasis(page: str, url: str = OASIS_URL) -> list[Record]:
         name = re.sub(r"\s+", " ", rows.get("bbs", "")).strip()
         addr = rows.get("telnet") or rows.get("telenet") or ""        # one entry spells it "Telenet"
         m = re.match(r"^\s*([A-Za-z0-9.-]+)(?::(\d{1,5}))?\s*$", addr)
-        if not name or not m:
-            continue
-        host = normalize_host(m.group(1))
-        port = int(m.group(2) or 23)
-        if not host or not 1 <= port <= 65535:
+        host, port = (normalize_host(m.group(1)), port_of(m.group(2))) if m else (None, None)
+        if not name or not host or port is None:
+            out.skipped += bool(name or addr)
             continue
         sw = re.sub(r"\s+", " ", rows.get("running", "")).strip() or None
         rec = Record(name=name[:120], host=host, port=port, source="oasis", source_label="The Oasis BBS listing",

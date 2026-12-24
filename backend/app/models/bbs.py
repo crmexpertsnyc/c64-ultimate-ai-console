@@ -71,3 +71,16 @@ class BbsImportRun(Base):
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     results: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)    # {source: {records, added, updated, error}}
+
+
+class BbsCall(Base):
+    """One call to a board: when, how long and how it ended. Nothing that was typed or read."""
+    __tablename__ = "bbs_calls"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    board_id: Mapped[int] = mapped_column(Integer, index=True)
+    profile_id: Mapped[int] = mapped_column(Integer, default=1, index=True)
+    at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    way: Mapped[str] = mapped_column(String(8), default="browser")          # browser | c64
+    result: Mapped[str | None] = mapped_column(String(200), nullable=True)  # None: still open, or the console stopped
+    seconds: Mapped[int] = mapped_column(Integer, default=0)

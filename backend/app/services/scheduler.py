@@ -266,10 +266,10 @@ def build(container) -> Scheduler:  # noqa: ANN001, C901
     if bbs is not None:
         sch.add(Job("bbs-directory", "BBS directory", "bbs", 7 * DAY, bbs.refresh,
                     note="Public telnet BBS lists (SyncTERM's directory; others only with permission)"))
-        sch.add(Job("bbs-checks", "BBS reachability", "bbs", DAY, bbs.check_due,
+        sch.add(Job("bbs-checks", "BBS reachability", "bbs", DAY, bbs.check_due, available=bbs.why_no_checks,
                     note="A short TCP check of up to 25 boards a day, each at most weekly — no logins, no data. "
                          "With auto-approve on, boards that answer are approved"))
-        sch.add(Job("bbs-art", "BBS thumbnails", "bbs", DAY, bbs.fetch_art,
+        sch.add(Job("bbs-art", "BBS thumbnails", "bbs", DAY, bbs.fetch_art, available=bbs.why_no_checks,
                     note="Logos and screen shots from each approved board's own web page (never from the BBS itself)"))
     upd = getattr(c, "app_update", None)
     if upd is not None:
