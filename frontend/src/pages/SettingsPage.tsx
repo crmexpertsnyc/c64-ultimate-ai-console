@@ -1,5 +1,7 @@
 import { ArchivesNote } from '../components/ArchivesNote'
 import { useEffect, useState } from 'react'
+import { AiPrivacy } from '../components/AiPrivacy'
+import { VaultSettings } from '../components/VaultSettings'
 import { BackupsCard } from '../components/BackupsCard'
 import { UpdatesPanel } from '../components/UpdatesPanel'
 import { FirmwareNotice } from '../components/FirmwareNotice'
@@ -162,6 +164,7 @@ export function SettingsPage() {
         <Card title="AI assistant (optional)" className="anchor">
           <div id="ai" />
           {costs && usesClaude && <AiSpending costs={costs} />}
+          <AiPrivacy />
           <p className="muted small">Claude answers your questions and runs the app's AI features. It needs a Claude API key:{' '}
             <a href="https://platform.claude.com/settings/keys" target="_blank" rel="noopener noreferrer">create one ↗</a>, paste it here and save.
             Each use is billed to that Claude API account.</p>
@@ -226,6 +229,8 @@ export function SettingsPage() {
           <input value={v('EVENTS_HOME_COUNTRY') ?? 'United States'} onChange={(e) => set('EVENTS_HOME_COUNTRY', e.target.value)} placeholder="United States" /></label>
         <UpdatesPanel />
       </Card>
+
+      <div id="saves"><VaultSettings /></div>
 
       <BackupsCard dir={v('BACKUP_DIR') ?? ''} keep={Number(v('BACKUP_KEEP') ?? 14)}
         onDir={(x) => set('BACKUP_DIR', x)} onKeep={(x) => set('BACKUP_KEEP', x)} />

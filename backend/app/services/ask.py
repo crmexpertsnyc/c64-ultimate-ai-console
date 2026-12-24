@@ -81,6 +81,11 @@ async def brave_search(query: str, key: str, count: int = 8, timeout: float = 10
     return out
 
 
+def _about(lines: list[str]) -> str:
+    return ("\n\nWhat the player has in front of them (use it only if the question is about it):\n"
+            + "\n".join(f"- {x}" for x in lines)) if lines else ""
+
+
 def _parse(raw: str) -> tuple[dict[str, Any], str]:
     try:
         data = extract_json(raw)
@@ -138,12 +143,14 @@ class AskService:
                 "estimates": table, "searchUsd": costs.SEARCH_USD, "braveFreeUsd": costs.BRAVE_FREE_USD,
                 "pricesAsOf": costs.PRICES_AS_OF}
 
-    async def ask(self, question: str) -> dict[str, Any]:
+    async def ask(self, question: str, about: list[str] | None = None) -> dict[str, Any]:
+        """``about``: the game that is running and the machine, so "how do I pause?" can be answered."""
         with costs.meter() as spent:
-            result = await self._answer(question)
-        return {**result, "cost": spent.to_dict()}
+            result = await self._answer(question, about or [])
+        sent = ["Your question", *(["The game you play and your machine"] if about else [])]
+        return {**result, "sent": sent, "cost": spent.to_dict()}
 
-    async def _answer(self, question: str) -> dict[str, Any]:
+    async def _answer(self, question: str, about: list[str]) -> dict[str, Any]:
         question = question.strip()[:300]
         if not question:
             raise AskError("Ask a question")
@@ -155,12 +162,15 @@ class AskService:
         provider = self.answering(engine)
         if engine == "claude":
             try:
-                return await self._ask_claude(question, provider)
+                return await self._ask_claude(question, provider, about)
             except WebSearchOff as exc:
                 search_note = str(exc)      # nothing was billed: answer without the web
                 provider = self.provider
         elif engine == "brave":
             query = question if re.search(r"\b(c64|commodore)\b", question, re.I) else f"Commodore 64 {question}"
+            game = next((a[6:] for a in about if a.startswith("Game: ")), None)
+            if game and re.search(r"\b(this|here|it|the game)\b", question, re.I):
+                query = f"{game} {query}"
             try:
                 results = await brave_search(query, self.settings.BRAVE_API_KEY)
             except AskError as exc:
@@ -169,7 +179,7 @@ class AskService:
         numbered = "\n".join(f"[{n}] {r['title']} — {r['url']}\n{r['description']}" for n, r in enumerate(results, 1))
         system = SYSTEM.format(sources_rule=WITH_SOURCES if results else NO_SOURCES,
                                cite=", cite sources as [n]" if results else "", sources_shape=RESULT_NUMBERS)
-        user = f"Question: {question}" + (f"\n\nWeb search results:\n{numbered}" if results else "")
+        user = f"Question: {question}{_about(about)}" + (f"\n\nWeb search results:\n{numbered}" if results else "")
         try:
             raw = await provider.complete(system, user, max_tokens=self.settings.ASK_MAX_TOKENS)
         except AIProviderError as exc:
@@ -180,12 +190,13 @@ class AskService:
         sources = [{"n": n, "title": r["title"], "url": r["url"]} for n, r in enumerate(results, 1) if n in (used | cited)]
         return await self._result(question, data, answer, sources, "brave" if results else None, search_note, provider)
 
-    async def _ask_claude(self, question: str, provider: AnthropicProvider) -> dict[str, Any]:
+    async def _ask_claude(self, question: str, provider: AnthropicProvider, about: list[str]) -> dict[str, Any]:
         """Claude looks things up itself. Only pages its searches really returned are shown as sources."""
         system = SYSTEM.format(sources_rule=SEARCH_YOURSELF.format(today=date.today().isoformat()),
                                cite=", cite sources as [n]", sources_shape=OWN_SOURCES)
         try:
-            raw, pages, failed = await provider.research(system, f"Question: {question}", self.settings.ASK_MAX_TOKENS,
+            user = f"Question: {question}{_about(about)}"
+            raw, pages, failed = await provider.research(system, user, self.settings.ASK_MAX_TOKENS,
                                                          self.settings.WEB_SEARCH_MAX)
         except WebSearchOff:
             raise

@@ -9,6 +9,7 @@ from fastapi.responses import FileResponse, Response
 from pydantic import BaseModel, Field
 
 from app.container import Container
+from app.profiles import profile_id
 from app.services.ask import AskError
 
 from .deps import get_container
@@ -55,13 +56,14 @@ class HintBody(BaseModel):
     question: str = Field("", max_length=200)
     level: int = Field(1, ge=1, le=3)
     previous: list[str] = Field(default_factory=list, max_length=5)
+    simple: bool = Field(False, description="Easy words, for children. Always on for a child's profile")
 
 
 @router.post("/api/games/{game_id}/hint", summary="A spoiler-free hint for what is on screen (levels 1-3)")
 async def hint(game_id: int, body: HintBody, c: Container = Depends(get_container)):
     try:
         return await c.coach.hint(game_id, screen=body.screen, question=body.question, level=body.level,
-                                  previous=body.previous)
+                                  previous=body.previous, simple=body.simple or c.profiles.kids(profile_id()))
     except (LookupError, AskError) as exc:
         raise _fail(exc) from exc
 

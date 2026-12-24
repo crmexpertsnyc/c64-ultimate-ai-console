@@ -357,6 +357,15 @@ def _save_paths(c: Container, game_id: int) -> tuple[Path, Path, Path]:
     return folder / f"{game_id}.state", folder / f"{game_id}.json", folder / f"{game_id}.png"
 
 
+def _meta(path: Path) -> dict:
+    import json
+    try:
+        out = json.loads(path.read_text())
+        return out if isinstance(out, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
 def _game_exists(c: Container, game_id: int) -> None:
     from app.models.db import Game
     with c.sf() as s:
@@ -366,8 +375,6 @@ def _game_exists(c: Container, game_id: int) -> None:
 
 @router.get("/api/saves", summary="Browser Play: this profile's games with a save to continue (newest first)")
 async def list_saves(c: Container = Depends(get_container)):
-    import json
-
     from app.models.db import Game
     from app.profiles import DEFAULT, profile_id
     pid = profile_id()
@@ -377,7 +384,7 @@ async def list_saves(c: Container = Depends(get_container)):
         if not state.stem.isdigit():
             continue
         meta = state.with_suffix(".json")
-        info = json.loads(meta.read_text()) if meta.is_file() else {}
+        info = _meta(meta)
         with c.sf() as s:
             g = s.get(Game, int(state.stem))
             if not g:
@@ -391,36 +398,30 @@ async def list_saves(c: Container = Depends(get_container)):
 
 @router.get("/api/games/{game_id}/save/info", summary="Browser Play: is there a save to resume?")
 async def save_info(game_id: int, c: Container = Depends(get_container)):
-    import json
     state, meta, thumb = _save_paths(c, game_id)
     if not state.is_file():
         return {"exists": False}
-    info = json.loads(meta.read_text()) if meta.is_file() else {}
-    return {"exists": True, "size": state.stat().st_size, "hasThumb": thumb.is_file(), **info}
+    info = _meta(meta)
+    return {"exists": True, "fits": c.vault.fits(game_id, info.pop("release", None)),
+            "size": state.stat().st_size, "hasThumb": thumb.is_file(), **info}
 
 
 @router.put("/api/games/{game_id}/save", summary="Browser Play: store the emulator state (raw bytes)")
 async def put_save(game_id: int, request: Request, c: Container = Depends(get_container)):
-    import json
-    import time
+    import asyncio
+
+    from app.services.vault import VaultError
     _game_exists(c, game_id)
     data = await request.body()
     if not data or len(data) > MAX_SAVE_BYTES:
         raise HTTPException(413 if data else 400, "save state missing or too large")
-    state, meta, thumb = _save_paths(c, game_id)
-    # Keep the previous save as a backup (an automatic save must never destroy a good manual one).
-    for p in (state, meta, thumb):
-        if p.is_file():
-            p.replace(p.with_name(p.stem + ".prev" + p.suffix))
-    tmp = state.with_suffix(".tmp")
-    tmp.write_bytes(data)
-    tmp.replace(state)  # never leave a half-written save behind
-    meta.write_text(json.dumps({
-        "savedAt": time.time(),
-        "device": (request.headers.get("x-save-device") or "")[:60],
-        "core": (request.headers.get("x-save-core") or "")[:60],
-        "kind": "auto" if request.headers.get("x-save-kind") == "auto" else "manual",
-    }))
+    head = request.headers
+    try:
+        await asyncio.to_thread(c.vault.save_state, game_id, data, (head.get("x-save-device") or "")[:60],
+                                (head.get("x-save-core") or "")[:60], "auto" if head.get("x-save-kind") == "auto" else "manual")
+    except VaultError as exc:
+        raise HTTPException(507, str(exc)) from exc
+    c.vault.sync_soon()
     return {"ok": True, "size": len(data)}
 
 
@@ -430,15 +431,19 @@ async def put_save_thumb(game_id: int, request: Request, c: Container = Depends(
     if not data.startswith(b"\x89PNG") or len(data) > 2 * 1024 * 1024:
         raise HTTPException(400, "PNG expected")
     _save_paths(c, game_id)[2].write_bytes(data)
+    c.vault.set_thumb(game_id, data)
     return {"ok": True}
 
 
 @router.get("/api/games/{game_id}/save", include_in_schema=False)
-async def get_save(game_id: int, c: Container = Depends(get_container)):
+async def get_save(game_id: int, anyway: bool = False, c: Container = Depends(get_container)):
     from fastapi.responses import FileResponse
-    state = _save_paths(c, game_id)[0]
+    state, meta, _ = _save_paths(c, game_id)
     if not state.is_file():
         raise HTTPException(404, "no save")
+    if not anyway and c.vault.fits(game_id, _meta(meta).get("release")) is False:
+        raise HTTPException(409, "This save was made with other files of the game, so it would probably crash. "
+                                 "Your saves are kept on the game's page.")
     return FileResponse(state, media_type="application/octet-stream", headers={"Cache-Control": "no-store"})
 
 
@@ -453,8 +458,7 @@ async def get_save_thumb(game_id: int, c: Container = Depends(get_container)):
 
 @router.delete("/api/games/{game_id}/save", summary="Browser Play: forget the save (start fresh)")
 async def delete_save(game_id: int, c: Container = Depends(get_container)):
-    for p in _save_paths(c, game_id):
-        p.unlink(missing_ok=True)
+    c.vault.forget_state(game_id)
     return {"ok": True}
 
 

@@ -438,13 +438,11 @@ export function EmulatorPage() {
         .then((r) => {
           setScore((o) => ({ metrics: r.metrics, best: r.newBest && (!o.best || r.newBest > o.best) ? r.newBest : o.best }))
           for (const u of r.unlocked) toast(`${u.icon} Achievement unlocked: ${u.title} — ${u.description}`, 'ok')
-          // the first time a score / round shows up in a game without its own achievements, the AI drafts some
+          // the first time a score / round shows up in a game without its own achievements: say that they can be made (nothing is sent by itself)
           if (!asked && playing && (r.metrics.score !== undefined || r.metrics.level !== undefined)) {
             asked = true
             api.gameAchievements(info.id).then((g) => {
-              if (!g.hasGameAchievements) {
-                api.makeAchievements(info.id).then((m) => { if (m.achievements.length) toast(`🏆 ${m.achievements.length} achievements to chase in ${info.title} — see the game page`, 'ok') }).catch(() => {})
-              }
+              if (!g.hasGameAchievements) toast(`This game shows a score. You can make achievements for it on the page of ${info.title}.`, 'info')
             }).catch(() => {})
           }
         })
@@ -841,8 +839,9 @@ export function EmulatorPage() {
               {save.kind === 'auto' ? 'Saved automatically' : 'Saved'} {save.savedAt ? timeAgo(save.savedAt) : ''}
               {save.device ? ` on ${save.device}` : ''}.
             </p>
+            {save.fits === false && <p className="small error-text">This save was made with other files of this game, so it can't be used here. It stays on the game's page, under Saves.</p>}
             <div className="row-actions">
-              <button className="btn btn-primary" onClick={resume}>⟲ Resume</button>
+              <button className="btn btn-primary" disabled={save.fits === false} onClick={resume}>⟲ Resume</button>
               <button className="btn" onClick={startFresh}>Start fresh</button>
             </div>
           </div>

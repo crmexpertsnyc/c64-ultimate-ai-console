@@ -676,6 +676,18 @@ class Platform:
                             "size": loc.size, "verified": loc.verified, "lastSeen": _iso(loc.last_seen)})
             return out
 
+    def remember_save(self, volume_id: int, path: str, size: int, sha: str, game_id: int) -> int:
+        """A writable disk of the person who is playing."""
+        return self._remember(volume_id, path, "save", size, sha, "hash", game_id, profile=profile_id())
+
+    async def home_volume(self) -> tuple[int, str]:
+        """The C64's first connected storage with a folder the app may write to."""
+        await self.refresh()
+        for vid, vol in self._volumes.items():
+            if vol.kind in ("ultimate", "simulator") and vol.writable_folders():
+                return vid, vol.writable_folders()[0].strip("/").removeprefix(f"{vol.root}/")
+        raise StorageError("No storage of the C64 is connected that the app may write to.")
+
     def save_disks(self, game_id: int) -> list[dict[str, Any]]:
         """This person's writable disks of a game that can go in a drive now."""
         return [x for x in self.locations(game_id) if x["role"] == "save" and x["available"]

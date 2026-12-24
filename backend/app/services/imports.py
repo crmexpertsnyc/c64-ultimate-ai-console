@@ -29,7 +29,7 @@ from app.library.titles import tidy_title, title_key
 from app.models.db import Game, Media
 
 from .assembly64 import PLAYABLE_ORDER, safe_cache_path
-from .catalog import MAX_TOTAL_BYTES, extract_playable
+from .catalog import MAX_TOTAL_BYTES, by_number, extract_playable
 
 log = logging.getLogger("c64.imports")
 
@@ -177,7 +177,7 @@ class ImportService:
             main.title, main.normalized_title = title, title_key(title)
             main.tags = sorted(set((main.tags or []) + ["imported", source]))
             main.extra = {**(main.extra or {}), "import": {"source": source, "url": url}}
-            ordered = sorted(main.media, key=lambda m: m.path.lower())
+            ordered = sorted(main.media, key=lambda m: by_number(m.path))
             if len({m.disk_number for m in ordered}) != len(ordered):
                 for n, m in enumerate(ordered, start=1):
                     m.disk_number = n

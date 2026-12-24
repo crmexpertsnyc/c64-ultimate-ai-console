@@ -28,6 +28,12 @@ from .assembly64 import Assembly64Client, Assembly64Error, choose_files, safe_ca
 log = logging.getLogger("c64.catalog")
 
 MAX_FILES = 8
+MAX_MEMBERS = 40                       # files taken out of one archive
+
+
+def by_number(name: str) -> list[tuple[int, Any]]:
+    """Disk 10 comes after disk 2."""
+    return [(1, int(p)) if p.isdigit() else (0, p) for p in re.split(r"(\d+)", name.lower())]
 MAX_TOTAL_BYTES = 40 * 1024 * 1024
 
 
@@ -257,7 +263,7 @@ class CatalogService:
             main.extra = {**(main.extra or {}), "assembly64": {"id": entry_id, "category": category}}
             # Releases like Gamebase's SUMMER1A/1B/1C.D64 carry no disk marker: number them in
             # filename order so "Put disk 2 in" works.
-            ordered = sorted(main.media, key=lambda m: m.path.lower())
+            ordered = sorted(main.media, key=lambda m: by_number(m.path))
             if len({m.disk_number for m in ordered}) != len(ordered):
                 for n, m in enumerate(ordered, start=1):
                     m.disk_number = n
@@ -305,7 +311,7 @@ def variant_penalty(r: dict[str, Any], variant: str | None) -> int:
     return 2 if langs else 1
 
 
-def extract_playable(data: bytes, folder: Path, max_files: int = MAX_FILES,
+def extract_playable(data: bytes, folder: Path, max_files: int = MAX_MEMBERS,
                      max_bytes: int = MAX_TOTAL_BYTES) -> list[str]:
     """Extract only C64-playable files from a ZIP into ``folder`` (flattened, safe names, size-
     and count-limited, so a malformed archive can't write elsewhere or fill the disk)."""
@@ -321,14 +327,14 @@ def extract_playable(data: bytes, folder: Path, max_files: int = MAX_FILES,
         raise Assembly64Error("download is not a valid ZIP archive") from exc
     # number order, so disk 10 comes after disk 2; archives inside the archive are never opened
     members = sorted((i for i in zf.infolist() if not i.is_dir()),
-                     key=lambda i: [int(p) if p.isdigit() else p for p in re.split(r"(\d+)", i.filename.lower())])
+                     key=lambda i: by_number(i.filename))
     used: dict[str, str] = {}
     for info in members:
         ext = Path(info.filename).suffix.lower().lstrip(".")
         if ext not in PLAYABLE_ORDER:
             continue
-        if len(out) >= max_files:
-            break
+        if len(out) >= max_files:       # half a game is worse than a clear no
+            raise Assembly64Error(f"the archive has more than {max_files} C64 files; unpack it into a library folder instead")
         total += info.file_size
         if total > max_bytes:
             raise Assembly64Error("archive contents are too large")

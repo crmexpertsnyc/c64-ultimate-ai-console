@@ -275,6 +275,14 @@ def build(container) -> Scheduler:  # noqa: ANN001, C901
     if upd is not None:
         sch.add(Job("app-update", "⬆ New version of the console", "system", DAY, upd.check,
                     note="Checks GitHub (or your git copy) for a newer version — never installs anything by itself"))
+    vault = getattr(c, "vault", None)
+    if vault is not None:
+        async def run_vault() -> str:
+            await vault.sync_quietly()
+            return "Compared" if vault.last_sync else "No folder chosen"
+        sch.add(Job("saves-folder", "Saves in your own folder", "system", HOUR, run_vault,
+                    available=lambda: None if vault._folders() else "Nobody chose a folder",
+                    note="Only when you chose a folder for your saves in Settings"))
     backup = getattr(c, "backup", None)
     if backup is not None:
         async def run_backup() -> str:

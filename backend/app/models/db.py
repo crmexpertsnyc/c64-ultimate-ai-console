@@ -324,11 +324,13 @@ def init_db(url: str) -> sessionmaker:
         events,
         jukebox,
         magazines,
+        manuals,
         platform,
         releases,
         scheduler,
         shop,
         stick,
+        vault,
     )
     Base.metadata.create_all(engine)
     if url.startswith("sqlite"):

@@ -556,9 +556,9 @@
             : /Windows/.test(ua) ? 'Windows PC' : /Mac/.test(ua) ? 'Mac' : 'browser'
           const r = await fetch('/api/games/' + id + '/save', {
             method: 'PUT', body: state,
-            headers: { 'content-type': 'application/octet-stream', 'x-save-device': device, 'x-save-kind': kind || 'manual', 'x-c64-profile': who() },
+            headers: { 'content-type': 'application/octet-stream', 'x-save-device': device, 'x-save-kind': kind || 'manual', 'x-save-core': String(window.EJS_core || ''), 'x-c64-profile': who() },
           })
-          if (!r.ok) throw new Error('Saving failed (' + r.status + ')')
+          if (!r.ok) throw new Error(r.status === 507 ? 'There is not enough free space to save' : 'Saving failed (' + r.status + ')')
           try {
             const png = await Promise.race([e.gameManager.screenshot(), new Promise((res) => setTimeout(() => res(null), 1500))])
             if (png) await fetch('/api/games/' + id + '/save/thumb', { method: 'PUT', body: png, headers: { 'content-type': 'image/png', 'x-c64-profile': who() } })
@@ -568,7 +568,7 @@
         async resume() {
           for (let i = 0; i < 120 && !(window.EJS_emulator && window.EJS_emulator.started); i++) await new Promise((r) => setTimeout(r, 250))
           const r = await fetch('/api/games/' + id + '/save', { cache: 'no-store', headers: { 'x-c64-profile': who() } })
-          if (!r.ok) throw new Error('No save found')
+          if (!r.ok) throw new Error(r.status === 409 ? 'This save was made with other files of this game' : 'No save found')
           window.EJS_emulator.gameManager.loadState(new Uint8Array(await r.arrayBuffer()))
           return true
         },

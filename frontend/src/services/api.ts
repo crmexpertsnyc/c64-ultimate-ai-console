@@ -205,7 +205,7 @@ export const api = {
   fillDetails: (id: number) => post<{ gameId: number; filled: string[]; description: string | null; tags: string[]; genre: string | null }>(`/api/games/${id}/details`, {}),
   fillAllDetails: (onlyMissing = true) => post<DetailsJob>('/api/library/details', { onlyMissing }),
   detailsJob: () => get<DetailsJob>('/api/library/details'),
-  hint: (id: number, body: { screen: string; question?: string; level: number; previous?: string[] }) =>
+  hint: (id: number, body: { screen: string; question?: string; level: number; simple?: boolean; previous?: string[] }) =>
     post<{ hint: string; level: number; confidence: string; sources: { n: number; title: string; url: string }[]; webSearch: boolean }>(`/api/games/${id}/hint`, body),
   copilot: (id: number, transcript: string, notes: { map?: Record<string, string[]>; inventory?: string[] }) =>
     post<import('../components/Copilot').CopilotReply>(`/api/games/${id}/copilot`, { transcript, notes }),
@@ -287,7 +287,7 @@ export function errorMessage(e: unknown): string {
 export interface AccessUrl { url: string; kind: 'custom' | 'secure' | 'lan' | 'tailscale' | 'hostname' | 'other'; label: string; primary: boolean }
 export interface AccessInfo { port: number; urls: AccessUrl[]; localOnly: boolean; viewingFrom: string | null }
 
-export interface SaveInfo { exists: boolean; size?: number; savedAt?: number; device?: string; kind?: 'auto' | 'manual'; hasThumb?: boolean }
+export interface SaveInfo { exists: boolean; size?: number; savedAt?: number; device?: string; kind?: 'auto' | 'manual'; hasThumb?: boolean; fits?: boolean | null }
 
 export interface AuthStatus { enabled: boolean; local: boolean; signedIn: boolean; remoteDevices?: number }
 

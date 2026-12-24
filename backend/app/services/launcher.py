@@ -200,6 +200,21 @@ class Launcher:
             self._task = asyncio.create_task(coro, name=f"launch-{job.id}")
         return job
 
+    def _save_disks(self, game_id: int) -> list[dict[str, Any]]:
+        return [{"mediaId": None, "locationId": x["id"], "diskNumber": SAVE_FROM + 1 + n, "label": x["path"].rpartition("/")[2],
+                 "path": x["devicePath"], "storage": "device", "role": "save", "writable": True, "disk": None, "side": None}
+                for n, x in enumerate(self.save_disks(game_id))]
+
+    def refresh_disks(self) -> None:
+        """A save disk was made while its game is running: it can be chosen at once. Numbers in use stay."""
+        s = self.session
+        if s.game_id and s.disks:
+            known = {d["path"] for d in s.disks}
+            last = max((d["diskNumber"] for d in s.disks), default=0)
+            new = [d for d in self._save_disks(s.game_id) if d["path"] not in known]
+            s.disks = s.disks + [{**d, "diskNumber": max(last, SAVE_FROM) + 1 + n} for n, d in enumerate(new)]
+            self._publish()
+
     async def mount_disk(self, number: int, source: str = "api", user_command: str | None = None,
                          drive: str | None = None, confirm: bool = False) -> dict[str, Any]:
         """Insert a disk of the running game: no reset, no RUN. ``drive``: for games that use two drives; the session keeps
@@ -350,9 +365,7 @@ class Launcher:
         disks = [d for d in game["media"] if d["format"] in DISK_FORMATS and not d["missing"]]
         have = {d["diskNumber"] for d in disks if (d["info"] or {}).get("role") != "save"}
         total = max([game["numDisks"] or 0, *have]) if have else 0
-        saves = [{"mediaId": None, "locationId": x["id"], "diskNumber": SAVE_FROM + 1 + n, "label": x["path"].rpartition("/")[2],
-                  "path": x["devicePath"], "storage": "device", "role": "save", "writable": True, "disk": None, "side": None}
-                 for n, x in enumerate(self.save_disks(game["id"]))]
+        saves = self._save_disks(game["id"])
         self.session = SessionState(
             game_id=game["id"], title=game["title"], format=fmt,
             disks=[{"mediaId": d["id"], "diskNumber": d["diskNumber"], "label": d["label"], "path": d["path"],

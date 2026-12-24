@@ -10,6 +10,8 @@ import { api, errorMessage } from '../services/api'
 import type { Game } from '../shared/types'
 import { CommandBar } from '../components/CommandBar'
 import { ControlsCard } from '../components/ControlsCard'
+import { QuickCard } from '../components/QuickCard'
+import { SavesCard } from '../components/SavesCard'
 import { GuideCard } from '../components/GuideCard'
 import { AchievementsCard } from '../components/AchievementsCard'
 import { MagazineReviewsCard } from '../components/MagazineReviewsCard'
@@ -208,6 +210,8 @@ export function GameDetail() {
         <ControlsCard game={game} />
       </div>
 
+      <QuickCard gameId={game.id} />
+      <SavesCard game={game} />
       <CompatCard game={game} />
       <DiskEditor game={game} onSaved={setGame} />
       <VersionsCard game={game} onChange={() => api.game(gameId).then(setGame).catch(() => {})} />

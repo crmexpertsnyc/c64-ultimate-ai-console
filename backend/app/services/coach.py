@@ -70,7 +70,7 @@ class CoachService:
         self.sf = session_factory
 
     async def hint(self, game_id: int, *, screen: str = "", question: str = "", level: int = 1,
-                   previous: list[str] | None = None) -> dict[str, Any]:
+                   previous: list[str] | None = None, simple: bool = False) -> dict[str, Any]:
         title, guide = _game_context(self.sf, game_id)
         level = min(3, max(1, level))
         screen = re.sub(r"\s+", " ", screen).strip()[:1500]
@@ -84,6 +84,8 @@ class CoachService:
             user += f"\nPlayer asks: {question}"
         if guide:
             user += "\n" + guide
+        if simple:
+            user += "\nWrite for a child of eight: short sentences, easy words, friendly, nothing frightening."
         if previous:
             user += "\nHints already given (go further than these): " + " | ".join(p[:200] for p in previous[-3:])
         data, results = await ask_json(

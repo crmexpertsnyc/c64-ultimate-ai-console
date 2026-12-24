@@ -78,6 +78,7 @@ class CommandRouter:
         self.ask = None  # AskService, set by the container
         self.storage = None  # StorageCommands, set by the container
         self.releases = None  # Releases, set by the container (versions, sentences with filters)
+        self.manuals = None  # Manuals, set by itself (own manuals, quick card)
         self.doctor = None  # Doctor, set by itself ("why won't this game load?")
         self.taste = None  # TasteService, set by the container (searches and questions teach recommendations)
 
@@ -135,7 +136,7 @@ class CommandRouter:
         dev = self.device
         t = i.intent
         if t == IntentType.ASK:
-            return await self._ask(i)
+            return await self._ask(i, ctx)
         if t in (IntentType.PLAY_GAME, IntentType.PLAY_SID, IntentType.PLAY_MOD):
             return await self._play(i, source, cmd, ctx)
         if t == IntentType.SEARCH_GAME:
@@ -310,14 +311,26 @@ class CommandRouter:
         verb = "Playing" if i.intent != IntentType.PLAY_GAME else "Launching"
         return CommandResult(True, f"{verb} {title} ({job.method.replace('_', ' ')}).", data={"job": job.to_dict()})
 
-    async def _ask(self, i: Intent) -> CommandResult:
+    async def _ask(self, i: Intent, ctx: dict[str, Any] | None = None) -> CommandResult:
         """A question: answered by the AI (with web search when configured). No machine action."""
         from .ask import AskError
         if self.ask is None:
             return CommandResult(False, "Ask mode is not available.")
+        own, about = None, []
+        if self.manuals is not None:            # the person's manuals and the game's card come first: no cost, nothing sent
+            text = i.text or ""
+            own = await self.manuals.answer(text, ctx)
+            if own is None or not own["sure"]:
+                card = self.manuals.from_card(text, ctx)
+                own = card if card and (card["sure"] or not self.ask.provider.configured) else own
+            if own and own["sure"]:
+                return CommandResult(True, own["answer"], data={"ask": own})
+            about = self.manuals.situation(self.manuals.current(ctx))
         try:
-            result = await self.ask.ask(i.text or "")
+            result = await self.ask.ask(i.text or "", about)
         except AskError as exc:
+            if own:
+                return CommandResult(True, own["answer"], data={"ask": own})
             return CommandResult(False, str(exc))
         return CommandResult(True, result["answer"], data={"ask": result})
 
