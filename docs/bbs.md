@@ -73,7 +73,7 @@ Ultimate's modem emulation.
 
 ## Schedules (Settings → Sources & updates)
 
-- **BBS directory**: monthly (`30d`); can be changed or switched off.
+- **BBS directory**: weekly (`7d`); can be changed or switched off.
 - **BBS reachability**: daily.
   - Each run checks up to 25 boards, 2 s apart, with a 5 s timeout.
   - A board is checked at most weekly.

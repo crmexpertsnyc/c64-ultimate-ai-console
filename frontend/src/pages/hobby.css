@@ -82,3 +82,9 @@
 .store-offers { margin: .3rem 0; padding-left: 1.1rem; }
 .source-list { display: grid; gap: .8rem; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); margin: .6rem 0; }
 .source-list ul { margin: .3rem 0; padding-left: 1.1rem; }
+
+/* 🧭 web directory */
+.site-list { display: grid; gap: .35rem 1.2rem; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); margin: .7rem 0 0; padding: 0; list-style: none; }
+.site-list li { min-width: 0; overflow-wrap: anywhere; }
+.shelf { margin: .8rem 0; max-height: 640px; overflow-y: auto; }
+.shelf .store-cover { cursor: default; }

@@ -12,6 +12,7 @@ import { PlaylistsPage } from './pages/PlaylistsPage'
 import { NewsPage } from './pages/NewsPage'
 import { ShopPage } from './pages/ShopPage'
 import { StorePage } from './pages/StorePage'
+import { DirectoryPage } from './pages/DirectoryPage'
 import { RepairPage } from './pages/RepairPage'
 import { CollectionPage } from './pages/CollectionPage'
 import { JukeboxPage } from './pages/JukeboxPage'
@@ -84,6 +85,7 @@ createRoot(document.getElementById('root')!).render(
                 <Route path="news" element={<NewsPage />} />
                 <Route path="shop" element={<ShopPage />} />
                 <Route path="store" element={<StorePage />} />
+                <Route path="directory" element={<DirectoryPage />} />
                 <Route path="repair" element={<RepairPage />} />
                 <Route path="collection" element={<CollectionPage />} />
                 <Route path="jukebox" element={<JukeboxPage />} />

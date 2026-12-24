@@ -212,6 +212,14 @@ def build(container) -> Scheduler:  # noqa: ANN001, C901
 
     sch.add(Job("news", "News, new releases & videos", "news", 30 * MIN, c.news.refresh,
                 note="CSDb and itch.io releases, C64 news sites from several countries, and YouTube channels"))
+    sch.add(Job("news-directory", "News & videos from the web directory", "news", 2 * HOUR, c.news.refresh_directory,
+                note="The feeds of the directory's sites: blogs, publishers, Amiga, firmware, emulators, channels"))
+    sites = getattr(c, "directory", None)
+    if sites is not None:
+        sch.add(Job("directory", "🧭 Web directory", "news", 7 * DAY, sites.refresh,
+                    note="Opens every site once: still there? any news feed? Also looks for new sites"))
+        sch.add(Job("shelves", "🕹 Popular titles to load", "releases", DAY, sites.refresh_shelves,
+                    note="The most downloaded C64 titles on the Internet Archive"))
     sch.add(Job("release-stats", "Popularity of new releases", "releases", 6 * HOUR, c.news.update_stats,
                 note="CSDb downloads, comments, votes and ratings; itch.io ratings"))
     events = getattr(c, "events", None)
@@ -252,7 +260,7 @@ def build(container) -> Scheduler:  # noqa: ANN001, C901
                     available=lambda: None if shop.ebay.configured else "needs eBay keys (Settings → Hardware shop & eBay)"))
     bbs = getattr(c, "bbs", None)
     if bbs is not None:
-        sch.add(Job("bbs-directory", "BBS directory", "bbs", 30 * DAY, bbs.refresh,
+        sch.add(Job("bbs-directory", "BBS directory", "bbs", 7 * DAY, bbs.refresh,
                     note="Public telnet BBS lists (SyncTERM's directory; others only with permission)"))
         sch.add(Job("bbs-checks", "BBS reachability", "bbs", DAY, bbs.check_due,
                     note="A short TCP check of up to 25 boards a day, each at most weekly — no logins, no data. "

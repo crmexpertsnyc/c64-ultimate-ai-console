@@ -10,6 +10,11 @@ The console checks these feeds every 30 minutes (Settings: `NEWS_MONITOR`, on by
 | Indie Retro News, RetroGamerNation, Commodore Spain, RetroMagazine World (Italy), Games That Weren't and Time Extension (UK), RetroRGB (US), TPUG (Canada), Individual Computers (Germany), demoparty.net and others. General retro sites are filtered to Commodore stories | News articles | Summary, plus a link to the article |
 | YouTube: 27 channels (list in `app/services/news.py` → `FEEDS`). C64-only: Protovision, RetroGamerNation, FREEZE64, The Highlander C64 Gaming, Retro C64 Gaming, C64 Television, Commodore-64 longplays, Transmission64 Demoparty, EverythingSid, Official Commodore. Filtered: Retro Recipes, 8-Bit Show And Tell, Shallan, Chicken 64, Commodore Realm, Linus Åkesson, The 8-Bit Guy, Jan Beta, ChinnyVision, 20th Century Gaming, Adrian's Digital Basement, MonroeWorld, Noel's Retro Lab, The Retro Hour | Videos (kept for a year) | 🎬 Watched in the app with YouTube's privacy-enhanced player. Channels that aren't only about the C64 are filtered to videos that mention it. Shorts are skipped. |
 
+| Web directory feeds (`app/data/directory.json`), every 2 hours | C64 blogs and publishers, Amiga news, firmware and emulator releases, remixes, Pouët demos and more YouTube channels | Topic buttons: C64, Amiga, Hardware & firmware, Emulators & tools, Music. Amiga items stay out of the C64 lists. Pouët demos stored on scene.org or CSDb load with one click. |
+
+- **🔥 Being talked about:** names that at least two sites or channels mentioned in the last two weeks.
+- **YouTube** refuses frequent readers, so each channel is read at most every 3 hours, one at a time. After three refusals
+  in a row the console waits for the next check.
 - **New-item alerts:** new items appear as a 🆕 badge on **What's new** in the menu and as a short pop-up message.
 - **🤖 This week in C64:** the AI reads the last 7 days of items and picks the ones worth a look.
 
@@ -40,6 +45,28 @@ API:
 - `POST /api/news/{id}/add` → `{gameId}`
 
 **🌍 Where this comes from**, at the bottom of the page, lists every source with its country.
+
+## 🧭 Web directory
+
+C64 and Amiga sites, communities, archives, channels and user groups, with a search. Marks show which sites What's new
+reads (📰), which ones load titles directly (🕹) and which ones are in the Game Store (🛍).
+
+**Find a title and load it** searches the Internet Archive, C64.com, Games That Weren't, Pouët and Covert Bitops. 📺 On my C64
+or 💻 In browser downloads the title into the library and starts it. The shelves list the Internet Archive's most downloaded
+C64 titles. Other sites open in a new tab: save the file there, then drop it into the Library.
+
+| Refreshed | How often |
+|---|---|
+| News, releases and videos | every 30 minutes; directory feeds every 2 hours |
+| Titles to load, Game Store prices, new hardware, events | daily |
+| Every site in the directory, event sites, magazines, BBS list | weekly |
+
+The weekly check notes sites that don't answer, stops linking addresses that have become something else (for example a
+gambling site), starts reading news feeds it finds, and lists new sites from AMID64 and HVSC under **Newly found**.
+Facebook, Reddit and YouTube pages are links only and aren't checked. Change the timetable, or run a check now, in
+Settings → Sources & updates. To add a site, add a line to `backend/app/data/directory.json`.
+
+API: `GET /api/directory`, `GET /api/directory/shelves`, `POST /api/directory/refresh`, `GET /api/news/topics`
 
 ## 🛍 Game Store
 

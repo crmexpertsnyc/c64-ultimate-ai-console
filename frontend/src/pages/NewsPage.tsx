@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useState } from 'react'
-import { useNavigate, useSearchParams } from 'react-router-dom'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { Card, Empty, Spinner } from '../components/common'
 import { PlayChoice } from '../components/PlayChoice'
 import { useToast } from '../components/Toasts'
 import { useLive } from '../hooks/useLive'
-import { api, errorMessage } from '../services/api'
+import { api, errorMessage, get } from '../services/api'
 
 export interface NewsItem {
   id: number
@@ -43,7 +43,11 @@ const TABS: { id: Tab; label: string; hint: string }[] = [
   { id: 'product', label: '🛒 New hardware', hint: 'New products in the C64 makers\' shops (Commodore, Protovision, Fusion Retro, VideoGamePerfection…)' },
 ]
 const CATEGORIES = [
-  ['', 'All'], ['game', '🎮 Games'], ['demo', '✨ Demos'], ['music', '🎵 Music'], ['graphics', '🎨 Graphics'], ['tool', '🛠 Tools'],
+  ['', 'All'], ['game', '🎮 Games'], ['demo', '✨ Demos'], ['music', '🎵 Music'], ['graphics', '🎨 Graphics'], ['tool', '🛠 Tools'], ['amiga', 'Amiga'],
+] as const
+
+const TOPICS = [
+  ['', 'C64'], ['amiga', 'Amiga'], ['hardware', '🔌 Hardware & firmware'], ['tool', '🛠 Emulators & tools'], ['music', '🎵 Music'],
 ] as const
 
 type Sort = 'newest' | 'popular' | 'trending'
@@ -108,17 +112,20 @@ export function NewsPage() {
   const [data, setData] = useState<NewsList | null>(null)
   const [busy, setBusy] = useState<number | 'refresh' | 'digest' | null>(null)
   const [digest, setDigest] = useState<Digest | null>(null)
+  const [topics, setTopics] = useState<{ text: string; sources: number; mentions: number }[]>([])
   const [watching, setWatching] = useState<NewsItem | null>(null)
   const [seenAt] = useState(newsSeenAt)
   const { news } = useLive()
 
   const load = useCallback(() => {
-    api.news({ kind: tab, category: tab === 'release' ? category || undefined : undefined, q: q.trim() || undefined, limit: 120,
+    api.news({ kind: tab, category: tab === 'product' ? undefined : category || undefined, q: q.trim() || undefined, limit: 120,
       sort: tab === 'news' || tab === 'product' ? 'newest' : sort })
       .then(setData).catch((e) => toast(errorMessage(e), 'error'))
   }, [tab, category, q, sort, toast])
   useEffect(() => { const t = window.setTimeout(load, q ? 300 : 0); return () => window.clearTimeout(t) }, [load, q, news?.at])
   useEffect(() => { api.newsDigest().then((r) => setDigest(r.digest)).catch(() => {}); markSeen() }, [])
+
+  useEffect(() => { get<{ topics: typeof topics }>('/api/news/topics').then((r) => setTopics(r.topics)).catch(() => {}) }, [news?.at])
 
   const set = (k: string, v: string) => setParams((p) => { const n = new URLSearchParams(p); if (v) n.set(k, v); else n.delete(k); return n })
   const refresh = async () => {
@@ -181,7 +188,7 @@ export function NewsPage() {
         <div className="seg" role="tablist">
         {TABS.map((t) => (
           <button key={t.id} role="tab" aria-selected={tab === t.id} className={`seg-btn ${tab === t.id ? 'on' : ''}`} title={t.hint}
-            onClick={() => set('tab', t.id)}>{t.label}{data?.counts[t.id] ? <span className="muted small"> {data.counts[t.id]}</span> : null}</button>
+            onClick={() => setParams((p) => { const n = new URLSearchParams(p); n.set('tab', t.id); n.delete('category'); return n })}>{t.label}{data?.counts[t.id] ? <span className="muted small"> {data.counts[t.id]}</span> : null}</button>
         ))}
         </div>
         {tab !== 'news' && tab !== 'product' && (
@@ -194,9 +201,18 @@ export function NewsPage() {
         )}
         <input className="news-search" type="search" placeholder="Search titles, groups, channels…" value={q} onChange={(e) => setQ(e.target.value)} />
       </div>
-      {tab === 'release' && (
+      {topics.length > 0 && (
+        <div className="chips" aria-label="Being talked about">
+          <span className="muted small" title="Names that at least two sites or channels mentioned in the last two weeks">🔥 Being talked about:</span>
+          {topics.map((t) => (
+            <button key={t.text} className={`chip ${q === t.text ? 'on' : ''}`} title={`In ${t.mentions} items from ${t.sources} sources`}
+              onClick={() => setQ(q === t.text ? '' : t.text)}>{t.text}</button>
+          ))}
+        </div>
+      )}
+      {tab !== 'product' && (
         <div className="chips">
-          {CATEGORIES.map(([id, label]) => (
+          {(tab === 'release' ? CATEGORIES : tab === 'video' ? TOPICS.slice(0, 2) : TOPICS).map(([id, label]) => (
             <button key={id} className={`chip ${category === id ? 'on' : ''}`} onClick={() => set('category', id)}>{label}</button>
           ))}
         </div>
@@ -261,7 +277,7 @@ export function NewsPage() {
                 ) : r.url.includes('.itch.io/') ? (
                   <a className="btn btn-sm" href={r.url} target="_blank" rel="noopener noreferrer" title="Play, download or support the developer on itch.io (new tab)">▶ On itch.io ↗</a>
                 ) : null}
-                {(r.playable || r.source === 'csdb') && <a className="btn btn-ghost btn-sm" href={r.url} target="_blank" rel="noopener noreferrer">CSDb ↗</a>}
+                {(r.playable || r.source === 'csdb' || r.source === 'pouet') && <a className="btn btn-ghost btn-sm" href={r.url} target="_blank" rel="noopener noreferrer">{r.source === 'pouet' ? 'Pouët' : 'CSDb'} ↗</a>}
                 {r.gameId && <button className="btn btn-ghost btn-sm" onClick={() => navigate(`/games/${r.gameId}`)} title="In your library">▤</button>}
               </div>
             </div>
@@ -280,7 +296,7 @@ function SourceList({ feeds }: { feeds: NewsList['state']['feeds'] }) {
   const groups = [['release', '🆕 New releases'], ['news', '📰 News'], ['video', '🎬 YouTube channels']] as const
   return (
     <details className="card">
-      <summary>🌍 Where this comes from ({feeds.length} sources)</summary>
+      <summary>🌍 Where this comes from ({feeds.length} sources, <Link to="/directory">all sites in the web directory</Link>)</summary>
       <div className="source-list">
         {groups.map(([kind, label]) => (
           <div key={kind}><strong>{label}</strong>

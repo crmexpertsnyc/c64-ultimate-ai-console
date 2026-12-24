@@ -9,6 +9,8 @@ Feeds (all public RSS / Atom, read-only):
 * News sites from several countries (some filtered to C64 stories).
 * Publishers' shops: new physical releases, added by ``game_store``.
 * YouTube channels about the C64 — videos, watched right in the app (privacy-enhanced embed).
+* The feeds of the web directory's sites (``directory``), each with a topic: C64 (none), amiga, hardware, tool, music.
+  Amiga items have their own filter and stay out of the C64 lists.
 
 A background loop checks every ``INTERVAL`` seconds; new items are announced on the event hub ("news").
 Nothing here downloads a game by itself: playing a release is always the user's click.
@@ -19,9 +21,11 @@ from __future__ import annotations
 import asyncio
 import bisect
 import html
+import json
 import logging
 import math
 import re
+import time
 import xml.etree.ElementTree as ET
 from datetime import UTC, datetime, timedelta
 from email.utils import parsedate_to_datetime
@@ -33,15 +37,21 @@ from sqlalchemy import func, select
 
 from app.models.db import NewsItem
 
+from . import directory
 from .ai_json import ask_json, strs
 from .ask import AskError
 from .game_store import LABELS as STORE_LABELS
 from .game_store import SHOPS
 from .imports import DOWNLOAD_HOSTS, IMPORT_EXT
+from .sources import pouet_file
 
 log = logging.getLogger("c64.news")
 
 INTERVAL = 30 * 60          # seconds between checks
+AT_ONCE = 10                # feeds read at the same time
+VIDEO_EVERY = 3 * 3600      # a YouTube channel is read at most this often: YouTube refuses frequent readers
+VIDEO_GAP = 0.7             # seconds between two channels
+VIDEO_STOP = 3              # this many refusals in a row: leave YouTube alone until the next check
 KEEP_DAYS = 120             # older items are pruned
 KEEP_DAYS_VIDEO = 365       # videos stay worth watching longer (a channel's feed only lists its latest 15)
 UA = {"User-Agent": "C64UltimateAIConsole/1.0 (+news monitor)"}
@@ -141,8 +151,9 @@ FEEDS: list[dict[str, Any]] = [
     {"source": "youtube:monroeworld", "label": "MonroeWorld", "kind": "video",
      "url": "https://www.youtube.com/feeds/videos.xml?channel_id=UCEHlQAWyRwVOunhw6FyHKdA"},  # Commodore hardware
 ]
-LABELS = {**STORE_LABELS, **{f["source"]: f["label"] for f in reversed(FEEDS)}}   # (a source's first feed names it)
-ITCH = ("itch", "psytronik", "protovision-itch")      # sources whose items are itch.io pages
+LABELS = {**STORE_LABELS, **{f["source"]: f["label"] for f in directory.feeds()},
+          **{f["source"]: f["label"] for f in reversed(FEEDS)}}   # (a source's first feed names it)
+ITCH = ("itch", "psytronik", "protovision-itch", "itch-amiga")      # sources whose items are itch.io pages
 
 # CSDb release type → category shown in the app ("C64 Crack" releases are cracked games)
 _CSDB_CATEGORY = [
@@ -153,6 +164,7 @@ _CSDB_CATEGORY = [
     ("tool", re.compile(r"tool|utility|diskmag|mag|papers", re.I)),
 ]
 _C64_STRICT = re.compile(r"\b(c64|c-64|commodore\s*64)\b", re.I)
+AMIGA_WORDS = re.compile(r"\b(amiga(os)?|a500|a600|a1200|a4000|cd32|whdload|workbench|pistorm|vampire v\d)\b", re.I)
 _C64_PLATFORM = re.compile(r"^(C64|C128|REU|EasyFlash|1541|SCPU|C64DTV)", re.I)
 _ATOM = "{http://www.w3.org/2005/Atom}"
 _YT = "{http://www.youtube.com/xml/schemas/2015}"
@@ -193,6 +205,13 @@ def _parse(xml: str) -> ET.Element:
     if "<!DOCTYPE" in xml[:2000] or "<!ENTITY" in xml:
         raise ValueError("feed with a DOCTYPE / entities refused")
     return ET.fromstring(xml)
+
+
+def topic_of(title: str, default: str | None = None) -> str | None:
+    """C64 stories have no topic; Amiga ones are kept apart, whichever site they come from."""
+    if _C64_STRICT.search(title):
+        return None if default == "amiga" else default
+    return "amiga" if AMIGA_WORDS.search(title) else default
 
 
 def csdb_category(release_type: str) -> str:
@@ -274,6 +293,25 @@ def parse_rss(xml: str, kind: str) -> list[dict[str, Any]]:
     return out
 
 
+def parse_pouet(xml: str) -> list[dict[str, Any]]:
+    """Pouët's latest releases for the Commodore 64 (other computers are skipped)."""
+    ns = "{https://www.pouet.net/faq.php#faq12}"
+    out = []
+    for it in _parse(xml).iter("item"):
+        pid = parse_qs(urlparse(_text(it, "link")).query).get("which", [""])[0]
+        if "Commodore 64" not in _text(it, f"{ns}platform") or not pid.isdigit():
+            continue
+        kind, group = _text(it, f"{ns}type"), _text(it, f"{ns}group") or None
+        shot = it.find("enclosure")
+        out.append({"guid": f"pouet:{pid}", "kind": "release",
+                    "title": html.unescape(_text(it, f"{ns}title") or _text(it, "title")),
+                    "url": f"https://www.pouet.net/prod.php?which={pid}", "author": group and html.unescape(group),
+                    "release_type": kind[:60] or None, "category": csdb_category(kind), "summary": None,
+                    "image": _https(shot.get("url")) if shot is not None else None, "playable": False,
+                    "published_at": _date(_text(it, "pubDate"))})
+    return out
+
+
 def parse_youtube(xml: str, label: str, c64only: bool) -> list[dict[str, Any]]:
     out = []
     for e in _parse(xml).iter(f"{_ATOM}entry"):
@@ -283,7 +321,7 @@ def parse_youtube(xml: str, label: str, c64only: bool) -> list[dict[str, Any]]:
         desc = _text(group, f"{_MEDIA}description")
         if not vid or not re.fullmatch(r"[\w-]{6,20}", vid):
             continue
-        if not c64only and not (C64_WORDS.search(title) or _C64_STRICT.search(desc[:300])):
+        if not c64only and not (C64_WORDS.search(title) or AMIGA_WORDS.search(title) or _C64_STRICT.search(desc[:300])):
             continue
         if re.search(r"#shorts\b", title + desc[:300], re.I):
             continue                                  # vertical shorts make poor TV viewing
@@ -376,6 +414,41 @@ def _percentiles(values: dict[int, float]) -> dict[int, float]:
     return out
 
 
+C64_ITEMS = NewsItem.category.is_(None) | (NewsItem.category != "amiga")      # the Amiga has its own filter
+
+
+_COMMON = set(re.findall(r"\S+", """
+the a an of and for in on to with from by at is are was be it its this that your you my our new how why what when who
+best top all more now out part vol episode ep review news update released release releases version video game games play
+playing longplay gameplay retro c64 c-64 commodore 64 128 amiga ultimate computer computers demo music sid edition
+preview trailer first look christmas merry happy year 2025 2026 2027 coming soon available free download"""))
+_NAME = re.compile(r"[A-Z0-9][\w'’.+-]*(?:\s+(?:(?:of|the|and|in|to|for|n|'n'|&)\s+)?[A-Z0-9][\w'’.+-]*){0,4}")
+
+
+def hot_topics(titles: list[tuple[str, str]], limit: int = 12) -> list[dict[str, Any]]:
+    """Names (2-5 capitalised words) that headlines of at least two different sources share."""
+    seen: dict[str, dict[str, Any]] = {}
+    for title, source in titles:
+        for run in _NAME.findall(title):
+            words = run.split()
+            for a in range(len(words)):
+                for b in range(a + 2, len(words) + 1):
+                    part = [w.strip(".'’-+").lower() for w in words[a:b]]
+                    if part[0] in _COMMON or part[-1] in _COMMON or all(len(w) < 3 or w.isdigit() for w in part):
+                        continue
+                    t = seen.setdefault(" ".join(part), {"text": " ".join(words[a:b]).strip(".'’-+"), "sources": set(), "n": 0})
+                    t["sources"].add(source)
+                    t["n"] += 1
+    ranked = sorted((t for t in seen.values() if len(t["sources"]) > 1),
+                    key=lambda t: (-len(t["sources"]), -t["n"], -len(t["text"])))
+    out: list[dict[str, Any]] = []
+    for t in ranked:
+        low = t["text"].lower()
+        if not any(low in o["text"].lower() or o["text"].lower() in low for o in out):
+            out.append({"text": t["text"], "sources": len(t["sources"]), "mentions": t["n"]})
+    return out[:limit]
+
+
 class NewsService:
     def __init__(self, ask, sf, hub=None, fetch=None):  # noqa: ANN001
         self.ask, self.sf, self.hub = ask, sf, hub
@@ -385,6 +458,9 @@ class NewsService:
         self._lock = asyncio.Lock()
         self.state: dict[str, Any] = {"checkedAt": None, "running": False, "errors": {}, "added": 0}
         self.digest: dict[str, Any] | None = None
+        self.directory: directory.DirectoryService | None = None     # set by the container
+        self.retry_after = 3.0
+        self._read_at: dict[str, float] = {}                         # YouTube channel → when it was last read
 
     # ------------------------------------------------------------ monitoring
     def start(self) -> None:
@@ -426,24 +502,95 @@ class NewsService:
             items = parse_csdb(xml)
         elif feed["kind"] == "video":
             items = parse_youtube(xml, feed["label"], bool(feed.get("c64only")))
+        elif feed["source"] == "pouet":
+            items = parse_pouet(xml)
+            await asyncio.gather(*(self._pouet_file(i) for i in items))
         else:
             items = parse_rss(xml, feed["kind"])
         if feed.get("filter"):
             items = [i for i in items if C64_WORDS.search(f"{i['title']} {i['summary'] or ''}")]
+        if feed.get("match"):
+            items = [i for i in items if re.search(feed["match"], i["title"], re.I)]
         for i in items:
             i["source"] = feed["source"]
-        return items
+            if feed["kind"] != "release":
+                i["category"] = topic_of(i["title"], feed.get("topic"))
+            elif feed.get("topic"):
+                i["category"] = feed["topic"]
+            if feed.get("prefix") and feed["label"].lower() not in i["title"].lower():
+                i["title"] = f"{feed['label']}: {i['title']}"               # "v3.16" → which project
+        return items[:feed["max"]] if feed.get("max") else items
 
-    async def refresh(self) -> dict[str, Any]:
-        """Check every feed now. Returns {added, errors, checkedAt}."""
+    async def _polite(self, feed: dict[str, Any], gate: asyncio.Semaphore) -> list[dict[str, Any]]:
+        """A few sites at a time; a server's passing trouble (YouTube's 5xx) gets one more try."""
+        async with gate:
+            try:
+                return await self._one(feed)
+            except httpx.HTTPStatusError as exc:
+                if exc.response.status_code < 500:
+                    raise
+                await asyncio.sleep(self.retry_after)
+                return await self._one(feed)
+
+    async def _channels(self, feeds: list[dict[str, Any]]) -> tuple[list[dict[str, Any]], list[Any], dict[str, str]]:
+        """YouTube channels one by one, the longest unread first. Returns (channels read, their items or error, notes)."""
+        now = time.monotonic()
+        due = sorted((f for f in feeds if now - self._read_at.get(f["source"], -math.inf) >= VIDEO_EVERY),
+                     key=lambda f: self._read_at.get(f["source"], -math.inf))
+        read, results, refused = [], [], 0
+        for n, f in enumerate(due):
+            if n and self._fetch == self._http_get:
+                await asyncio.sleep(VIDEO_GAP)
+            try:
+                items: Any = await self._one(f)
+                self._read_at[f["source"]], refused = now, 0
+            except httpx.HTTPStatusError as exc:
+                if exc.response.status_code not in (429, 500, 502, 503):
+                    items = exc
+                else:
+                    refused += 1
+                    self._read_at[f["source"]] = now - VIDEO_EVERY         # next time the untried ones go first
+                    if refused >= VIDEO_STOP:
+                        return read, results, {"YouTube": "is limiting requests right now; the other channels follow later"}
+                    continue
+            except Exception as exc:  # noqa: BLE001 - reported per channel
+                items = exc
+            read.append(f)
+            results.append(items)
+        return read, results, {}
+
+    async def _pouet_file(self, item: dict[str, Any]) -> None:
+        """Can the console load this release? (Its file must be on CSDb or scene.org.)"""
+        try:
+            pid = item["guid"].split(":")[1]
+            prod = json.loads(await self._fetch(f"https://api.pouet.net/v1/prod/?id={pid}")).get("prod") or {}
+            item["playable"] = bool(pouet_file(prod.get("download") or ""))
+        except Exception as exc:  # noqa: BLE001 - it stays a link
+            log.info("pouet %s: %s", item["guid"], exc)
+
+    def all_feeds(self) -> list[dict[str, Any]]:
+        return FEEDS + self.directory_feeds()
+
+    def directory_feeds(self) -> list[dict[str, Any]]:
+        return self.directory.feeds() if self.directory else directory.feeds()
+
+    async def refresh_directory(self) -> dict[str, Any]:
+        return await self.refresh(self.directory_feeds())
+
+
+    async def refresh(self, feeds: list[dict[str, Any]] | None = None) -> dict[str, Any]:
+        """Check these feeds now (the main ones unless told otherwise). Returns {added, errors, checkedAt}."""
+        feeds = FEEDS if feeds is None else feeds
         async with self._lock:
             self.state["running"] = True
             try:
-                results = await asyncio.gather(*(self._one(f) for f in FEEDS), return_exceptions=True)
-                errors: dict[str, str] = {}
+                sites = [f for f in feeds if f["kind"] != "video"]
+                gate = asyncio.Semaphore(AT_ONCE)
+                results = await asyncio.gather(*(self._polite(f, gate) for f in sites), return_exceptions=True)
+                channels, videos, errors = await self._channels([f for f in feeds if f["kind"] == "video"])
                 items: list[dict[str, Any]] = []
                 ranks: dict[str, int] | None = None
-                for feed, r in zip(FEEDS, results, strict=True):
+                for feed, r in zip(sites + channels, [*results, *videos], strict=True):
                     if isinstance(r, BaseException):
                         errors[feed["label"]] = f"{type(r).__name__}: {str(r)[:120]}"
                         log.info("news feed %s failed: %s", feed["label"], errors[feed["label"]])
@@ -452,7 +599,9 @@ class NewsService:
                         if feed.get("ranked"):
                             ranks = {i["guid"]: n for n, i in enumerate(r, 1)}
                 added = self.store_items(items, ranks)
-                self.state.update(checkedAt=datetime.now(UTC).isoformat(), errors=errors, added=len(added))
+                asked = {f["label"] for f in feeds} | {"YouTube"}
+                kept = {k: v for k, v in self.state["errors"].items() if k not in asked}
+                self.state.update(checkedAt=datetime.now(UTC).isoformat(), errors={**kept, **errors}, added=len(added))
                 if added:
                     self.digest = None
                     if self.hub:
@@ -567,7 +716,8 @@ class NewsService:
     # ------------------------------------------------------------ reading
     @staticmethod
     def to_dict(n: NewsItem) -> dict[str, Any]:
-        return {"id": n.id, "kind": n.kind, "source": n.source, "sourceLabel": LABELS.get(n.source, n.source),
+        return {"id": n.id, "kind": n.kind, "source": n.source,
+                "sourceLabel": LABELS.get(n.source, n.source.removeprefix("site:")),
                 "category": n.category, "title": n.title, "url": n.url, "summary": n.summary, "image": n.image,
                 "author": n.author, "releaseType": n.release_type, "csdbId": n.csdb_id, "videoId": n.video_id,
                 "playable": n.playable, "gameId": n.game_id, "stats": n.stats or None,
@@ -583,6 +733,8 @@ class NewsService:
                 stmt = stmt.where(NewsItem.kind == kind)
             if category:
                 stmt = stmt.where(NewsItem.category == category)
+            elif not q:
+                stmt = stmt.where(C64_ITEMS)
             if q:
                 like = f"%{q.strip()[:60]}%"
                 stmt = stmt.where(NewsItem.title.ilike(like) | NewsItem.author.ilike(like) | NewsItem.summary.ilike(like))
@@ -592,13 +744,13 @@ class NewsService:
                      "trending": (NewsItem.trend.is_(None), NewsItem.trend.desc())}.get(sort, ())
             rows = s.scalars(stmt.order_by(*order, NewsItem.published_at.desc(), NewsItem.id)
                              .offset(offset).limit(min(limit, 200))).all()
-            counts = dict(s.execute(select(NewsItem.kind, func.count()).group_by(NewsItem.kind)).all())
+            counts = dict(s.execute(select(NewsItem.kind, func.count()).where(C64_ITEMS).group_by(NewsItem.kind)).all())
             return {"items": [self.to_dict(r) for r in rows], "counts": counts, "state": self.status()}
 
     def count_since(self, since: datetime) -> dict[str, int]:
         """How many items arrived since the user last looked (by when we found them, not when published)."""
         with self.sf() as s:
-            rows = s.execute(select(NewsItem.kind, func.count()).where(NewsItem.fetched_at > since)
+            rows = s.execute(select(NewsItem.kind, func.count()).where(NewsItem.fetched_at > since, C64_ITEMS)
                              .group_by(NewsItem.kind)).all()
         out = {k: int(n) for k, n in rows}
         out["total"] = sum(out.values())
@@ -607,9 +759,17 @@ class NewsService:
     def status(self) -> dict[str, Any]:
         return {**self.state, "intervalMinutes": INTERVAL // 60,
                 "feeds": [{"source": f["source"], "label": f["label"], "kind": f["kind"], "country": f.get("country")}
-                          for f in FEEDS]
+                          for f in self.all_feeds()]
                 + [{"source": f"store:{x['key']}", "label": x["name"], "kind": "release", "country": x["country"]}
                    for x in SHOPS if x["key"] != "itch"]}
+
+    def topics(self, days: int = 14, limit: int = 12) -> list[dict[str, Any]]:
+        """🔥 What several different sites are talking about: names in the headlines of the last two weeks."""
+        with self.sf() as s:
+            rows = s.execute(select(NewsItem.title, NewsItem.source, NewsItem.author).where(
+                NewsItem.published_at > datetime.now(UTC) - timedelta(days=days), C64_ITEMS,
+                NewsItem.kind.in_(("news", "video", "release")))).all()
+        return hot_topics([(t, src) for t, src, _ in rows], limit)
 
     def get(self, item_id: int) -> NewsItem | None:
         with self.sf() as s:

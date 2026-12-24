@@ -4,6 +4,7 @@ import { api, errorMessage } from '../services/api'
 import type { CatalogItem } from '../shared/types'
 import { PlayChoice } from './PlayChoice'
 import { ArchivePlay } from './ArchiveSearch'
+import type { ArchiveResult } from './ArchiveSearch'
 import { useToast } from './Toasts'
 
 export interface ElsewhereResult {
@@ -60,12 +61,12 @@ export function ElsewhereLinks({ title, results }: { title: string; results: Els
   const itch = results.find((r) => r.kind === 'itch')
   const csdb = results.find((r) => r.kind === 'csdb')
   const lemon = results.find((r) => r.kind === 'lemon64')
-  const archive = results.find((r) => ['archive', 'c64com', 'gtw'].includes(r.kind) && r.id)
+  const archive = results.find((r) => ['archive', 'c64com', 'gtw', 'covert'].includes(r.kind) && r.id)
   return (
     <div className="elsewhere">
       {archive && (
         <>
-          <ArchivePlay source={archive.kind as 'archive' | 'c64com' | 'gtw'} id={archive.id!} title={title} />
+          <ArchivePlay source={archive.kind as ArchiveResult['source']} id={archive.id!} title={title} />
           <a className="btn btn-ghost btn-sm" href={archive.url} target="_blank" rel="noopener noreferrer"
             title={archive.title ?? archive.label}>{archive.label} ↗</a>
         </>

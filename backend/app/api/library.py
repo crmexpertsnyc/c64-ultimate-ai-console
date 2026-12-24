@@ -449,7 +449,7 @@ async def find_sources(title: str = Query(..., min_length=1, max_length=120), c:
         raise HTTPException(502, f"search failed: {exc}") from exc
 
 
-@router.get("/api/sources/search", summary="Search online C64 archives (Internet Archive, C64.com, Games That Weren't)")
+@router.get("/api/sources/search", summary="Search online C64 archives")
 async def search_sources(q: str = Query(..., min_length=1, max_length=80), c: Container = Depends(get_container)):
     from app.services.sources import SourceError, search_all
     c.taste.record("search", text=q)
@@ -460,7 +460,7 @@ async def search_sources(q: str = Query(..., min_length=1, max_length=80), c: Co
 
 
 class ImportSourceBody(BaseModel):
-    source: str = Field(..., pattern="^(archive|c64com|gtw)$")
+    source: str = Field(..., pattern="^(archive|c64com|gtw|pouet|covert)$")
     id: str = Field(..., min_length=1, max_length=128)
     title: str | None = Field(None, max_length=120)
 
