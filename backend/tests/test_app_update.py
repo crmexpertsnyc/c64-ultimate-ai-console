@@ -3,10 +3,14 @@
 from __future__ import annotations
 
 import asyncio
+import sys
+import time
 from types import SimpleNamespace
 
 import httpx
+import pytest
 
+from app.services import app_update
 from app.services.app_update import AppUpdate, _version_tuple
 from app.version import VERSION
 
@@ -52,3 +56,18 @@ def test_update_endpoints(app_client):
         st = client.get("/api/system/update").json()
         assert st["version"] == VERSION and "command" in st
         assert client.post("/api/system/update/apply").status_code == 403    # not this computer, no password
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows only")
+def test_update_now_really_runs_the_script(tmp_path, monkeypatch):
+    """PowerShell started without any console exits at once, reporting success and running nothing."""
+    (tmp_path / "scripts").mkdir()
+    (tmp_path / "scripts" / "update.ps1").write_text(
+        'Set-Content (Join-Path $PSScriptRoot "ran.txt") $env:C64_CONSOLE_REPO')
+    monkeypatch.setattr(app_update, "ROOT", tmp_path)
+    AppUpdate(lambda: SimpleNamespace(UPDATE_REPO="owner/name"), "0.5.0").apply()
+    ran = tmp_path / "scripts" / "ran.txt"
+    deadline = time.monotonic() + 30
+    while time.monotonic() < deadline and not (ran.exists() and ran.read_text().strip()):
+        time.sleep(0.2)
+    assert ran.exists() and ran.read_text().strip() == "owner/name"

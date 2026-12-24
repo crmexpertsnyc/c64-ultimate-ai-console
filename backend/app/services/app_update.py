@@ -107,7 +107,7 @@ class AppUpdate:
         if not self.can_apply():
             raise RuntimeError(f"Update from a terminal: {self.status()['command']}")
         script = ROOT / "scripts" / "update.ps1"
-        flags = 0x00000008 | 0x00000200          # DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP
+        flags = 0x08000000 | 0x00000200          # CREATE_NO_WINDOW | CREATE_NEW_PROCESS_GROUP (DETACHED_PROCESS: never runs)
         env = {**os.environ, **({"C64_CONSOLE_REPO": self.repo} if self.repo else {})}
         subprocess.Popen(["powershell.exe", "-NoProfile", "-WindowStyle", "Hidden", "-ExecutionPolicy", "Bypass",  # noqa: S603, S607
                           "-File", str(script)], cwd=str(ROOT), env=env, creationflags=flags, close_fds=True)
