@@ -1,3 +1,4 @@
+import { BROWSER_PLAY } from '../edition'
 import { Suspense, lazy, useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Card, Empty, LaunchProgress, Spinner } from '../components/common'
@@ -134,7 +135,7 @@ export function StreamPage() {
         <h1>{session?.title || 'C64 Screen'}</h1>
         {session?.title && session.diskCount > 1 && <span className="muted">disk {session.currentDisk} of {session.diskCount}</span>}
         <div className="row-actions">
-          {session?.gameId && (
+          {BROWSER_PLAY && session?.gameId && (
             <button className="btn btn-ghost" onClick={() => navigate(`/emulate/${session.gameId}`)}
               title="Play this game in an emulator on this device instead (works away from home)">💻 Play in browser instead</button>
           )}

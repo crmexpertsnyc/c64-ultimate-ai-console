@@ -21,6 +21,8 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
+from app.version import APP_NAME, PACKAGED
+
 log = logging.getLogger("c64.backup")
 
 FOLDERS = ("savestates", "imports", "screenshots", "recordings", "art", "recaps", "issues", "storage", "projects",
@@ -87,8 +89,9 @@ class BackupService:
                     if p.is_file():
                         z.write(p, p.relative_to(self.data).as_posix())
                         files += 1
-            z.writestr("README.txt", "RetroPilot AI backup\n\nTo restore: stop the console, then unzip into "
-                                     "backend/data (replacing the files there) and start it again.\n")
+            z.writestr("README.txt", f"{APP_NAME} backup\n\nTo restore: stop the console, then unzip into "
+                                     f"{self.data if PACKAGED else 'backend/data'} (replacing the files there) "
+                                     "and start it again.\n")
         part.replace(target)
         removed = self._prune()
         size = round(target.stat().st_size / 1_048_576, 1)

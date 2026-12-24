@@ -20,6 +20,8 @@ from typing import Any
 
 import httpx
 
+from app.version import PACKAGED
+
 ROOT = Path(__file__).resolve().parents[3]          # project root (backend/app/services → ../../..)
 
 
@@ -46,13 +48,13 @@ class AppUpdate:
         return (ROOT / ".git").exists()
 
     def can_apply(self) -> bool:
-        return sys.platform == "win32" and (ROOT / "scripts" / "update.ps1").is_file()
+        return not PACKAGED and sys.platform == "win32" and (ROOT / "scripts" / "update.ps1").is_file()
 
     def status(self) -> dict[str, Any]:
         how = (r"powershell -ExecutionPolicy Bypass -File scripts\update.ps1" if sys.platform == "win32"
                else "bash scripts/update.sh")
         return {"version": self.version, **self.state, "repo": self.repo, "git": self.is_git,
-                "canApply": self.can_apply(), "command": how}
+                "canApply": self.can_apply(), "command": how, "packaged": PACKAGED}
 
     async def _git(self, *args: str) -> str:
         proc = await asyncio.create_subprocess_exec("git", *args, cwd=str(ROOT), stdout=asyncio.subprocess.PIPE,
@@ -65,13 +67,15 @@ class AppUpdate:
     async def check(self) -> dict[str, Any]:
         st: dict[str, Any] = {"checkedAt": datetime.now(UTC).isoformat(), "newer": False, "latest": None, "url": None,
                               "notes": None, "source": None, "error": None, "behind": None}
+        if PACKAGED:                   # updates come as a new installer, never from the open-source releases
+            self.state = st
+            return self.status()
         try:
             if self.repo:
                 st["source"] = "release"
                 client = self.http or httpx.AsyncClient(timeout=20, headers={"User-Agent": "c64-console-update-check"})
                 try:
-                    r = await client.get(f"https://api.github.com/repos/{self.repo}/releases/latest",
-                                         follow_redirects=True)      # GitHub answers a renamed project with a redirect
+                    r = await client.get(f"https://api.github.com/repos/{self.repo}/releases/latest")
                     if r.status_code == 404:
                         raise RuntimeError(f"{self.repo} has no published releases yet (or the repository is private)")
                     r.raise_for_status()
@@ -107,7 +111,7 @@ class AppUpdate:
         if not self.can_apply():
             raise RuntimeError(f"Update from a terminal: {self.status()['command']}")
         script = ROOT / "scripts" / "update.ps1"
-        flags = 0x08000000 | 0x00000200          # CREATE_NO_WINDOW | CREATE_NEW_PROCESS_GROUP (DETACHED_PROCESS: never runs)
+        flags = 0x00000008 | 0x00000200          # DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP
         env = {**os.environ, **({"C64_CONSOLE_REPO": self.repo} if self.repo else {})}
         subprocess.Popen(["powershell.exe", "-NoProfile", "-WindowStyle", "Hidden", "-ExecutionPolicy", "Bypass",  # noqa: S603, S607
                           "-File", str(script)], cwd=str(ROOT), env=env, creationflags=flags, close_fds=True)

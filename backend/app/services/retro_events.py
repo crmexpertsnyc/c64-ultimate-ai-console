@@ -386,7 +386,7 @@ def ics_vevent(e: Event, stamp: datetime, host: str = "c64-ai-console") -> list[
 
 def ics_calendar(events: list[Event], name: str = "C64 retro events") -> str:
     stamp = datetime.now(UTC)
-    lines = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//RetroPilot AI//Retro events//EN",
+    lines = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//C64 Ultimate AI Console//Retro events//EN",
              "CALSCALE:GREGORIAN", "METHOD:PUBLISH", f"X-WR-CALNAME:{ics_escape(name)}",
              "X-PUBLISHED-TTL:PT6H", "REFRESH-INTERVAL;VALUE=DURATION:PT6H"]
     for e in events:

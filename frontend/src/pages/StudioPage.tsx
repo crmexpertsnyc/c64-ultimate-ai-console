@@ -1,3 +1,4 @@
+import { BROWSER_PLAY } from '../edition'
 import { useCallback, useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Card, Empty, Modal } from '../components/common'
@@ -46,7 +47,7 @@ export function StudioPage() {
       <div className="studio">
         <Card title={p ? p.name : 'BASIC'} actions={p && <>
           <button className="btn btn-sm" disabled={!dirty} onClick={() => act(save, 'Saved')}>Save</button>
-          <button className="btn btn-sm btn-primary" disabled={errors > 0} onClick={() => act(async () => { await save(); const r = await platformApi.projectToLibrary(p.id); navigate(`/emulate/${r.gameId}`) })}>Try in browser</button>
+          {BROWSER_PLAY && <button className="btn btn-sm btn-primary" disabled={errors > 0} onClick={() => act(async () => { await save(); const r = await platformApi.projectToLibrary(p.id); navigate(`/emulate/${r.gameId}`) })}>Try in browser</button>}
           <button className="btn btn-sm" disabled={errors > 0} onClick={() => setAskLoad(true)}>Load on C64</button></>}>
           {p ? <textarea aria-label="Program" spellCheck={false} autoCapitalize="off" value={text} onChange={(e) => setText(e.target.value)} />
             : <Empty>Open a project, or make a new one. AI agents connected to the console can write projects here too.</Empty>}

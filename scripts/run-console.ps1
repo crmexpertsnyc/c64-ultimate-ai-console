@@ -1,4 +1,4 @@
-# Runs RetroPilot AI in the background and restarts it if it stops.
+# Runs the C64 Ultimate AI Console in the background and restarts it if it stops.
 # Started at logon by the "C64 AI Console" scheduled task (see install-autostart.ps1).
 # Output goes to backend\data\logs\console.log (the previous run is kept as console.old.log).
 

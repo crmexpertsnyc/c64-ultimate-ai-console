@@ -1,7 +1,8 @@
+import { BROWSER_PLAY } from '../edition'
 import { useEffect, useState } from 'react'
 import { NavLink, useLocation } from 'react-router-dom'
 
-interface Item { to: string; label: string; icon: string; hint?: string; needsInput?: boolean; also?: string[] }
+interface Item { to: string; label: string; icon: string; hint?: string; needsInput?: boolean; browserPlay?: boolean; also?: string[] }
 interface Group { id: string; label: string; icon: string; items: Item[] }
 
 const HOME: Item = { to: '/', label: 'Home', icon: '◉', hint: "What's playing, your C64 and quick play" }
@@ -10,9 +11,9 @@ const GROUPS: Group[] = [
   { id: 'play', label: 'Play', icon: '🎮', items: [
     { to: '/library', label: 'Library', icon: '▤', hint: 'Your games', also: ['/games'] },
     { to: '/catalog', label: 'Find games', icon: '⌕', hint: 'The online catalog', also: ['/assembly64'] },
-    { to: '/emulate', label: 'Browser Play', icon: '◧', hint: 'Play in the emulator, anywhere' },
+    { to: '/emulate', label: 'Browser Play', icon: '◧', hint: 'Play in the emulator, anywhere', browserPlay: true },
     { to: '/playlists', label: 'Playlists', icon: '♫', hint: 'Game nights' },
-    { to: '/compatibility', label: 'Compatibility', icon: '⚑', hint: "Games that didn't work in the browser" },
+    { to: '/compatibility', label: 'Compatibility', icon: '⚑', hint: "Games that didn't work in the browser", browserPlay: true },
     { to: '/gallery', label: 'Gallery', icon: '▦', hint: 'Screenshots & recordings' },
   ] },
   { id: 'c64', label: 'My C64 Ultimate', icon: '📺', items: [
@@ -51,7 +52,7 @@ const matches = (item: Item, path: string) =>
  */
 export function SideNav({ online, canInput, fresh }: { online: boolean; canInput: boolean; fresh: number }) {
   const { pathname } = useLocation()
-  const groups = GROUPS.map((g) => ({ ...g, items: g.items.filter((i) => !i.needsInput || canInput) }))
+  const groups = GROUPS.map((g) => ({ ...g, items: g.items.filter((i) => (!i.needsInput || canInput) && (BROWSER_PLAY || !i.browserPlay)) }))
   const current = groups.find((g) => g.items.some((i) => matches(i, pathname)))?.id ?? null
   const [collapsed, setCollapsed] = useState<string[]>(() => {
     try { return JSON.parse(localStorage.getItem(KEY) || '[]') } catch { return [] }

@@ -1,0 +1,103 @@
+"""Check a built RetroPilot AI.exe end to end with a simulated C64: start, use, single copy, quit.
+
+    python smoke.py "<folder>\\RetroPilot AI.exe" <empty scratch folder>
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import socket
+import subprocess
+import sys
+import time
+import urllib.request
+from pathlib import Path
+
+exe, home = Path(sys.argv[1]), Path(sys.argv[2])
+home.mkdir(parents=True, exist_ok=True)
+if not (home / "data" / "settings.json").exists():
+    (home / "data").mkdir(exist_ok=True)
+    (home / "data" / "settings.json").write_text(json.dumps(
+        {"SIMULATE_C64": True, "SETUP_COMPLETE": True, "NEWS_MONITOR": False, "AI_PROVIDER": "none"}))
+# what must be ignored: another program's settings
+env = {**os.environ, "DATABASE_URL": "sqlite:///Z:/nowhere/x.db", "DATA_DIR": "Z:/nowhere", "SIMULATE_C64": "false"}
+args = [str(exe), "--headless", "--home", str(home)]
+failures: list[str] = []
+
+
+def check(what: str, ok: bool, detail: object = "") -> None:
+    print("PASS" if ok else "FAIL", what, "" if ok else detail)
+    if not ok:
+        failures.append(what)
+
+
+def call(path: str, body: dict | None = None, method: str | None = None) -> tuple[int, bytes, str]:
+    req = urllib.request.Request(f"http://127.0.0.1:{port}{path}", method=method or ("POST" if body is not None else "GET"),
+                                 data=json.dumps(body).encode() if body is not None else None,
+                                 headers={"Content-Type": "application/json"})
+    try:
+        with urllib.request.urlopen(req, timeout=20) as r:
+            return r.status, r.read(), r.headers.get("content-type", "")
+    except urllib.error.HTTPError as e:
+        return e.code, e.read(), ""
+
+
+blocker = socket.create_server(("127.0.0.1", 8074)) if "--block-port" in sys.argv else None
+t0 = time.time()
+proc = subprocess.Popen(args, env=env)
+port = None
+while time.time() - t0 < 60 and proc.poll() is None:
+    try:
+        port = json.loads((home / "launcher.json").read_text()).get("port")
+    except (OSError, ValueError):
+        pass
+    if port:
+        break
+    time.sleep(0.2)
+check(f"started ({time.time() - t0:.1f} s, port {port})", bool(port), proc.poll())
+if not port:
+    print((home / "data" / "logs" / "app.log").read_text(errors="replace")[-3000:])
+    sys.exit(1)
+try:
+    if blocker:
+        check("left a used port alone", port != 8074, port)
+    for _ in range(50):
+        h = json.loads(call("/api/health")[1])
+        if h["connected"]:
+            break
+        time.sleep(0.2)
+    check("simulated C64 connected", h["connected"] and h["simulated"], h)
+    code, page, _ = call("/")
+    check("page has the product name", b"<title>RetroPilot AI</title>" in page, page[:200])
+    for path in ("/library", "/api/library", "/api/device", "/api/capabilities", "/api/games/1/emulator", "/api/system/update",
+                 "/api/mcp/info", "/api/shop/catalog", "/api/store", "/api/directory", "/api/bbs", "/api/profiles", "/api/access",
+                 "/api/files/volumes", "/api/projects", "/docs", "/openapi.json", "/licenses-not-here"):
+        code, _, _ = call(path)
+        check(f"GET {path} -> {code}", code < 500)
+    up = json.loads(call("/api/system/update/check", {})[1])
+    check("updates never come from the open-source releases", up["packaged"] and not up["newer"] and not up["canApply"], up)
+    tools = json.loads(call("/api/mcp/info")[1])
+    check(f"agent tools available ({len(tools['tools'])})", len(tools["tools"]) > 40 and tools["stdio"] is None, tools["enabled"])
+    code, out, _ = call("/api/command", {"text": "type HELLO"})
+    check("a typed command works", code == 200, out[:300])
+    code, _, _ = call("/emulator/data/loader.js")
+    check("no emulator inside", code == 404, code)
+    lan = [s for s in subprocess.run(["netstat", "-ano", "-p", "TCP"], capture_output=True, text=True).stdout.splitlines()
+           if f":{port} " in s and "LISTENING" in s]
+    check("listens on this computer only", len(lan) == 1 and "127.0.0.1" in lan[0], lan)
+    check("used its own database", (home / "data" / "c64console.db").is_file())
+    again = subprocess.run(args, env=env, timeout=40)
+    check("a second start does nothing", again.returncode == 0 and proc.poll() is None, again.returncode)
+finally:
+    t1 = time.time()
+    q = subprocess.run([str(exe), "--quit", "--home", str(home)], timeout=60)
+    try:
+        proc.wait(5)
+    except subprocess.TimeoutExpired:
+        proc.kill()                          # only the copy started above
+check(f"quit cleanly ({time.time() - t1:.1f} s)", q.returncode == 0 and proc.returncode == 0, (q.returncode, proc.returncode))
+log = (home / "data" / "logs" / "app.log").read_text(errors="replace")
+bad = [ln for ln in log.splitlines() if "Traceback" in ln or " ERROR " in ln or " failed: " in ln]
+check("no errors in the log", not bad, bad[:5])
+sys.exit(1 if failures else 0)

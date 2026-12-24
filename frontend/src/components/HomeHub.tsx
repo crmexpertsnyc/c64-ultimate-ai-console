@@ -1,3 +1,4 @@
+import { BROWSER_PLAY } from '../edition'
 import { useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { api, get } from '../services/api'
@@ -44,7 +45,7 @@ export function HomeHub() {
       <UpdateNotice />
       <DailyMoment />
       <p className="muted small home-tour">New here, or looking for something? <button className="link" onClick={startTour}>Take the 1-minute tour</button></p>
-      {saves.length > 0 && (
+      {BROWSER_PLAY && saves.length > 0 && (
         <Card title="▶ Continue playing" className="home-continue" actions={<Link className="btn btn-ghost btn-sm" to="/emulate">Browser Play →</Link>}>
           <div className="home-saves">
             {saves.map((s) => (

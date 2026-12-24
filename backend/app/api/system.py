@@ -14,7 +14,7 @@ from app.ai.intents import INTENT_HELP, Intent
 from app.container import Container
 from app.library.scanner import scan_root
 from app.services import assembly64 as a64
-from app.version import VERSION
+from app.version import PACKAGED, VERSION
 
 from .deps import get_container, get_source
 
@@ -137,8 +137,8 @@ async def mcp_info(request: Request, c: Container = Depends(get_container)):
         "lanUrls": [f"{u}/mcp" for u in others],
         "tokenSet": bool(s.MCP_TOKEN),
         "allowedHosts": s.MCP_ALLOWED_HOSTS,
-        "stdio": {"python": sys.executable, "script": str(backend / "c64_mcp.py"),
-                  "apiBase": f"http://127.0.0.1:{port}"},
+        "stdio": None if PACKAGED else {"python": sys.executable, "script": str(backend / "c64_mcp.py"),
+                                        "apiBase": f"http://127.0.0.1:{port}"},
         "tools": tools,
     }
 

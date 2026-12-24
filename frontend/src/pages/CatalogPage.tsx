@@ -1,3 +1,4 @@
+import { BROWSER_PLAY } from '../edition'
 import { Fragment, useEffect, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { Card, Empty, Spinner, formatBytes } from '../components/common'
@@ -154,7 +155,7 @@ export function CatalogPage() {
                     <tr>
                       <td className="art-cell">{r.category <= 10 && <img src={`/api/art/csdb/${r.id}`} alt="" loading="lazy" onError={(e) => { e.currentTarget.style.visibility = 'hidden' }} />}</td>
                       <td><strong>{r.name.replace(/_/g, ' ')}</strong>
-                        {(r.category === 33 || r.category === 10 || /easyflash/i.test(r.name)) && (
+                        {BROWSER_PLAY && (r.category === 33 || r.category === 10 || /easyflash/i.test(r.name)) && (
                           <span className="tag best-browser" title="One-file cartridge release: starts instantly and plays best with 💻 In browser">⭐ best in browser</span>
                         )}</td>
                       <td className="muted">{r.group?.replace(/_/g, ' ') ?? '—'}</td>

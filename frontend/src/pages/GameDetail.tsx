@@ -1,3 +1,4 @@
+import { BROWSER_PLAY } from '../edition'
 import { useEffect, useState } from 'react'
 import { Thumbs } from '../components/Thumbs'
 import { useNavigate, useParams } from 'react-router-dom'
@@ -103,7 +104,7 @@ export function GameDetail() {
           <div className="muted">{[game.publisher, game.year, game.genre, game.category].filter(Boolean).join(' · ')}</div>
           {game.alternateNames.length > 0 && <div className="muted small">Also known as: {game.alternateNames.join(', ')}</div>}
           {game.details?.description && <p className="game-desc">{game.details.description}</p>}
-          {problems.length > 0 && (
+          {BROWSER_PLAY && problems.length > 0 && (
             <div className="emu-issue-note small">🐞 Problems in the browser: {problems.map((p) => `${p.categoryLabel}${p.occurrences > 1 ? ` (${p.occurrences}×)` : ''}`).join(', ')}
               {' · '}<button className="linklike" onClick={() => navigate(`/compatibility?game=${game.id}`)}>see the log</button></div>
           )}

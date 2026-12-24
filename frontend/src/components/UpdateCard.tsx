@@ -1,3 +1,4 @@
+import { APP_NAME } from '../edition'
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { api, errorMessage, get, post } from '../services/api'
@@ -7,7 +8,7 @@ import { useToast } from './Toasts'
 /** ⬆ About & updates: this version, the last update check, "Update now" (Windows) or the command to run. */
 export interface UpdateStatus {
   version: string; checkedAt: string | null; newer: boolean; latest: string | null; url: string | null; notes: string | null
-  source: 'release' | 'git' | null; error: string | null; behind: number | null; repo: string; git: boolean; canApply: boolean; command: string
+  source: 'release' | 'git' | null; error: string | null; behind: number | null; repo: string; git: boolean; canApply: boolean; command: string; packaged: boolean
 }
 
 export function UpdateCard() {
@@ -33,6 +34,12 @@ export function UpdateCard() {
     toast('Updating… the page reconnects when the console is back', 'ok')
   })
   if (!st) return null
+  if (st.packaged) return (
+    <Card title="⬆ About & updates" className="update-card">
+      <p>{APP_NAME} <b>{st.version}</b></p>
+      <p className="muted small">To update, run the newer installer. It replaces this version and keeps your settings, library and saves.</p>
+    </Card>
+  )
   return (
     <Card title="⬆ About & updates" className="update-card">
       <p>Version <b>{st.version}</b>

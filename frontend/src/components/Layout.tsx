@@ -1,3 +1,4 @@
+import { APP_NAME, CUSTOM_NAME } from '../edition'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { api } from '../services/api'
@@ -88,8 +89,8 @@ export function Layout() {
         <div className="brand">
           <div className="brand-stripes"><i /><i /><i /><i /></div>
           <div>
-            <div className="brand-name">RetroPilot AI</div>
-            <div className="brand-sub">for C64 Ultimate</div>
+            <div className="brand-name">{CUSTOM_NAME ? APP_NAME : 'C64 Ultimate'}</div>
+            <div className="brand-sub">{CUSTOM_NAME ? 'for C64 Ultimate' : 'AI Console'}</div>
           </div>
         </div>
         <SideNav online={!!status?.connected} canInput={canInput} fresh={fresh} />

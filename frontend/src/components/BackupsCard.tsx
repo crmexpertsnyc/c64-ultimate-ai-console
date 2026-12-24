@@ -1,3 +1,4 @@
+import { BROWSER_PLAY, CUSTOM_NAME } from '../edition'
 import { useCallback, useEffect, useState } from 'react'
 import { errorMessage, get, post } from '../services/api'
 import { Card } from './common'
@@ -22,9 +23,9 @@ export function BackupsCard({ dir, keep, onDir, onKeep }: {
   }
   return (
     <Card title="💾 Backups" actions={<button className="btn btn-sm" onClick={now}>Back up now</button>}>
-      <p className="muted small">Every night the console saves your library, Browser Play saves, imported games, screenshots, recordings, box art and
+      <p className="muted small">Every night the console saves your library, {BROWSER_PLAY && 'Browser Play saves, '}imported games, screenshots, recordings, box art and
         settings to a folder (Sundays also the magazine search index). Covers and catalog downloads aren't included — they come back by themselves.
-        The backup includes your API keys, so keep the folder private. To restore: stop the console and unzip a backup into <code>backend/data</code>.</p>
+        The backup includes your API keys, so keep the folder private. To restore: stop the console and unzip a backup into {CUSTOM_NAME ? 'its data folder (the Data folder button in its window)' : <code>backend/data</code>}.</p>
       <div className="form-grid">
         <label className="field field-wide"><span>Backup folder</span>
           <input value={dir} onChange={(e) => onDir(e.target.value)} placeholder={b?.folder ?? 'Documents\\C64 Console Backups'} /></label>

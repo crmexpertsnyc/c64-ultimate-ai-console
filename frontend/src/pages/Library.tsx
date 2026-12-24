@@ -1,3 +1,4 @@
+import { BROWSER_PLAY } from '../edition'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { Card, Empty, Spinner } from '../components/common'
@@ -129,7 +130,7 @@ export function Library() {
     for (const f of Array.from(files ?? [])) {
       try {
         const id = await importFile(f)
-        toast(`⬆ ${f.name} added — play it 📺 on your C64 or 💻 in the browser`, 'ok')
+        toast(`⬆ ${f.name} added — play it 📺 on your C64${BROWSER_PLAY ? ' or 💻 in the browser' : ''}`, 'ok')
         navigate(`/games/${id}`)
       } catch (e) {
         toast(errorMessage(e), 'error')

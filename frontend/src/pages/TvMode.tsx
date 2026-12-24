@@ -1,3 +1,4 @@
+import { BROWSER_PLAY } from '../edition'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { CoverArt, titleArt } from '../components/CoverArt'
@@ -110,7 +111,7 @@ export function TvMode() {
     } catch (e) { toast(errorMessage(e), 'error') }
   }
   const overlayButtons = open ? [
-    { label: open.resume ? '▶ Continue here' : '💻 Play here', run: () => playHere(open) },
+    ...(BROWSER_PLAY ? [{ label: open.resume ? '▶ Continue here' : '💻 Play here', run: () => playHere(open) }] : []),
     ...(open.gameId || open.catalog ? [{ label: '📺 Play on the C64', run: () => playOnC64(open) }] : []),
     ...(open.gameId ? [{ label: '👍 I like this', run: () => api.rate(open.title, 1, open.gameId).then(() => toast('👍 Noted', 'ok')) }] : []),
     { label: '← Back', run: () => setOpen(null) },

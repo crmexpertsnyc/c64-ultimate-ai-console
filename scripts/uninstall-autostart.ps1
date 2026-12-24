@@ -1,4 +1,4 @@
-# Stop starting RetroPilot AI at sign-in, and stop the running copy.
+# Stop starting the C64 Ultimate AI Console at sign-in, and stop the running copy.
 #   powershell -ExecutionPolicy Bypass -File scripts\uninstall-autostart.ps1
 
 Stop-ScheduledTask -TaskName 'C64 AI Console' -ErrorAction SilentlyContinue

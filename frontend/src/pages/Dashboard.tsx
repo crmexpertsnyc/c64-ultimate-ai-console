@@ -1,3 +1,4 @@
+import { BROWSER_PLAY } from '../edition'
 import { useEffect, useState } from 'react'
 import { HomeHub } from '../components/HomeHub'
 import { FirmwareNotice } from '../components/FirmwareNotice'
@@ -28,7 +29,7 @@ export function Dashboard() {
   }, [job?.status])
 
   const [target, setTarget] = useState<'c64' | 'browser'>('c64')
-  useEffect(() => { if (status && !status.connected) setTarget('browser') }, [status?.connected]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (BROWSER_PLAY && status && !status.connected) setTarget('browser') }, [status?.connected]) // eslint-disable-line react-hooks/exhaustive-deps
   const act = async (label: string, fn: () => Promise<unknown>) => {
     try {
       await fn()
@@ -206,8 +207,8 @@ export function Dashboard() {
         <div className="seg play-target" role="radiogroup" aria-label="Where to play">
           <button role="radio" aria-checked={target === 'c64'} className={`seg-btn ${target === 'c64' ? 'on' : ''}`}
             disabled={!status?.connected} title={C64_TIP} onClick={() => setTarget('c64')}>📺 On my C64</button>
-          <button role="radio" aria-checked={target === 'browser'} className={`seg-btn ${target === 'browser' ? 'on' : ''}`}
-            title={BROWSER_TIP} onClick={() => setTarget('browser')}>💻 In browser</button>
+          {BROWSER_PLAY && <button role="radio" aria-checked={target === 'browser'} className={`seg-btn ${target === 'browser' ? 'on' : ''}`}
+            title={BROWSER_TIP} onClick={() => setTarget('browser')}>💻 In browser</button>}
         </div>
         {recent.length ? (
           <div className="shelf">

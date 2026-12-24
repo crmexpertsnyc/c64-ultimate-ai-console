@@ -38,6 +38,7 @@ import { CatalogPage } from './pages/CatalogPage'
 import { SetupWizard } from './pages/SetupWizard'
 import { StreamView } from './pages/StreamView'
 import { AuthGate } from './components/SignIn'
+import { BROWSER_PLAY } from './edition'
 import { EmulatorPage } from './pages/EmulatorPage'
 import { EmulatorPicker } from './pages/EmulatorPicker'
 import { GalleryPage } from './pages/GalleryPage'
@@ -80,8 +81,8 @@ createRoot(document.getElementById('root')!).render(
                 <Route index element={<Dashboard />} />
                 <Route path="library" element={<Library />} />
                 <Route path="catalog" element={<CatalogPage />} />
-                <Route path="emulate" element={<EmulatorPicker />} />
-                <Route path="emulate/:id" element={<EmulatorPage />} />
+                <Route path="emulate" element={BROWSER_PLAY ? <EmulatorPicker /> : <Navigate to="/library" replace />} />
+                <Route path="emulate/:id" element={BROWSER_PLAY ? <EmulatorPage /> : <Navigate to="/library" replace />} />
                 <Route path="gallery" element={<GalleryPage />} />
                 <Route path="games/:id" element={<GameDetail />} />
                 <Route path="playlists" element={<PlaylistsPage />} />
