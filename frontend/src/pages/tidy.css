@@ -1,0 +1,32 @@
+.tidy-folder { display: flex; justify-content: space-between; align-items: center; gap: .75rem; padding: .6rem 0; border-bottom: 1px solid var(--line); }
+.tidy-folder b { overflow-wrap: anywhere; }
+.tidy-start { display: flex; flex-wrap: wrap; gap: 1rem; align-items: end; margin-top: 1rem; }
+.tidy-start .field { margin: 0; }
+.tidy-run progress { width: 100%; height: .9rem; accent-color: var(--accent); }
+.tidy-sum { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); gap: 1.25rem; align-items: center; margin-bottom: 1.1rem; }
+.tidy-sum strong { display: block; font-size: 2.6rem; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.tidy-sum .good { color: var(--ok); }
+.tidy-bar { display: flex; gap: 2px; height: 1rem; border-radius: 5px; overflow: hidden; margin-bottom: .75rem; }
+.tidy-bar i { min-width: 3px; }
+.tidy-finds { list-style: none; margin: 0; padding: 0; }
+.tidy-finds li { display: grid; grid-template-columns: .8rem 4rem minmax(0, 1fr); gap: .75rem; padding: .5rem 0; border-top: 1px solid var(--line); align-items: baseline; }
+.tidy-finds i { width: .75rem; height: .75rem; border-radius: 3px; align-self: center; }
+.tidy-finds b { text-align: right; font-variant-numeric: tabular-nums; }
+.tidy-tools { display: flex; flex-wrap: wrap; gap: .6rem; align-items: center; margin-bottom: .5rem; }
+.tidy-tools input { flex: 1; min-width: 11rem; }
+.tidy-game { border-bottom: 1px solid var(--line); }
+.tidy-game > summary { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1.5fr) auto; gap: .9rem; padding: .7rem .3rem; cursor: pointer; align-items: center; }
+.tidy-game > summary b { overflow-wrap: anywhere; }
+.tidy-ok { color: var(--ok); white-space: nowrap; }
+.tidy-maybe { color: var(--warn); white-space: nowrap; }
+.tidy-vers { display: grid; gap: .5rem; padding: 0 .3rem .9rem; }
+.tidy-ver { background: var(--bg-2); border: 1px solid var(--line); border-radius: 10px; padding: .6rem .8rem; overflow-wrap: anywhere; }
+.tidy-ver.pick { border-color: var(--accent); }
+.tidy-ver code { display: block; }
+.tidy-q { padding: .75rem .3rem; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
+.tidy-q code { display: block; }
+@media (max-width: 640px) {
+  .tidy-game > summary { grid-template-columns: minmax(0, 1fr) auto; }
+  .tidy-game > summary .why { grid-column: 1 / -1; grid-row: 2; }
+  .tidy-sum strong { font-size: 1.9rem; }
+}

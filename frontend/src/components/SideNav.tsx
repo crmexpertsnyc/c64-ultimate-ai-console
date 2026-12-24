@@ -10,6 +10,7 @@ const SETTINGS: Item = { to: '/settings', label: 'Settings', icon: '⚙' }
 const GROUPS: Group[] = [
   { id: 'play', label: 'Play', icon: '🎮', items: [
     { to: '/library', label: 'Library', icon: '▤', hint: 'Your games', also: ['/games'] },
+    { to: '/tidy', label: 'Tidy my games', icon: '🧹', hint: 'See what is in your folders: copies, versions, gaps' },
     { to: '/catalog', label: 'Find games', icon: '⌕', hint: 'The online catalog', also: ['/assembly64'] },
     { to: '/emulate', label: 'Browser Play', icon: '◧', hint: 'Play in the emulator, anywhere', browserPlay: true },
     { to: '/playlists', label: 'Playlists', icon: '♫', hint: 'Game nights' },
