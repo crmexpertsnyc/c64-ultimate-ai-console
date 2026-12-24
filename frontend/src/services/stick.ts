@@ -1,4 +1,4 @@
-import { get, post, qs } from './api'
+import { get, post, qs, request } from './api'
 
 export type Match = 'same' | 'likely' | 'version' | 'new'
 export interface StickList {
@@ -6,7 +6,7 @@ export interface StickList {
   titles: Record<Match, number>; toCompare: { files: number; bytes: number }
 }
 export interface StickStatus {
-  volumes: { id: number; label: string; connected: boolean; list: StickList | null }[]
+  volumes: { id: number; label: string; name: string; connected: boolean; list: StickList | null }[]
   job: { running: boolean; kind: 'list' | 'compare' | null; volumeId: number | null; done: number; total: number; files: number; error: string | null }
   inUse: string | null
 }
@@ -18,6 +18,7 @@ export interface StickTitle {
 export const stick = {
   status: () => get<StickStatus>('/api/stick'),
   read: (volumeId: number) => post<StickStatus>('/api/stick/read', { volumeId }),
+  name: (volumeId: number, name: string) => request<StickStatus>('PUT', `/api/stick/${volumeId}/name`, { name }),
   compare: (volumeId: number) => post<StickStatus>('/api/stick/compare', { volumeId }),
   cancel: () => post('/api/stick/cancel'),
   titles: (q: { volumeId?: number; gameId?: number; show?: string; q?: string; offset?: number }) =>

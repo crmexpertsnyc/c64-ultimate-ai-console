@@ -35,11 +35,12 @@ from app.models.platform import (
     TransferItem,
     TransferJob,
 )
-from app.models.stick import StickCatalog, StickTitle
+from app.models.stick import Stick, StickCatalog, StickTitle
 from app.profiles import profile_id
 from app.ultimate.client import UltimateError, UltimateNotFound
 from app.ultimate.trom import TeensyError, TeensyRom
 
+from .sticks import Top, recognize, shared, top_of
 from .storage import (
     MAX_FILE,
     FtpVolume,
@@ -207,6 +208,7 @@ class Platform:
                 if cart.get("isConnected") and store.get("available") and store.get("type") in ("SD", "USB"):
                     found.append((f"teensyrom:{cart['deviceId']}",
                                   TeensyVolume(api, cart["deviceId"], store["type"], str(cart.get("name") or ""))))
+        tops = await self._tops([v for key, v in found if key == "ultimate"])
         with self.sf() as s:
             ids: dict[str | None, int | None] = {None: None, "ultimate": ultimate_id}
             for cart in carts:
@@ -214,7 +216,10 @@ class Platform:
                 ids[key] = self._interface(s, "teensyrom", key, str(cart.get("name") or "TeensyROM"),
                                            product="TeensyROM", firmware=str(cart.get("fwVersion") or "")).id
             volumes: dict[int, Volume] = {}
+            volumes.update(self._sticks(s, ultimate_id, [v for key, v in found if key == "ultimate"], tops))
             for key, vol in found:
+                if key == "ultimate":
+                    continue
                 iid = ids[key]
                 match = StorageVolume.interface_id.is_(None) if iid is None else StorageVolume.interface_id == iid
                 v = s.scalar(select(StorageVolume).where(match, StorageVolume.root == vol.root))
@@ -229,6 +234,63 @@ class Platform:
             s.commit()
         self._volumes, self._seen_at = volumes, time.monotonic()
         return problems
+
+    @staticmethod
+    async def _tops(volumes: list[Volume]) -> dict[str, Top]:
+        """The top folder of every stick, which tells them apart. One that can't be read is left out."""
+        out = {}
+        for vol in volumes:
+            try:
+                out[vol.root] = top_of(await vol.list(""))
+            except (StorageError, FileNotFoundError) as exc:
+                log.info("top folder of %s: %s", vol.root, exc)
+        return out
+
+    @staticmethod
+    def _sticks(s, interface_id: int | None, found: list[Volume], tops: dict[str, Top]) -> dict[int, Volume]:  # noqa: ANN001
+        """The volume of each stick, whichever port it is in now. A stick that was never seen gets a new one."""
+        rows = {v.id: v for v in s.scalars(select(StorageVolume).where(
+            StorageVolume.interface_id == interface_id).order_by(StorageVolume.id))}
+        seen = {k.volume_id: k for k in s.scalars(select(Stick).where(Stick.volume_id.in_(rows)))}
+        match = recognize(tops, [(i, v.root, seen[i].port if i in seen else v.root, seen[i].top if i in seen else None)
+                                 for i, v in rows.items()])
+        out: dict[int, Volume] = {}
+        for vol in found:
+            top = tops.get(vol.root)
+            if top is None:                 # not readable just now: say nothing about which stick it is
+                continue
+            v = rows.get(match.get(vol.root, 0))
+            if v is None:
+                taken = {r.root for r in rows.values()}
+                root = next(r for n in range(1, 10_000) if (r := vol.root if n == 1 else f"{vol.root}#{n}") not in taken)
+                v = StorageVolume(interface_id=interface_id, root=root, label=vol.label)
+                s.add(v)
+                s.flush()
+                rows[v.id] = v
+            stick = seen.get(v.id)
+            if stick is None:
+                stick = seen[v.id] = Stick(volume_id=v.id, name="")
+                s.add(stick)
+            stick.port, stick.top, v.last_seen = vol.root, top, datetime.now(UTC)
+            v.label = f"{stick.name} ({vol.root})" if stick.name else vol.label
+            out[v.id] = vol
+        # two sticks that would read the same in a list get a number
+        for v in rows.values():
+            if v.id in seen and not seen[v.id].name:
+                n = v.root.partition("#")[2]
+                v.label = v.label.split(" (stick ")[0] + (f" (stick {n})" if n else "")
+        return out
+
+    def name_stick(self, volume_id: int, name: str) -> None:
+        name = " ".join(name.split())[:40]
+        with self.sf() as s:
+            stick, v = s.get(Stick, volume_id), s.get(StorageVolume, volume_id)
+            if stick is None or v is None:
+                raise StorageError("There is no such stick.")
+            stick.name = name
+            v.label = f"{name} ({stick.port})" if name else f"C64 Ultimate – {stick.port}"
+            s.commit()
+        self._seen_at = 0.0                 # the next look writes the full label
 
     async def machines(self, force: bool = False) -> dict[str, Any]:
         problems = await self.refresh(force)
@@ -254,7 +316,8 @@ class Platform:
 
     def _volume_dict(self, v: StorageVolume, copies: int = 0) -> dict[str, Any]:
         vol = self._volumes.get(v.id)
-        return {"id": v.id, "interfaceId": v.interface_id, "root": v.root, "label": v.label, "available": v.available,
+        return {"id": v.id, "interfaceId": v.interface_id, "root": vol.root if vol else v.root.partition("#")[0],
+                "label": v.label, "available": v.available,
                 "kind": vol.kind if vol else None, "copies": copies, "lastSeen": _iso(v.last_seen),
                 "interrupts": bool(vol and vol.interrupts),
                 "writable": bool(vol and vol.writable_folders() and (vol.kind == "local" or self.settings.HARDWARE_WRITES)),
@@ -278,13 +341,28 @@ class Platform:
             s.commit()
 
     # ----------------------------------------------------------------- files
+    def connected_at(self, volume_id: int) -> str | None:
+        """The port a stick is in now, or None."""
+        vol = self._volumes.get(volume_id)
+        return vol.root if vol else None
+
     def volume_root(self, volume_id: int) -> str:
         with self.sf() as s:
             v = s.get(StorageVolume, volume_id)
-            return v.root if v else ""
+            vol = self._volumes.get(volume_id)
+            return vol.root if vol else v.root.partition("#")[0] if v else ""
 
-    async def volume(self, volume_id: int) -> Volume:
+    async def volume(self, volume_id: int, sure: bool = False) -> Volume:
+        """The storage, if it is connected. `sure` looks at a stick again: it could have been swapped seconds ago."""
         await self.refresh()
+        if sure and (vol := self._volumes.get(volume_id)) is not None:
+            with self.sf() as s:
+                stick = s.get(Stick, volume_id)
+                top = list(stick.top) if stick else None
+            if top is not None:
+                now = await self._tops([vol])
+                if shared(now.get(vol.root, []), top) < 0.5:
+                    await self.refresh(force=True)
         if volume_id not in self._volumes:
             await self.refresh(force=True)
         vol = self._volumes.get(volume_id)
@@ -309,7 +387,7 @@ class Platform:
         return {"path": path, "entries": out}
 
     async def make_folder(self, volume_id: int, path: str) -> None:
-        vol = await self.volume(volume_id)
+        vol = await self.volume(volume_id, sure=True)
         path = clean_path(path, vol.device_names)
         if not path:
             raise StorageError("Give the folder a name.")
@@ -565,7 +643,7 @@ class Platform:
             if path.stat().st_size > MAX_FILE:
                 raise StorageError("The file is too large.")
             return await asyncio.to_thread(path.read_bytes)
-        return await (await self.volume(origin["volumeId"])).read(origin["path"])
+        return await (await self.volume(origin["volumeId"], sure=True)).read(origin["path"])
 
     async def _copy(self, item_id: int, volume_id: int) -> None:
         with self.sf() as s:
@@ -573,7 +651,7 @@ class Platform:
             origin, path, game_id, media_id, ours = i.origin, i.path, i.game_id, i.media_id, i.started_write
             attempts = i.attempts + 1
         self._set(item_id, state="validating", attempts=attempts)
-        vol = await self.volume(volume_id)
+        vol = await self.volume(volume_id, sure=True)
         if vol.kind != "local":
             self.need_writes()                      # may have been switched off since it was queued
         vol.check_writable(path)
@@ -729,7 +807,7 @@ class Platform:
             return {"files": files, "titles": [t["games"] for t in titles if t["key"] not in kept], "kept": len(kept)}
 
     async def import_to_library(self, volume_id: int, path: str) -> int:
-        vol = await self.volume(volume_id)
+        vol = await self.volume(volume_id, sure=True)
         path = clean_path(path, vol.device_names)
         data = await vol.read(path)
         game_id = await self.c.imports.import_bytes(path.rpartition("/")[2], data, source="storage")
@@ -744,7 +822,7 @@ class Platform:
             if row is None or not row.media_id or not row.sha256:
                 raise StorageError("The app doesn't know which file this copy is. Nothing was added.")
             media_id, sha = row.media_id, row.sha256
-        data = await (await self.volume(loc["volumeId"])).read(loc["path"])
+        data = await (await self.volume(loc["volumeId"], sure=True)).read(loc["path"])
         if _sha(data) != sha:
             raise StorageError("The file there has changed since it was copied. Nothing was added.")
         return await self.c.imports.restore(media_id, loc["path"].rpartition("/")[2], data)
@@ -753,7 +831,7 @@ class Platform:
         loc = next((x for x in self.locations() if x["id"] == location_id), None)
         if loc is None or loc["kind"] != "teensyrom":
             raise StorageError("That game is not on a TeensyROM.")
-        vol = await self.volume(loc["volumeId"])
+        vol = await self.volume(loc["volumeId"], sure=True)
         async with self.c.audit.action(source, "teensyrom.launch", None, {"path": loc["path"]}) as rec, \
                 self.c.device.coordinator.use("starting from the cartridge", source):
             try:
@@ -826,7 +904,7 @@ class Platform:
         if plan is None or plan["expires"] < time.time() or plan["profile"] != profile_id():
             raise StorageError("That plan is no longer valid. Look at the disk's details again.")
         self.need_writes()
-        vol = await self.volume(plan["volumeId"])
+        vol = await self.volume(plan["volumeId"], sure=True)
         path, full = plan["path"], f"/{vol.root}/{plan['path']}"
         async with self._write_lock, self.c.audit.action(source, "disks.create", None,
                                                          {"path": full, "format": plan["format"]}) as rec:
@@ -884,7 +962,7 @@ class Platform:
         known = {d.id: d for d in dev.drive_list}
         if drive not in known:
             raise StorageError(f"This C64 has no drive {drive.upper()}.")
-        vol = await self.volume(loc["volumeId"])
+        vol = await self.volume(loc["volumeId"], sure=True)
         fmt = loc["path"].rpartition(".")[2].lower()
         needs = {"d64": ("1541", "1571"), "d71": ("1571",), "d81": ("1581",)}.get(fmt)
         if needs is None:

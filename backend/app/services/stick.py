@@ -23,7 +23,7 @@ from sqlalchemy import delete, func, insert, or_, select
 from app.library.scanner import DISK_FORMATS, EXTENSIONS
 from app.models.db import Game, Media
 from app.models.platform import MediaLocation, StorageVolume
-from app.models.stick import StickCatalog, StickFile, StickTitle
+from app.models.stick import Stick, StickCatalog, StickFile, StickTitle
 
 from .catalog import MAX_TOTAL_BYTES
 from .storage import Entry, StorageError, Volume, clean_path, device_name
@@ -74,7 +74,7 @@ class StickService:
         return "the C64 is busy" if held else None
 
     async def _volume(self, volume_id: int) -> Volume:
-        vol = await self.c.platform.volume(volume_id)
+        vol = await self.c.platform.volume(volume_id, sure=True)
         if vol.kind not in ("ultimate", "simulator"):
             raise StorageError("Only the C64 Ultimate's own USB sticks and SD card can be listed.")
         return vol
@@ -177,6 +177,9 @@ class StickService:
             await asyncio.sleep(self.PAUSE)
         if failed:
             await self._top(vol)
+        await self.c.platform.refresh(force=True)       # swapped while it was read? Then the list is of two sticks
+        if self.c.platform.connected_at(volume_id) != vol.root:
+            raise StorageError("The stick was taken out or swapped while it was read.")
         async with self._matching:
             await asyncio.to_thread(self._save, volume_id, began, found, unread, counts)
 
@@ -375,6 +378,7 @@ class StickService:
         await self.refresh_matches()
         with self.sf() as s:
             cats = {c.volume_id: c for c in s.scalars(select(StickCatalog))}
+            names = dict(s.execute(select(Stick.volume_id, Stick.name)).all())
             by: dict[int, dict[str, int]] = defaultdict(dict)
             for v, match, n in s.execute(select(StickTitle.volume_id, StickTitle.match, func.count()).group_by(
                     StickTitle.volume_id, StickTitle.match)):
@@ -386,10 +390,10 @@ class StickService:
             out = []
             for v, there in self.c.platform.c64_volumes(s):
                 cat = cats.get(v.id)
-                if cat is None and not there:
+                if cat is None and not there and not names.get(v.id):
                     continue
                 files, size = work.get(v.id, (0, 0))
-                out.append({"id": v.id, "label": v.label, "connected": there, "list": cat and {
+                out.append({"id": v.id, "label": v.label, "name": names.get(v.id, ""), "connected": there, "list": cat and {
                     "at": _iso(cat.at), **cat.counts, "unreadFolders": cat.unread,
                     "titles": {m: by[v.id].get(m, 0) for m in ("same", "likely", "version", "new")},
                     "toCompare": {"files": files, "bytes": size or 0}}})

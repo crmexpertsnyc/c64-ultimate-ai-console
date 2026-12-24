@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from app.container import Container
 
@@ -17,6 +17,10 @@ router = APIRouter(tags=["stick"])
 
 class StickRead(BaseModel):
     volumeId: int
+
+
+class StickName(BaseModel):
+    name: str = Field("", max_length=40)
 
 
 class StickCompare(StickRead):
@@ -31,6 +35,12 @@ async def stick(c: Container = Depends(get_container)):
 @router.post("/api/stick/read", summary="List the files on one storage (names, sizes and dates; changes nothing there)")
 async def stick_read(body: StickRead, c: Container = Depends(get_container), _: str = Depends(by_person)):
     await c.stick.start("list", body.volumeId)
+    return await c.stick.summary()
+
+
+@router.put("/api/stick/{volume_id}/name", summary="Give a stick a name of your own (kept in the app, not on the stick)")
+async def stick_name(volume_id: int, body: StickName, c: Container = Depends(get_container), _: str = Depends(by_person)):
+    c.platform.name_stick(volume_id, body.name)
     return await c.stick.summary()
 
 

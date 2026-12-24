@@ -6,10 +6,11 @@ import pytest
 from fake_ftp import FakeFtp
 from sqlalchemy import select
 from test_places import _copy, _titles
-from test_storage import PRG, _game, _sim, _volume
+from test_storage import PRG, _game, _sim, _volume, _wait
 
 from app.models.db import Media
 from app.models.platform import MediaLocation
+from app.services.sticks import recognize
 from app.services.storage import FtpVolume, StorageError
 
 
@@ -230,3 +231,118 @@ def test_a_large_stick(app_client):
         assert _run(c, _volume(c)["id"])["volumes"][0]["list"]["files"] == 12000
         assert c.get("/api/stick/titles", params={"q": "game 11999"}).json()["total"] == 1
         assert time.monotonic() - t < 12
+
+
+# ------------------------------------------------------------------ two sticks
+def _pull(c):
+    """Takes the stick out of the simulated C64 and returns it."""
+    sim = _sim(c)
+    out = ({p: sim.files.pop(p) for p in list(sim.files) if p.startswith("/Usb0/")},
+           {f for f in sim.folders if f.startswith("/Usb0/")})
+    sim.folders -= out[1]
+    return out
+
+
+def _insert(c, stick):
+    _pull(c)
+    _sim(c).files.update(stick[0])
+    _sim(c).folders |= stick[1]
+    c.post("/api/machines/refresh")
+
+
+def test_swapped_sticks_are_not_mixed_up(app_client, tmp_path):
+    with app_client(HARDWARE_WRITES=True) as c:
+        gid = _game(c, tmp_path, "Alpha.prg", PRG, "Alpha")
+        first = _volume(c)["id"]
+        _copy(c, gid, _volume(c))                                       # an empty stick that gets its first file stays itself
+        assert _volume(c)["id"] == first
+        _put(c, {"/Usb0/notes.txt": b"mine"})
+        _run(c, first)
+        assert c.put(f"/api/stick/{first}/name", json={"name": " Test   stick "}).status_code == 200
+        a = _pull(c)
+        _insert(c, ({"/Usb0/Games/Bravo.prg": PRG, "/Usb0/menu.prg": b"m"}, {"/Usb0/Games"}))
+        second = _volume(c)["id"]
+        assert second != first and _volume(c)["label"].endswith("Usb0 (stick 2)")
+        # the first stick's copy is still known, on a stick that is not connected
+        assert c.get(f"/api/games/{gid}").json()["places"][1]["connected"] is False
+        _run(c, second)
+        assert {v["label"]: v["connected"] for v in c.get("/api/stick").json()["volumes"] if v["list"]} == {
+            "Test stick (Usb0)": False, "Simulated C64 – Usb0 (stick 2)": True}
+        assert _match(c, volumeId=second) == {"Bravo": "new", "Menu": "new"} and _match(c, volumeId=first) == {"Alpha": "same"}
+        assert c.post("/api/stick/read", json={"volumeId": first}).status_code == 400
+        b = _pull(c)
+        _insert(c, a)
+        assert _volume(c)["id"] == first and c.get(f"/api/games/{gid}").json()["places"][1]["connected"] is True
+        _insert(c, b)
+        assert _volume(c)["id"] == second
+
+
+def test_a_swap_while_reading_keeps_the_earlier_list(app_client):
+    with app_client() as c:
+        _put(c, {f"/Usb0/F{i}/Game {i}.prg": PRG for i in range(6)})
+        vol = _volume(c)["id"]
+        _run(c, vol)
+        p = c.app.state.container.platform
+        before = _match(c, volumeId=vol)
+        real = p._volumes[vol].list
+
+        async def swap(path):
+            if path == "F2":
+                _pull(c)
+                _put(c, {f"/Usb0/G{i}/Other {i}.prg": PRG for i in range(6)})
+            return await real(path)
+        p._volumes[vol].list = swap
+        assert "swapped" in _run(c, vol)["job"]["error"]
+        assert _match(c, volumeId=vol) == before and len(before) == 6
+
+
+def test_a_copy_never_goes_to_a_stick_that_was_just_swapped(app_client, tmp_path):
+    with app_client(HARDWARE_WRITES=True) as c:
+        gid = _game(c, tmp_path, "Alpha.prg", PRG, "Alpha")
+        _put(c, {"/Usb0/mine.txt": b"1"})
+        c.post("/api/machines/refresh")
+        usb = _volume(c)
+        _pull(c)
+        _put(c, {"/Usb0/theirs.txt": b"2"})                         # seconds later: the app has not looked again yet
+        r = c.post("/api/transfers", json={"volumeId": usb["id"], "folder": "C64Console", "gameIds": [gid]})
+        assert _wait(c, r.json()["id"])["state"] != "completed"
+        p = c.app.state.container.platform
+        with pytest.raises(StorageError, match="not connected"):
+            c.portal.call(lambda: p.volume(usb["id"], sure=True))
+        with pytest.raises(StorageError):
+            c.portal.call(lambda: p.make_folder(usb["id"], "C64Console"))
+        assert [f for f in _sim(c).files if f.startswith("/Usb0/")] == ["/Usb0/theirs.txt"]
+
+
+T = "Dec 24 04:12"
+
+
+@pytest.mark.parametrize("now,known,want", [
+    ({"USB1": [["games", 0, T], ["a.d64", 5, T]]}, [(1, "USB1", "USB1", [["games", 0, T], ["b.d64", 5, T]])], {"USB1": 1}),
+    ({"USB1": [["games", 0, "Dec 24 05:00"]]}, [(1, "USB1", "USB1", [["games", 0, T]])], {}),           # same name, other stick
+    ({"USB1": [["games", 0, "Dec 24 2026"]]}, [(1, "USB1", "USB1", [["games", 0, T]])], {"USB1": 1}),   # half a year later
+    ({"USB2": [["games", 0, T]]}, [(1, "USB1", "USB1", [["games", 0, T]])], {"USB2": 1}),               # another port
+    ({"SD": [["games", 0, T]]}, [(1, "USB1", "USB1", [["games", 0, T]])], {}),
+    ({"USB1": [["b", 0, T]], "USB2": [["a", 0, T]]}, [(1, "USB1", "USB1", [["a", 0, T]]), (2, "USB2", "USB2", [["b", 0, T]])],
+     {"USB1": 2, "USB2": 1}),                                                                           # both swapped
+    ({"USB1": [["a", 0, T]]}, [(1, "USB1", "USB1", None)], {"USB1": 1}),                                # from an older version
+    ({"USB1": []}, [(1, "USB1", "USB1", [["a", 0, T]])], {}),
+    ({"USB1": []}, [(1, "USB1", "USB1", [])], {"USB1": 1}),
+    ({"USB1": [["a", 0, T]], "USB2": [["a", 0, T]]}, [(1, "USB1", "USB1", [["a", 0, T]])], {"USB1": 1}),  # two alike: one each
+])
+def test_recognizing_a_stick(now, known, want):
+    assert recognize(now, known) == want
+
+
+def test_an_unreadable_top_folder_is_no_new_stick(app_client):
+    with app_client() as c:
+        _put(c, {"/Usb0/a.prg": PRG})
+        c.post("/api/machines/refresh")
+        vol = _volume(c)["id"]
+        _sim(c).folders.discard("/Usb0")
+        c.post("/api/machines/refresh")
+        there = {v["id"]: v["available"] for v in c.get("/api/machines").json()["volumes"]}
+        assert there[vol] is False
+        _sim(c).folders.add("/Usb0")
+        c.post("/api/machines/refresh")
+        assert _volume(c)["id"] == vol and len([v for v in c.get("/api/machines").json()["volumes"]]) == len(there)

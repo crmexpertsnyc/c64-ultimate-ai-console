@@ -11,6 +11,16 @@ from sqlalchemy.orm import Mapped, mapped_column
 from .db import Base
 
 
+class Stick(Base):
+    """What tells one stick from another, for a storage volume that people can pull out and swap."""
+    __tablename__ = "sticks"
+
+    volume_id: Mapped[int] = mapped_column(ForeignKey("storage_volumes.id"), primary_key=True)
+    port: Mapped[str] = mapped_column(String(60))                   # where it was at the last look: "USB1"
+    top: Mapped[list[Any]] = mapped_column(JSON, default=list)      # its top folder then: name, size, date
+    name: Mapped[str] = mapped_column(String(40), default="")       # given by a person
+
+
 class StickCatalog(Base):
     __tablename__ = "stick_catalogs"
 

@@ -32,7 +32,7 @@ export function StickPage() {
   const go = (fn: Promise<StickStatus>) => fn.then(setSt).catch((e) => { toast(errorMessage(e), 'error'); void load() })
   const job = st.job
   const listed = st.volumes.filter((v) => v.list)
-  const vol = listed.find((v) => v.id === picked) ?? listed[0]
+  const vol = listed.find((v) => v.id === picked) ?? listed.find((v) => v.connected) ?? listed[0]
   return (
     <div className="page">
       <div className="page-head"><h1>On my C64</h1></div>
@@ -42,7 +42,11 @@ export function StickPage() {
         {!st.volumes.length && <Empty>No USB stick or SD card found. Turn your C64 on and check that FTP File Service is on in its network settings.</Empty>}
         {st.volumes.map((v) => (
           <div key={v.id} className="stick-vol">
-            <div><b>{v.label}</b> {!v.connected && <span className="badge badge-unknown">Not connected</span>}
+            <div><b>{v.label}</b> {!v.connected && <span className="badge badge-unknown">Not connected</span>}{' '}
+              <button className="linklike small" onClick={() => {
+                const name = window.prompt('A name for this stick, for example “Games”. It is kept in the app, not on the stick.', v.name)
+                if (name !== null) go(stick.name(v.id, name))
+              }}>{v.name ? 'Rename' : 'Give it a name'}</button>
               <div className="muted small">{v.list ? `Read on ${new Date(v.list.at).toLocaleString()}: ${many(v.list.files, 'game file')}${v.list.music ? `, ${many(v.list.music, 'music file')} not listed` : ''}` : 'Not read yet'}</div>
               {!!v.list?.unread && <div className="small" title={v.list.unreadFolders.join('\n')}>{many(v.list.unread, 'folder')} could not be read: {v.list.unreadFolders.slice(0, 3).join(', ')}{v.list.unread > 3 && '…'}</div>}
             </div>
