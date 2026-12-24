@@ -1,4 +1,6 @@
-# C64 Ultimate AI Console
+# RetroPilot AI
+
+*Formerly C64 Ultimate AI Console.* Not affiliated with Commodore; it works with the Commodore 64 Ultimate.
 
 Turn a **Commodore 64 Ultimate** into a remotely controlled, AI‑assisted game console. Type (or speak)
 “Play Bruce Lee”, “Put disk 2 in”, “Press fire”, “Open the Ultimate menu” — the console turns that into a
@@ -20,13 +22,13 @@ validated intent and calls the right **documented** Ultimate REST endpoints.
 **Windows 10/11** (PowerShell):
 
 ```powershell
-irm https://raw.githubusercontent.com/crmexpertsnyc/c64-ultimate-ai-console/main/scripts/install.ps1 | iex
+irm https://raw.githubusercontent.com/crmexpertsnyc/retropilot-ai/main/scripts/install.ps1 | iex
 ```
 
 **Linux / macOS**:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/crmexpertsnyc/c64-ultimate-ai-console/main/scripts/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/crmexpertsnyc/retropilot-ai/main/scripts/install.sh | bash
 ```
 
 Both download the latest release (the web UI comes pre-built, so only Python 3.11+ is needed), install it,

@@ -6,6 +6,6 @@
  */
 const env = import.meta.env as Record<string, string | undefined>
 
-export const APP_NAME = env.VITE_APP_NAME || 'C64 Ultimate AI Console'
+export const APP_NAME = env.VITE_APP_NAME || 'RetroPilot AI'
 export const CUSTOM_NAME = !!env.VITE_APP_NAME
 export const BROWSER_PLAY = env.VITE_BROWSER_PLAY !== 'off'

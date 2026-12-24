@@ -75,7 +75,8 @@ class AppUpdate:
                 st["source"] = "release"
                 client = self.http or httpx.AsyncClient(timeout=20, headers={"User-Agent": "c64-console-update-check"})
                 try:
-                    r = await client.get(f"https://api.github.com/repos/{self.repo}/releases/latest")
+                    r = await client.get(f"https://api.github.com/repos/{self.repo}/releases/latest",
+                                         follow_redirects=True)      # GitHub answers a renamed project with a redirect
                     if r.status_code == 404:
                         raise RuntimeError(f"{self.repo} has no published releases yet (or the repository is private)")
                     r.raise_for_status()
@@ -111,7 +112,7 @@ class AppUpdate:
         if not self.can_apply():
             raise RuntimeError(f"Update from a terminal: {self.status()['command']}")
         script = ROOT / "scripts" / "update.ps1"
-        flags = 0x00000008 | 0x00000200          # DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP
+        flags = 0x08000000 | 0x00000200          # CREATE_NO_WINDOW | CREATE_NEW_PROCESS_GROUP (DETACHED_PROCESS: never runs)
         env = {**os.environ, **({"C64_CONSOLE_REPO": self.repo} if self.repo else {})}
         subprocess.Popen(["powershell.exe", "-NoProfile", "-WindowStyle", "Hidden", "-ExecutionPolicy", "Bypass",  # noqa: S603, S607
                           "-File", str(script)], cwd=str(ROOT), env=env, creationflags=flags, close_fds=True)

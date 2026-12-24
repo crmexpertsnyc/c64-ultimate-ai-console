@@ -78,8 +78,8 @@ def licenses(work: Path) -> None:
             safe = re.sub(r"[^\w.-]+", "_", name)
             shutil.copyfile(f, out / f"{safe}{'' if i == 0 else f'-{i + 1}'}.txt")
 
-    shutil.copyfile(ROOT / "LICENSE", out / "c64-ultimate-ai-console.txt")
-    index.append("- C64 Ultimate AI Console: MIT")
+    shutil.copyfile(ROOT / "LICENSE", out / "retropilot-ai.txt")
+    index.append("- RetroPilot AI open-source console: MIT")
     base = Path(sys.base_prefix)
     add("Python", sys.version.split()[0], "PSF License", [p for p in [base / "LICENSE.txt"] if p.is_file()])
     add("Tcl-Tk", "8.6", "TCL/TK License", sorted(base.glob("tcl/tk8*/license.terms"))[:1])

@@ -2,8 +2,8 @@
 
 import os
 
-VERSION = "0.7.1"
+VERSION = "0.7.3"
 
 # Set by the Windows installer edition (packaging/windows/launcher.py); a normal install leaves both unset.
-APP_NAME = os.environ.get("C64_APP_NAME") or "C64 Ultimate AI Console"
+APP_NAME = os.environ.get("C64_APP_NAME") or "RetroPilot AI"
 PACKAGED = os.environ.get("C64_PACKAGED") == "1"
