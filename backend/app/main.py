@@ -34,7 +34,15 @@ from app.config import ConfigStore
 from app.container import Container
 from app.logging_setup import setup_logging
 from app.services.launcher import LaunchError
-from app.ultimate.client import UltimateAuthError, UltimateConnectionError, UltimateError, UltimateNotFound
+from app.services.storage import StorageError
+from app.ultimate.client import (
+    UltimateAuthError,
+    UltimateConnectionError,
+    UltimateError,
+    UltimateNotFound,
+    UltimatePolicyError,
+)
+from app.ultimate.coordinator import MachineBusy
 from app.ultimate.input import InputUnsupported, LegacyStateError
 from app.ultimate.menu import MenuFormatError
 
@@ -97,6 +105,14 @@ def create_app(config: ConfigStore | None = None, start_device: bool = True) -> 
     async def _launch(_: Request, exc: LaunchError):
         return err(409, exc, "launch")
 
+    @app.exception_handler(MachineBusy)
+    async def _busy(_: Request, exc: MachineBusy):
+        return err(409, exc, "machine_busy")
+
+    @app.exception_handler(UltimatePolicyError)
+    async def _policy(_: Request, exc: UltimatePolicyError):
+        return err(403, exc, "policy")
+
     @app.exception_handler(UltimateAuthError)
     async def _auth(_: Request, exc: UltimateAuthError):
         return err(502, exc, "device_auth")
@@ -116,6 +132,10 @@ def create_app(config: ConfigStore | None = None, start_device: bool = True) -> 
     @app.exception_handler(MenuFormatError)
     async def _menu(_: Request, exc: MenuFormatError):
         return err(502, exc, "menu_format")
+
+    @app.exception_handler(StorageError)
+    async def _storage(_: Request, exc: StorageError):
+        return err(400, exc, "storage")
 
     @app.exception_handler(ValueError)
     async def _value(_: Request, exc: ValueError):

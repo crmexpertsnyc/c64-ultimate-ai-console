@@ -17,6 +17,7 @@ from app.ai.intents import Intent, IntentType
 from app.library.repository import LibraryRepository, game_to_dict
 from app.models.db import Game
 from app.ultimate.client import UltimateError
+from app.ultimate.coordinator import MachineBusy
 from app.ultimate.drives import drive_to_dict
 from app.ultimate.input import InputUnsupported, LegacyStateError
 
@@ -56,12 +57,15 @@ class CommandRouter:
         self.sf = session_factory
         self.audit = audit
         self.ask = None  # AskService, set by the container
+        self.storage = None  # StorageCommands, set by the container
         self.taste = None  # TasteService, set by the container (searches and questions teach recommendations)
 
     async def handle_text(self, text: str, *, source: str = "command", context: dict[str, Any] | None = None,
                           confirm: bool = False, use_ai: bool = True) -> CommandResult:
         context = dict(context or {})
         context.setdefault("currentGame", self.launcher.session.title)
+        if self.storage is not None and (r := await self.storage.handle(text, source, confirm)) is not None:
+            return CommandResult(r["ok"], r["message"], data=r.get("data"), needs_confirmation=bool(r.get("confirm")))
         intent, meta = await self.engine.interpret(text, context, use_ai=use_ai)
         if self.taste is not None and intent.intent in (IntentType.PLAY_GAME, IntentType.SEARCH_GAME, IntentType.ASK):
             self.taste.record("ask" if intent.intent == IntentType.ASK else "search", text=text,
@@ -94,7 +98,7 @@ class CommandRouter:
                     rec.success = False
                     rec.error = result.message
             return result
-        except (InputUnsupported, LegacyStateError, LaunchError, ValueError) as exc:
+        except (InputUnsupported, LegacyStateError, LaunchError, MachineBusy, ValueError) as exc:
             return CommandResult(False, str(exc), idict)
         except UltimateError as exc:
             await self.device.release_all_inputs(reason="command failure")

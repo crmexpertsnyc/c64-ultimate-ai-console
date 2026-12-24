@@ -11,6 +11,7 @@ from app.config import ConfigStore, Settings
 from app.logging_setup import register_secret
 from app.ultimate.capabilities import CapabilityMatrix, CapabilityProber
 from app.ultimate.client import DeviceInfo, DriveInfo, UltimateClient, UltimateError
+from app.ultimate.coordinator import MachineCoordinator
 from app.ultimate.drives import DriveService, drive_to_dict
 from app.ultimate.input import InputController
 from app.ultimate.joybridge import JoyBridge
@@ -47,6 +48,7 @@ class DeviceService:
         self._stoppers: dict[str, asyncio.Task] = {}
         self._connect_lock = asyncio.Lock()
         self.session_provider = None  # set by app wiring: returns current session dict
+        self.coordinator = MachineCoordinator()     # one per physical machine; survives reconnects
         self.bridge = JoyBridge()  # survives rebuilds: it does not depend on the Ultimate connection
         self.bridge.on_change = self._publish_status
         self._build()
@@ -67,7 +69,7 @@ class DeviceService:
         else:
             self.simulator = None
             transport = HttpTransport(s.base_url, s.C64_ULTIMATE_PASSWORD, s.C64_REQUEST_TIMEOUT, s.C64_UPLOAD_MODE)
-        self.client = UltimateClient(transport)
+        self.client = UltimateClient(transport, self.coordinator)
         self.client.listeners.append(self.audit.on_client_call)
         self.client.listeners.append(self._on_call)
         self.inputs = InputController(self.client, self.caps, type_delay_ms=0 if s.SIMULATE_C64 else s.C64_TYPE_DELAY_MS,
@@ -114,6 +116,7 @@ class DeviceService:
                     self.info = DeviceInfo(raw={"error": str(exc)})
                 host = "" if self.settings.SIMULATE_C64 else self.settings.C64_ULTIMATE_HOST
                 matrix = await CapabilityProber(self.client, host=host).probe()
+                matrix.keep_learned(self.caps)
                 self.caps.__dict__.update(matrix.__dict__)
                 self.connected = matrix.reachable and matrix.auth_ok
                 self.last_error = None if self.connected else "authentication failed (check password)"
@@ -331,6 +334,7 @@ class DeviceService:
             "capabilities": self.caps.to_dict(),
             "streams": self.streams.status(),
             "session": self.session_provider() if self.session_provider else None,
+            "busy": self.coordinator.status(),
         }
 
     def _publish_status(self) -> None:

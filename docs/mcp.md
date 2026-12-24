@@ -181,6 +181,17 @@ a token, then **Connect → List tools**. Try `c64_device_info` and `c64_screens
 | `c64_record` | Start/stop recording to MP4 |
 | `c64_command` | Any natural‑language command, same as the command bar |
 
+| `c64_list_devices` / `c64_device_capabilities` / `c64_device_health` | Machines, what works and why, short report |
+| `c64_storage_info` / `c64_browse_files` / `c64_list_media_locations` | Storage, folders, where a game's copies are |
+| `c64_preview_install` / `c64_sync_preview` | What a copy would do; copies nothing |
+| `c64_list_transfers` / `c64_transfer_status` / `c64_input_summary` / `c64_list_nfc_cards` | State |
+| `c64_validate_basic` / `c64_create_basic` / `c64_update_project` / `c64_preview_project` | BASIC projects on this PC |
+| `c64_find_duplicates` / `c64_drive_plan` | Double files and titles; disks for drive A and B |
+| `c64_install_game` / `c64_sync_library` / `c64_create_blank_disk` / `c64_mount_companion` / `c64_load_program` / `c64_retry_transfer` / `c64_cancel_transfer` / `c64_teensy_launch` | **Ask** for it; a person approves on the Files page |
+| `c64_request_status` | What became of a request |
+
+There is no tool that approves. Approving needs a console password and a signed-in browser. A request expires after 10 minutes.
+
 Example prompts: *"What's on my C64 screen right now?"* · *"Find Bubble Bobble online and start it."* ·
 *"Play something by Rob Hubbard."* · *"Put in disk 2."* · *"Record the next minute of gameplay."*
 

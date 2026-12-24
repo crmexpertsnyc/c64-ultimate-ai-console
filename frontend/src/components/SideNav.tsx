@@ -20,6 +20,8 @@ const GROUPS: Group[] = [
     { to: '/controller', label: 'Controller', icon: '✥', needsInput: true },
     { to: '/jukebox', label: 'Jukebox', icon: '🎵', hint: 'SID music on the real chip' },
     { to: '/menu', label: 'Ultimate Menu', icon: '☰', hint: "The C64 Ultimate's own menu" },
+    { to: '/files', label: 'Files', icon: '🗂', hint: 'Copy games to the C64, blank disks, transfers' },
+    { to: '/devices', label: 'Devices', icon: '🖧', hint: 'Machines, drives, capabilities, hardware settings' },
     { to: '/troubleshooting', label: 'Troubleshooting', icon: '🩺' },
   ] },
   { id: 'discover', label: 'Discover', icon: '🌐', items: [
@@ -31,6 +33,7 @@ const GROUPS: Group[] = [
     { to: '/bbs', label: 'BBS', icon: '📟', hint: 'Bulletin boards over telnet' },
   ] },
   { id: 'hobby', label: 'Hobby', icon: '🧰', items: [
+    { to: '/studio', label: 'AI Studio', icon: '⌨', hint: 'Write BASIC, try it, load it on the C64' },
     { to: '/collection', label: 'Collection', icon: '📦' },
     { to: '/shop', label: 'Hardware', icon: '🛒' },
     { to: '/repair', label: 'Repair', icon: '🔧' },

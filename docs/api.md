@@ -71,6 +71,12 @@ Launch methods: `auto, run_prg, load_prg, run_crt, mount_and_load, mount_only, d
 `GET /api/streams/video.mjpeg`, `GET /api/streams/video/frame.jpg`, `WS /ws/audio`,
 `/api/assembly64/*`, `/api/vision*`, `GET /api/fs/dirs`.
 
+## Files, devices and projects
+
+`/api/machines*`, `/api/files*`, `/api/transfers*`, `/api/games/{id}/locations`, `/api/locations/{id}/{mount|play}`,
+`/api/disks*`, `/api/sync*`, `/api/hardware/*`, `/api/projects*`, `/api/nfc/cards*`, `/api/agent/requests*`. Bodies are in
+`/docs`. Calls labelled `X-C64-Source: mcp` can't change storage or hardware here; they file a request.
+
 ## WebSocket `/ws`
 
 Messages: `{"type": "status"|"audit"|"audit_backlog"|"launch"|"session"|"scan"|"vision", "data": …}`.

@@ -21,6 +21,7 @@ import os
 import re
 import time
 from typing import Any
+from urllib.parse import unquote
 
 from .petscii import JOYSTICK_INPUTS, REST_KEYS, char_to_rest_keys, char_to_screen_code
 
@@ -95,6 +96,8 @@ class SimulatedUltimate:
         self.reset_count = 0
         self.powered = True
         self.mouse_supported = True     # False = firmware 1.2.0: network input, but no mouse
+        self.files: dict[str, bytes] = {}      # what is on the simulated USB stick, by absolute path
+        self.folders = {"/Usb0", "/SD", "/Temp", "/Flash"}
         self.streams: dict[str, str | None] = {"video": None, "audio": None, "debug": None}
         self.drives: dict[str, dict[str, Any]] = {
             "a": {"enabled": True, "bus_id": 8, "type": "1541", "rom": "1541.rom", "image_file": "",
@@ -107,6 +110,7 @@ class SimulatedUltimate:
         self.config: dict[str, dict[str, Any]] = {
             "Drive A Settings": {"Drive": "Enabled", "Drive Type": "1541", "Drive Bus ID": 8},
             "U64 Specific Settings": {"System Mode": "PAL", "Joystick Swapper": "Normal"},
+            "Network Settings": {"Host Name": "sim-host", "Network Password": "sim-secret", "Static IP": "192.0.2.5"},
             "Audio Mixer": {"Vol UltiSid 1": "0 dB", "Vol UltiSid 2": "0 dB"},
         }
         self._boot()
@@ -434,13 +438,14 @@ class SimulatedUltimate:
             return _ok({"categories": list(self.config)})
         if route.startswith("/v1/configs/"):
             parts = [p for p in route[len("/v1/configs/"):].split("/") if p]
-            from urllib.parse import unquote
             parts = [unquote(p) for p in parts]
             cat = self.config.get(parts[0])
             if cat is None:
                 return _err(404, "Category not found")
             if len(parts) == 1 and method == "GET":
                 return _ok({parts[0]: cat})
+            if len(parts) == 2 and parts[1] == "*" and method == "GET":
+                return _ok({parts[0]: {k: {"current": v, "default": v} for k, v in cat.items()}})
             if len(parts) == 2:
                 if parts[1] not in cat:
                     return _err(404, "Item not found")
@@ -453,11 +458,42 @@ class SimulatedUltimate:
                     return _ok()
             return _err(404, "Unknown route")
         if route.startswith("/v1/files/") and route.endswith(":info") and method == "GET":
-            target = route[len("/v1/files/"):-len(":info")]
+            target = unquote(route[len("/v1/files/"):-len(":info")])
+            data = self.files.get("/" + target.strip("/"))
+            if data is not None:
+                name = target.rsplit("/", 1)[-1]
+                return _ok({"files": {"path": target, "filename": name, "size": len(data),
+                                      "extension": name.rsplit(".", 1)[-1].upper()}})
             if target.strip("/") in ("Temp", "Usb0", "Flash"):
                 return _ok({"files": {"path": "/" + target.strip("/"), "size": 0, "extension": ""}})
-            return _err(404, "File not found")
+            if "/" + target.strip("/").rpartition("/")[0] not in self.folders:
+                return _err(404, "PATH DOESN'T EXIST")
+            return _err(404, "FILE DOESN'T EXIST")
+        m = re.fullmatch(r"/v1/files(/.+):create_(d64|d71|d81|dnp)", route)
+        if m and method == "PUT" and self.profile == "modern":
+            return self._create_disk(unquote(m[1]), m[2], params)
         return _err(404, "Unknown route")
+
+    def _create_disk(self, path: str, fmt: str, params: dict[str, Any]) -> tuple[int, Any, str]:
+        """Like the firmware, it overwrites whatever is there."""
+        if path.rpartition("/")[0] not in self.folders:
+            return _err(500, "PATH DOESN'T EXIST")
+        tracks = int(params.get("tracks") or 35)
+        if fmt == "d64" and not 35 <= tracks <= 41:
+            return _err(400, "Track count should be between 35 and 41.")
+        if fmt == "dnp" and not 1 <= int(params.get("tracks") or 0) <= 255:
+            return _err(400, "Invalid number of tracks (1-255).")
+        size = {"d64": (683 + 17 * (tracks - 35)) * 256, "d71": 349696, "d81": 819200, "dnp": tracks * 65536}[fmt]
+        name = str(params.get("diskname") or path.rsplit("/", 1)[-1].rsplit(".", 1)[0]).upper()[:16]
+        img = bytearray(size)
+        header = {"d64": 0x16500, "d71": 0x16500, "d81": 0x61800}.get(fmt)
+        if header is not None:
+            at = header + (0x04 if fmt == "d81" else 0x90)
+            img[header:header + 3] = b"\x28\x03D" if fmt == "d81" else b"\x12\x01A"
+            img[at:at + 16] = name.encode("ascii", "replace").ljust(16, b"\xa0")
+            img[(0x61B00 if fmt == "d81" else 0x16600) + 1] = 0xFF
+        self.files[path] = bytes(img)
+        return _ok({"path": path, "tracks": tracks, "diskname": name, "bytes_written": size})
 
     def _machine(self, method: str, action: str, params: dict[str, Any], body: bytes | None,
                  json_body: Any) -> tuple[int, Any, str]:

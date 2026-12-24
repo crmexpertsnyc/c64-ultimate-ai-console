@@ -78,3 +78,4 @@ def setup_logging(level: str = "INFO") -> None:
     # httpx logs full URLs at INFO; keep it quieter.
     logging.getLogger("httpx").setLevel(logging.WARNING)
     logging.getLogger("httpcore").setLevel(logging.WARNING)
+    logging.getLogger("httpx2").setLevel(logging.WARNING)      # the MCP package's own copy

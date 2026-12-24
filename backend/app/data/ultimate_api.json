@@ -1,0 +1,1425 @@
+{
+ "source": {
+  "project": "GideonZ/1541ultimate",
+  "file": "doc/api/rest_api_openapi_u64.yaml",
+  "revision": "dc4ca52849f9c0ee1d402605996e6916d382e18e",
+  "sha256": "3dde17fe8abb38fd4dad005aa72a2e140040ad80c95b489b773db6d2c618e415",
+  "retrieved": "2026-12-23",
+  "product": "Ultimate 64 / Elite / Elite II",
+  "documentVersion": "1.0",
+  "openapi": "3.1.0",
+  "note": "Written for the Ultimate 64 family. It is evidence, not proof, for the Commodore 64 Ultimate."
+ },
+ "operations": [
+  {
+   "method": "GET",
+   "path": "/v1/configs",
+   "hints": [],
+   "params": [],
+   "body": [],
+   "responses": [
+    "200",
+    "403"
+   ],
+   "binary": false
+  },
+  {
+   "method": "POST",
+   "path": "/v1/configs",
+   "hints": [],
+   "params": [],
+   "body": [
+    "application/json"
+   ],
+   "responses": [
+    "200",
+    "400",
+    "403",
+    "412",
+    "500"
+   ],
+   "binary": false
+  },
+  {
+   "method": "GET",
+   "path": "/v1/configs/{category}",
+   "hints": [],
+   "params": [
+    {
+     "name": "category",
+     "in": "path",
+     "required": true,
+     "type": "string"
+    }
+   ],
+   "body": [],
+   "responses": [
+    "200",
+    "403",
+    "404"
+   ],
+   "binary": false
+  },
+  {
+   "method": "GET",
+   "path": "/v1/configs/{category}/{item}",
+   "hints": [],
+   "params": [
+    {
+     "name": "category",
+     "in": "path",
+     "required": true,
+     "type": "string"
+    },
+    {
+     "name": "item",
+     "in": "path",
+     "required": true,
+     "type": "string"
+    }
+   ],
+   "body": [],
+   "responses": [
+    "200",
+    "403",
+    "404"
+   ],
+   "binary": false
+  },
+  {
+   "method": "PUT",
+   "path": "/v1/configs/{category}/{item}",
+   "hints": [],
+   "params": [
+    {
+     "name": "category",
+     "in": "path",
+     "required": true,
+     "type": "string"
+    },
+    {
+     "name": "item",
+     "in": "path",
+     "required": true,
+     "type": "string"
+    },
+    {
+     "name": "value",
+     "in": "query",
+     "required": false,
+     "type": "string"
+    }
+   ],
+   "body": [],
+   "responses": [
+    "200",
+    "400",
+    "403",
+    "404"
+   ],
+   "binary": false
+  },
+  {
+   "method": "PUT",
+   "path": "/v1/configs/{category}/{item}/{value}",
+   "hints": [],
+   "params": [
+    {
+     "name": "category",
+     "in": "path",
+     "required": true,
+     "type": "string"
+    },
+    {
+     "name": "item",
+     "in": "path",
+     "required": true,
+     "type": "string"
+    },
+    {
+     "name": "value",
+     "in": "path",
+     "required": true,
+     "type": "string"
+    },
+    {
+     "name": "value",
+     "in": "query",
+     "required": false,
+     "type": "string"
+    }
+   ],
+   "body": [],
+   "responses": [
+    "200",
+    "400",
+    "403",
+    "404"
+   ],
+   "binary": false
+  },
+  {
+   "method": "PUT",
+   "path": "/v1/configs/{category}:load_from_flash",
+   "hints": [
+    "destructive"
+   ],
+   "params": [
+    {
+     "name": "category",
+     "in": "path",
+     "required": true,
+     "type": "string"
+    }
+   ],
+   "body": [],
+   "responses": [
+    "200",
+    "400",
+    "403"
+   ],
+   "binary": false
+  },
+  {
+   "method": "PUT",
+   "path": "/v1/configs/{category}:reset_to_default",
+   "hints": [
+    "destructive"
+   ],
+   "params": [
+    {
+     "name": "category",
+     "in": "path",
+     "required": true,
+     "type": "string"
+    }
+   ],
+   "body": [],
+   "responses": [
+    "200",
+    "400",
+    "403"
+   ],
+   "binary": false
+  },
+  {
+   "method": "PUT",
+   "path": "/v1/configs/{category}:save_to_flash",
+   "hints": [
+    "persistent"
+   ],
+   "params": [
+    {
+     "name": "category",
+     "in": "path",
+     "required": true,
+     "type": "string"
+    }
+   ],
+   "body": [],
+   "responses": [
+    "200",
+    "400",
+    "403"
+   ],
+   "binary": false
+  },
+  {
+   "method": "PUT",
+   "path": "/v1/configs:load_from_flash",
+   "hints": [
+    "destructive"
+   ],
+   "params": [],
+   "body": [],
+   "responses": [
+    "200",
+    "400",
+    "403"
+   ],
+   "binary": false
+  },
+  {
+   "method": "PUT",
+   "path": "/v1/configs:reset_to_default",
+   "hints": [
+    "destructive"
+   ],
+   "params": [],
+   "body": [],
+   "responses": [
+    "200",
+    "400",
+    "403"
+   ],
+   "binary": false
+  },
+  {
+   "method": "PUT",
+   "path": "/v1/configs:save_to_flash",
+   "hints": [
+    "persistent"
+   ],
+   "params": [],
+   "body": [],
+   "responses": [
+    "200",
+    "400",
+    "403"
+   ],
+   "binary": false
+  },
+  {
+   "method": "GET",
+   "path": "/v1/drives",
+   "hints": [],
+   "params": [],
+   "body": [],
+   "responses": [
+    "200",
+    "403"
+   ],
+   "binary": false
+  },
+  {
+   "method": "POST",
+   "path": "/v1/drives/{drive}:load_rom",
+   "hints": [],
+   "params": [
+    {
+     "name": "drive",
+     "in": "path",
+     "required": true,
+     "type": "string",
+     "enum": [
+      "a",
+      "b",
+      "softiec"
+     ]
+    }
+   ],
+   "body": [
+    "application/octet-stream",
+    "multipart/form-data"
+   ],
+   "responses": [
+    "200",
+    "400",
+    "403",
+    "404",
+    "412",
+    "423"
+   ],
+   "binary": false
+  },
+  {
+   "method": "PUT",
+   "path": "/v1/drives/{drive}:load_rom",
+   "hints": [],
+   "params": [
+    {
+     "name": "drive",
+     "in": "path",
+     "required": true,
+     "type": "string",
+     "enum": [
+      "a",
+      "b",
+      "softiec"
+     ]
+    },
+    {
+     "name": "file",
+     "in": "query",
+     "required": true,
+     "type": "string"
+    }
+   ],
+   "body": [],
+   "responses": [
+    "200",
+    "400",
+    "403",
+    "404",
+    "412",
+    "423"
+   ],
+   "binary": false
+  },
+  {
+   "method": "POST",
+   "path": "/v1/drives/{drive}:mount",
+   "hints": [
+    "destructive"
+   ],
+   "params": [
+    {
+     "name": "drive",
+     "in": "path",
+     "required": true,
+     "type": "string",
+     "enum": [
+      "a",
+      "b",
+      "softiec"
+     ]
+    },
+    {
+     "name": "type",
+     "in": "query",
+     "required": false,
+     "type": "string",
+     "enum": [
+      "d64",
+      "g64",
+      "d71",
+      "g71",
+      "d81"
+     ]
+    },
+    {
+     "name": "mode",
+     "in": "query",
+     "required": false,
+     "type": "string",
+     "enum": [
+      "readwrite",
+      "readonly",
+      "unlinked"
+     ],
+     "default": "readwrite"
+    }
+   ],
+   "body": [
+    "application/octet-stream",
+    "multipart/form-data"
+   ],
+   "responses": [
+    "200",
+    "400",
+    "403",
+    "412",
+    "423"
+   ],
+   "binary": false
+  },
+  {
+   "method": "PUT",
+   "path": "/v1/drives/{drive}:mount",
+   "hints": [
+    "destructive"
+   ],
+   "params": [
+    {
+     "name": "drive",
+     "in": "path",
+     "required": true,
+     "type": "string",
+     "enum": [
+      "a",
+      "b",
+      "softiec"
+     ]
+    },
+    {
+     "name": "image",
+     "in": "query",
+     "required": true,
+     "type": "string"
+    },
+    {
+     "name": "type",
+     "in": "query",
+     "required": false,
+     "type": "string",
+     "enum": [
+      "d64",
+      "g64",
+      "d71",
+      "g71",
+      "d81"
+     ]
+    },
+    {
+     "name": "mode",
+     "in": "query",
+     "required": false,
+     "type": "string",
+     "enum": [
+      "readwrite",
+      "readonly",
+      "unlinked"
+     ],
+     "default": "readwrite"
+    }
+   ],
+   "body": [],
+   "responses": [
+    "200",
+    "400",
+    "403",
+    "404",
+    "415",
+    "423"
+   ],
+   "binary": false
+  },
+  {
+   "method": "PUT",
+   "path": "/v1/drives/{drive}:off",
+   "hints": [],
+   "params": [
+    {
+     "name": "drive",
+     "in": "path",
+     "required": true,
+     "type": "string",
+     "enum": [
+      "a",
+      "b",
+      "softiec"
+     ]
+    }
+   ],
+   "body": [],
+   "responses": [
+    "200",
+    "400",
+    "403",
+    "423"
+   ],
+   "binary": false
+  },
+  {
+   "method": "PUT",
+   "path": "/v1/drives/{drive}:on",
+   "hints": [],
+   "params": [
+    {
+     "name": "drive",
+     "in": "path",
+     "required": true,
+     "type": "string",
+     "enum": [
+      "a",
+      "b",
+      "softiec"
+     ]
+    }
+   ],
+   "body": [],
+   "responses": [
+    "200",
+    "400",
+    "403",
+    "423"
+   ],
+   "binary": false
+  },
+  {
+   "method": "PUT",
+   "path": "/v1/drives/{drive}:remove",
+   "hints": [
+    "destructive"
+   ],
+   "params": [
+    {
+     "name": "drive",
+     "in": "path",
+     "required": true,
+     "type": "string",
+     "enum": [
+      "a",
+      "b",
+      "softiec"
+     ]
+    }
+   ],
+   "body": [],
+   "responses": [
+    "200",
+    "400",
+    "403",
+    "423"
+   ],
+   "binary": false
+  },
+  {
+   "method": "PUT",
+   "path": "/v1/drives/{drive}:reset",
+   "hints": [],
+   "params": [
+    {
+     "name": "drive",
+     "in": "path",
+     "required": true,
+     "type": "string",
+     "enum": [
+      "a",
+      "b",
+      "softiec"
+     ]
+    }
+   ],
+   "body": [],
+   "responses": [
+    "200",
+    "400",
+    "403",
+    "423"
+   ],
+   "binary": false
+  },
+  {
+   "method": "PUT",
+   "path": "/v1/drives/{drive}:set_mode",
+   "hints": [],
+   "params": [
+    {
+     "name": "drive",
+     "in": "path",
+     "required": true,
+     "type": "string",
+     "enum": [
+      "a",
+      "b",
+      "softiec"
+     ]
+    },
+    {
+     "name": "mode",
+     "in": "query",
+     "required": true,
+     "type": "string",
+     "enum": [
+      "1541",
+      "1571",
+      "1581"
+     ]
+    }
+   ],
+   "body": [],
+   "responses": [
+    "200",
+    "400",
+    "403",
+    "405",
+    "415",
+    "423"
+   ],
+   "binary": false
+  },
+  {
+   "method": "PUT",
+   "path": "/v1/drives/{drive}:unlink",
+   "hints": [
+    "destructive"
+   ],
+   "params": [
+    {
+     "name": "drive",
+     "in": "path",
+     "required": true,
+     "type": "string",
+     "enum": [
+      "a",
+      "b",
+      "softiec"
+     ]
+    }
+   ],
+   "body": [],
+   "responses": [
+    "200",
+    "400",
+    "403",
+    "423"
+   ],
+   "binary": false
+  },
+  {
+   "method": "PUT",
+   "path": "/v1/files/{path}:create_d64",
+   "hints": [
+    "destructive"
+   ],
+   "params": [
+    {
+     "name": "path",
+     "in": "path",
+     "required": true,
+     "type": "string"
+    },
+    {
+     "name": "tracks",
+     "in": "query",
+     "required": false,
+     "type": "integer",
+     "minimum": 35,
+     "maximum": 41,
+     "default": 35
+    },
+    {
+     "name": "diskname",
+     "in": "query",
+     "required": false,
+     "type": "string"
+    }
+   ],
+   "body": [],
+   "responses": [
+    "200",
+    "400",
+    "403",
+    "500"
+   ],
+   "binary": false
+  },
+  {
+   "method": "PUT",
+   "path": "/v1/files/{path}:create_d71",
+   "hints": [
+    "destructive"
+   ],
+   "params": [
+    {
+     "name": "path",
+     "in": "path",
+     "required": true,
+     "type": "string"
+    },
+    {
+     "name": "diskname",
+     "in": "query",
+     "required": false,
+     "type": "string"
+    }
+   ],
+   "body": [],
+   "responses": [
+    "200",
+    "403",
+    "500"
+   ],
+   "binary": false
+  },
+  {
+   "method": "PUT",
+   "path": "/v1/files/{path}:create_d81",
+   "hints": [
+    "destructive"
+   ],
+   "params": [
+    {
+     "name": "path",
+     "in": "path",
+     "required": true,
+     "type": "string"
+    },
+    {
+     "name": "diskname",
+     "in": "query",
+     "required": false,
+     "type": "string"
+    }
+   ],
+   "body": [],
+   "responses": [
+    "200",
+    "403",
+    "500"
+   ],
+   "binary": false
+  },
+  {
+   "method": "PUT",
+   "path": "/v1/files/{path}:create_dnp",
+   "hints": [
+    "destructive"
+   ],
+   "params": [
+    {
+     "name": "path",
+     "in": "path",
+     "required": true,
+     "type": "string"
+    },
+    {
+     "name": "tracks",
+     "in": "query",
+     "required": true,
+     "type": "integer",
+     "minimum": 1,
+     "maximum": 255
+    },
+    {
+     "name": "diskname",
+     "in": "query",
+     "required": false,
+     "type": "string"
+    }
+   ],
+   "body": [],
+   "responses": [
+    "200",
+    "400",
+    "403",
+    "500"
+   ],
+   "binary": false
+  },
+  {
+   "method": "GET",
+   "path": "/v1/files/{path}:info",
+   "hints": [],
+   "params": [
+    {
+     "name": "path",
+     "in": "path",
+     "required": true,
+     "type": "string"
+    }
+   ],
+   "body": [],
+   "responses": [
+    "200",
+    "403",
+    "404"
+   ],
+   "binary": false
+  },
+  {
+   "method": "GET",
+   "path": "/v1/help",
+   "hints": [],
+   "params": [
+    {
+     "name": "command",
+     "in": "query",
+     "required": true,
+     "type": "string"
+    }
+   ],
+   "body": [],
+   "responses": [
+    "200",
+    "400",
+    "403"
+   ],
+   "binary": false
+  },
+  {
+   "method": "GET",
+   "path": "/v1/info",
+   "hints": [],
+   "params": [],
+   "body": [],
+   "responses": [
+    "200",
+    "403"
+   ],
+   "binary": false
+  },
+  {
+   "method": "GET",
+   "path": "/v1/machine:debugreg",
+   "hints": [
+    "diagnostic"
+   ],
+   "params": [],
+   "body": [],
+   "responses": [
+    "200",
+    "403"
+   ],
+   "binary": false
+  },
+  {
+   "method": "PUT",
+   "path": "/v1/machine:debugreg",
+   "hints": [
+    "diagnostic"
+   ],
+   "params": [
+    {
+     "name": "value",
+     "in": "query",
+     "required": true,
+     "type": "string"
+    }
+   ],
+   "body": [],
+   "responses": [
+    "200",
+    "400",
+    "403"
+   ],
+   "binary": false
+  },
+  {
+   "method": "GET",
+   "path": "/v1/machine:heap",
+   "hints": [
+    "diagnostic"
+   ],
+   "params": [],
+   "body": [],
+   "responses": [
+    "200",
+    "403"
+   ],
+   "binary": false
+  },
+  {
+   "method": "GET",
+   "path": "/v1/machine:input",
+   "hints": [],
+   "params": [],
+   "body": [],
+   "responses": [
+    "200",
+    "403",
+    "500",
+    "501"
+   ],
+   "binary": false
+  },
+  {
+   "method": "POST",
+   "path": "/v1/machine:input",
+   "hints": [],
+   "params": [],
+   "body": [
+    "application/json"
+   ],
+   "responses": [
+    "200",
+    "400",
+    "403",
+    "412",
+    "429",
+    "501"
+   ],
+   "binary": false
+  },
+  {
+   "method": "GET",
+   "path": "/v1/machine:measure",
+   "hints": [
+    "diagnostic"
+   ],
+   "params": [],
+   "body": [],
+   "responses": [
+    "200",
+    "403",
+    "500",
+    "501"
+   ],
+   "binary": true
+  },
+  {
+   "method": "PUT",
+   "path": "/v1/machine:menu_button",
+   "hints": [],
+   "params": [],
+   "body": [],
+   "responses": [
+    "200",
+    "403",
+    "423",
+    "503"
+   ],
+   "binary": false
+  },
+  {
+   "method": "GET",
+   "path": "/v1/machine:menu_screen",
+   "hints": [],
+   "params": [],
+   "body": [],
+   "responses": [
+    "200",
+    "403",
+    "404"
+   ],
+   "binary": true
+  },
+  {
+   "method": "PUT",
+   "path": "/v1/machine:pause",
+   "hints": [
+    "machine-state"
+   ],
+   "params": [],
+   "body": [],
+   "responses": [
+    "200",
+    "403",
+    "423",
+    "503"
+   ],
+   "binary": false
+  },
+  {
+   "method": "PUT",
+   "path": "/v1/machine:poweroff",
+   "hints": [
+    "power"
+   ],
+   "params": [],
+   "body": [],
+   "responses": [
+    "200",
+    "403",
+    "423",
+    "503"
+   ],
+   "binary": false
+  },
+  {
+   "method": "GET",
+   "path": "/v1/machine:readmem",
+   "hints": [],
+   "params": [
+    {
+     "name": "address",
+     "in": "query",
+     "required": true,
+     "type": "string"
+    },
+    {
+     "name": "length",
+     "in": "query",
+     "required": false,
+     "type": "integer",
+     "minimum": 1,
+     "maximum": 65536,
+     "default": 256
+    }
+   ],
+   "body": [],
+   "responses": [
+    "200",
+    "400",
+    "403",
+    "500"
+   ],
+   "binary": true
+  },
+  {
+   "method": "PUT",
+   "path": "/v1/machine:reboot",
+   "hints": [
+    "machine-state"
+   ],
+   "params": [],
+   "body": [],
+   "responses": [
+    "200",
+    "403",
+    "423",
+    "503"
+   ],
+   "binary": false
+  },
+  {
+   "method": "PUT",
+   "path": "/v1/machine:reset",
+   "hints": [
+    "machine-state"
+   ],
+   "params": [],
+   "body": [],
+   "responses": [
+    "200",
+    "403",
+    "423",
+    "503"
+   ],
+   "binary": false
+  },
+  {
+   "method": "PUT",
+   "path": "/v1/machine:resume",
+   "hints": [],
+   "params": [],
+   "body": [],
+   "responses": [
+    "200",
+    "403",
+    "423",
+    "503"
+   ],
+   "binary": false
+  },
+  {
+   "method": "POST",
+   "path": "/v1/machine:writemem",
+   "hints": [
+    "destructive",
+    "idempotent"
+   ],
+   "params": [
+    {
+     "name": "address",
+     "in": "query",
+     "required": true,
+     "type": "string"
+    }
+   ],
+   "body": [
+    "application/octet-stream",
+    "multipart/form-data"
+   ],
+   "responses": [
+    "200",
+    "400",
+    "403",
+    "404",
+    "412",
+    "500"
+   ],
+   "binary": false
+  },
+  {
+   "method": "PUT",
+   "path": "/v1/machine:writemem",
+   "hints": [
+    "destructive",
+    "idempotent"
+   ],
+   "params": [
+    {
+     "name": "address",
+     "in": "query",
+     "required": true,
+     "type": "string"
+    },
+    {
+     "name": "data",
+     "in": "query",
+     "required": true,
+     "type": "string"
+    }
+   ],
+   "body": [],
+   "responses": [
+    "200",
+    "400",
+    "403"
+   ],
+   "binary": false
+  },
+  {
+   "method": "POST",
+   "path": "/v1/runners:load_prg",
+   "hints": [
+    "machine-state"
+   ],
+   "params": [],
+   "body": [
+    "application/octet-stream",
+    "multipart/form-data"
+   ],
+   "responses": [
+    "200",
+    "403",
+    "412",
+    "423",
+    "503"
+   ],
+   "binary": false
+  },
+  {
+   "method": "PUT",
+   "path": "/v1/runners:load_prg",
+   "hints": [
+    "machine-state"
+   ],
+   "params": [
+    {
+     "name": "file",
+     "in": "query",
+     "required": true,
+     "type": "string"
+    }
+   ],
+   "body": [],
+   "responses": [
+    "200",
+    "403",
+    "404",
+    "423",
+    "503"
+   ],
+   "binary": false
+  },
+  {
+   "method": "POST",
+   "path": "/v1/runners:modplay",
+   "hints": [
+    "machine-state"
+   ],
+   "params": [],
+   "body": [
+    "application/octet-stream",
+    "multipart/form-data"
+   ],
+   "responses": [
+    "200",
+    "403",
+    "412",
+    "501"
+   ],
+   "binary": false
+  },
+  {
+   "method": "PUT",
+   "path": "/v1/runners:modplay",
+   "hints": [
+    "machine-state"
+   ],
+   "params": [
+    {
+     "name": "file",
+     "in": "query",
+     "required": true,
+     "type": "string"
+    }
+   ],
+   "body": [],
+   "responses": [
+    "200",
+    "403",
+    "404",
+    "501"
+   ],
+   "binary": false
+  },
+  {
+   "method": "POST",
+   "path": "/v1/runners:run_crt",
+   "hints": [
+    "machine-state"
+   ],
+   "params": [],
+   "body": [
+    "application/octet-stream",
+    "multipart/form-data"
+   ],
+   "responses": [
+    "200",
+    "403",
+    "412",
+    "415",
+    "423",
+    "503"
+   ],
+   "binary": false
+  },
+  {
+   "method": "PUT",
+   "path": "/v1/runners:run_crt",
+   "hints": [
+    "machine-state"
+   ],
+   "params": [
+    {
+     "name": "file",
+     "in": "query",
+     "required": true,
+     "type": "string"
+    }
+   ],
+   "body": [],
+   "responses": [
+    "200",
+    "403",
+    "404",
+    "415",
+    "423",
+    "503"
+   ],
+   "binary": false
+  },
+  {
+   "method": "POST",
+   "path": "/v1/runners:run_prg",
+   "hints": [
+    "machine-state"
+   ],
+   "params": [],
+   "body": [
+    "application/octet-stream",
+    "multipart/form-data"
+   ],
+   "responses": [
+    "200",
+    "403",
+    "412",
+    "423",
+    "503"
+   ],
+   "binary": false
+  },
+  {
+   "method": "PUT",
+   "path": "/v1/runners:run_prg",
+   "hints": [
+    "machine-state"
+   ],
+   "params": [
+    {
+     "name": "file",
+     "in": "query",
+     "required": true,
+     "type": "string"
+    }
+   ],
+   "body": [],
+   "responses": [
+    "200",
+    "403",
+    "404",
+    "423",
+    "503"
+   ],
+   "binary": false
+  },
+  {
+   "method": "POST",
+   "path": "/v1/runners:sidplay",
+   "hints": [
+    "machine-state"
+   ],
+   "params": [
+    {
+     "name": "songnr",
+     "in": "query",
+     "required": false,
+     "type": "integer",
+     "default": 0
+    }
+   ],
+   "body": [
+    "application/octet-stream",
+    "multipart/form-data"
+   ],
+   "responses": [
+    "200",
+    "400",
+    "403",
+    "412"
+   ],
+   "binary": false
+  },
+  {
+   "method": "PUT",
+   "path": "/v1/runners:sidplay",
+   "hints": [
+    "machine-state"
+   ],
+   "params": [
+    {
+     "name": "file",
+     "in": "query",
+     "required": true,
+     "type": "string"
+    },
+    {
+     "name": "songnr",
+     "in": "query",
+     "required": false,
+     "type": "integer",
+     "default": 0
+    }
+   ],
+   "body": [],
+   "responses": [
+    "200",
+    "400",
+    "403",
+    "404",
+    "415"
+   ],
+   "binary": false
+  },
+  {
+   "method": "PUT",
+   "path": "/v1/streams/{stream}:start",
+   "hints": [],
+   "params": [
+    {
+     "name": "stream",
+     "in": "path",
+     "required": true,
+     "type": "string",
+     "enum": [
+      "video",
+      "audio",
+      "debug"
+     ]
+    },
+    {
+     "name": "ip",
+     "in": "query",
+     "required": true,
+     "type": "string"
+    },
+    {
+     "name": "palette",
+     "in": "query",
+     "required": false,
+     "type": "integer"
+    }
+   ],
+   "body": [],
+   "responses": [
+    "200",
+    "400",
+    "403",
+    "404",
+    "500"
+   ],
+   "binary": false
+  },
+  {
+   "method": "PUT",
+   "path": "/v1/streams/{stream}:stop",
+   "hints": [],
+   "params": [
+    {
+     "name": "stream",
+     "in": "path",
+     "required": true,
+     "type": "string",
+     "enum": [
+      "video",
+      "audio",
+      "debug"
+     ]
+    }
+   ],
+   "body": [],
+   "responses": [
+    "200",
+    "403",
+    "404"
+   ],
+   "binary": false
+  },
+  {
+   "method": "GET",
+   "path": "/v1/version",
+   "hints": [],
+   "params": [],
+   "body": [],
+   "responses": [
+    "200",
+    "403"
+   ],
+   "binary": false
+  }
+ ]
+}

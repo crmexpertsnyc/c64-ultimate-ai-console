@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import ipaddress
+import socket
 import sys
 from pathlib import Path
 
@@ -54,3 +56,51 @@ def _no_archive_lookups(monkeypatch):
         return []
 
     monkeypatch.setattr(sources, "archive_matches", none)
+
+
+@pytest.fixture(autouse=True)
+def _only_this_computer(monkeypatch):
+    """No test may reach a real C64, the home network or the internet: any other address is refused at the socket."""
+    real_connect, real_connect_ex, real_sendto = socket.socket.connect, socket.socket.connect_ex, socket.socket.sendto
+
+    def check(sock, address):
+        if sock.family not in (socket.AF_INET, socket.AF_INET6):
+            return
+        try:
+            ok = ipaddress.ip_address(address[0]).is_loopback
+        except ValueError:
+            ok = address[0] in ("localhost", "")
+        if not ok:
+            raise OSError(f"tests may not use the network ({address[0]})")
+
+    def connect(self, address):
+        check(self, address)
+        return real_connect(self, address)
+
+    def connect_ex(self, address):
+        check(self, address)
+        return real_connect_ex(self, address)
+
+    def sendto(self, data, *args):
+        check(self, args[-1])
+        return real_sendto(self, data, *args)
+
+    if sys.platform == "win32":  # asyncio on Windows does not go through socket.connect
+        from asyncio.windows_events import IocpProactor
+        pro_connect, pro_sendto = IocpProactor.connect, IocpProactor.sendto
+
+        def proactor_connect(self, conn, address):
+            check(conn, address)
+            return pro_connect(self, conn, address)
+
+        def proactor_sendto(self, conn, buf, flags=0, addr=None):
+            if addr is not None:
+                check(conn, addr)
+            return pro_sendto(self, conn, buf, flags, addr)
+
+        monkeypatch.setattr(IocpProactor, "connect", proactor_connect)
+        monkeypatch.setattr(IocpProactor, "sendto", proactor_sendto)
+
+    monkeypatch.setattr(socket.socket, "connect", connect)
+    monkeypatch.setattr(socket.socket, "connect_ex", connect_ex)
+    monkeypatch.setattr(socket.socket, "sendto", sendto)

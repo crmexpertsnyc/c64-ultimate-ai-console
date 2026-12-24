@@ -1,0 +1,61 @@
+# Test matrix
+
+## Automated
+```powershell
+cd backend; .venv\Scripts\python -m ruff check app tests; .venv\Scripts\python -m pytest -q
+cd frontend; npx tsc -b --noEmit; npx eslint .; npm test; npm run build
+python scripts/api_coverage.py --check
+```
+The tests refuse every connection to another computer.
+
+| Subject | Test |
+|---|---|
+| Policy, contract, one user at a time | `test_compatibility`, `test_reliability` |
+| Volumes, copies, conflicts, retry, blank disks, sync, fake TeensyROM | `test_storage` |
+| Capabilities, settings redaction, AI Studio, agent requests, NFC, sentences, old database upgrade | `test_hardware_studio_agents` |
+| 59 rows, no stale names | `test_coverage` |
+| Network guard | `test_network_guard` |
+
+## In a browser, simulated C64 (2026-12-23)
+Checked by hand: copy preview and copy of three files, insert in drive B, save disk, drives, capabilities, hardware settings
+with snapshot and compare, input, AI Studio (error shown, fixed, loaded), an agent's request shown and blocked without a
+password. Drive B chosen and inserted; a game copied and then started by itself. Files, Devices and AI Studio fit a 375-pixel phone screen.
+
+## Speed, synthetic library
+| | 1,000 games | 10,000 games |
+|---|---|---|
+| Machines and storage | 9 ms | 7 ms |
+| Library page | 21 ms | 17 ms |
+| Only on my cartridge | 27 ms | 106 ms |
+| Preview favorites | 19 ms | 143 ms |
+| Preview everything (first round of files) | 184 ms | 282 ms |
+
+One run each, both at the same time, on the development PC with the simulator. Real storage adds the network.
+
+## On real hardware
+Steps 1, 2 and 4 were done on 2026-12-23 on a C64 Ultimate, firmware 1.2.1, FPGA 126, core 1.50, with a filter that let only
+GET requests and FTP listings through. Steps 5 and 6 followed the same day, with writing limited to one folder and one 44-byte file, then 7 and 8,
+with one create command allowed, and 9, with only key taps and the drive B commands it needs, and 10 in the same way, and 11 with one upload of a 43-byte program. Step 3 was done last. The rest **has not been done**. Do it in this order, with nothing important running. Stop at the first surprise.
+
+| # | Step | Good when | Result |
+|---|---|---|---|
+| 1 | Devices → Capabilities, Check again | A running game doesn't notice | Partly: the reading half works. No game was running; the commands it sends besides reads were blocked |
+| 2 | Devices → Hardware settings, open each group | Values match the C64's menu; passwords hidden | 20 groups read, private values hidden. Not compared with the menu on the screen |
+| 3 | Devices → Input, hold a key on the C64 Screen page | The key appears and disappears | Passed: A held for a second was reported by the C64 Ultimate and seen by the C64, and gone from both after release. Typing lines as key taps works too. Run from a script, not the Devices page |
+| 4 | Files, look at a USB stick that holds nothing you need | The listing is right | One stick, "USB1", with one file. Not compared with the stick itself |
+| 5 | Turn on writing, copy one small PRG | "Compared, identical"; it is on the stick | Passed: folder made, file read back identical. Run from a script, not the Files page |
+| 6 | Copy it again | "Already there" | Passed: compared and skipped, no write sent |
+| 7 | New blank disk with a new name | Opens on the C64, 664 blocks free | Partly: a D64 was made, 174,848 bytes; read back it is formatted, named, 664 blocks free. The C64 saved to it in step 9; its own listing of the empty disk was not looked at. Run from a script |
+| 8 | Make a blank disk with that same name | Refused | Passed: refused, no command sent, the disk unchanged |
+| 9 | Insert the save disk in B, save from BASIC, eject, insert again | The file is still there | Passed: `SAVE "SAVETEST",9` gave no error; the program is on the disk (663 blocks free) and the disk is identical after eject and insert. Run from a script; not loaded back on the C64 |
+| 10 | Drive B off, on, reset, 1571, 1541 | Drive A and the program keep going | Passed: a BASIC counter kept counting through on, reset, 1571, 1541 and off; the drive took each type and its ROM; all drives ended as they began. Drive A was on but empty, so a program loading from it was not tried. Run from a script |
+| 11 | AI Studio, Load on C64 | Not started; RUN works | Passed: in memory byte for byte, not started, and RUN printed what it should. Run from a script, not the AI Studio page |
+| 12 | TeensyROM: copy one PRG, start it, scan one card | The card starts it | |
+
+### What the real C64 showed, and was fixed
+- The stick is called USB1, not Usb0: the standard folder is now `/USB/C64Console`, on any stick.
+- An empty SD slot is listed but can't be opened: it no longer counts as storage.
+- SID addresses and the user interface settings were hidden as private: they are shown now.
+- A 5xx answer counted as "supported": it now counts as "unknown".
+- Loading a program restarts the C64 first: the question before loading, and the one for an agent's request, now say so.
+- "Check again" includes a stream stop: it is refused while the picture or sound is on.

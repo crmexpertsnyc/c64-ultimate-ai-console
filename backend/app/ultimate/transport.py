@@ -33,6 +33,15 @@ class UltimateResponse:
     def content_type(self) -> str:
         return self.headers.get("content-type", "")
 
+    @property
+    def binary(self) -> bool:
+        return "octet-stream" in self.content_type
+
+    @property
+    def no_attachment(self) -> bool:
+        """The firmware's 203: a binary call that worked but has nothing to give. Only means that on binary routes."""
+        return self.status == 203 or (self.ok and not self.content)
+
     def json(self) -> Any:
         try:
             return json.loads(self.content.decode("utf-8", errors="replace") or "null")
@@ -41,13 +50,15 @@ class UltimateResponse:
 
     @property
     def errors(self) -> list[str]:
+        if self.binary:                 # a memory dump may well look like JSON; it is never an error report
+            return []
         data = self.json()
         if isinstance(data, dict) and isinstance(data.get("errors"), list):
             return [str(e) for e in data["errors"]]
         return []
 
     def text_excerpt(self, n: int = 240) -> str:
-        if "octet-stream" in self.content_type:
+        if self.binary:
             return f"<{len(self.content)} bytes binary>"
         return self.content[:n].decode("utf-8", errors="replace")
 

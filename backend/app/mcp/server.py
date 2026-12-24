@@ -210,6 +210,160 @@ async def c64_record(action: Literal["start", "stop"]) -> dict[str, Any]:
     return await _call("POST", "/api/live/stop")
 
 
+# ---------------------------------------------------------------- devices, files and projects
+# Reading is direct. Everything that would write to storage or hardware only *asks*: c64_request_status says what the
+# person answered in the console (Files page). There is deliberately no tool that approves.
+async def _ask(kind: str, **params: Any) -> dict[str, Any]:
+    r = await _call("POST", "/api/agent/requests", json={"kind": kind, "params": params})
+    return {**r, "next": "Waiting for a person to approve this in the console, on the Files page. Check c64_request_status."}
+
+
+@mcp.tool(description="Machines, how they are connected (Ultimate, TeensyROM cartridge, simulator) and whether they are online.")
+async def c64_list_devices() -> dict[str, Any]:
+    d = await _call("GET", "/api/machines")
+    return {"machines": d["machines"], "problems": d["problems"], "busy": d["busy"]}
+
+
+@mcp.tool(description="What the C64 can do: per feature the state, whether it is usable now, and why.")
+async def c64_device_capabilities() -> dict[str, Any]:
+    d = await _call("GET", "/api/hardware/capabilities")
+    return {k: d[k] for k in ("connected", "product", "firmware", "fpga", "changes")} | {
+        "features": [{k: f[k] for k in ("name", "state", "usableNow", "provenByUse", "reason")} for f in d["features"]]}
+
+
+@mcp.tool(description="Short health report: connection, drives, streams, recent copies. Contains nothing private.")
+async def c64_device_health() -> dict[str, Any]:
+    return await _call("GET", "/api/hardware/report")
+
+
+@mcp.tool(description="Storage: this PC's console folder, USB sticks in the Ultimate, a cartridge's SD/USB. Gives volume ids.")
+async def c64_storage_info() -> list[dict[str, Any]]:
+    d = await _call("GET", "/api/machines")
+    return [{k: v[k] for k in ("id", "label", "kind", "available", "writable", "folders", "copies")} for v in d["volumes"]]
+
+
+@mcp.tool(description="List one folder on a volume from c64_storage_info. path is relative to the volume; empty = its top.")
+async def c64_browse_files(volume_id: int, path: str = "") -> dict[str, Any]:
+    return await _call("GET", "/api/files", params={"volumeId": int(volume_id), "path": path[:900]})
+
+
+@mcp.tool(description="Where copies and save disks of a library game are, and whether each was verified.")
+async def c64_list_media_locations(game_id: int) -> dict[str, Any]:
+    return await _call("GET", f"/api/games/{int(game_id)}/locations")
+
+
+@mcp.tool(description="Preview copying games to a volume: per file new, already there, conflict or unsupported. Copies nothing.")
+async def c64_preview_install(volume_id: int, game_ids: list[int], folder: str = "C64Console") -> dict[str, Any]:
+    return await _call("POST", "/api/transfers/plan", json={"volumeId": volume_id, "folder": folder, "gameIds": game_ids[:100]})
+
+
+@mcp.tool(description="Preview a one-way sync of the favorites to a volume. Copies nothing.")
+async def c64_sync_preview(volume_id: int, folder: str = "C64Console") -> dict[str, Any]:
+    return await _call("POST", "/api/sync/plan", json={"volumeId": volume_id, "folder": folder, "selection": "favorites"})
+
+
+@mcp.tool(description="The newest copy jobs and the state of every file in them.")
+async def c64_list_transfers(limit: int = 10) -> dict[str, Any]:
+    return await _call("GET", "/api/transfers", params={"limit": max(1, min(limit, 50))})
+
+
+@mcp.tool(description="One copy job by id.")
+async def c64_transfer_status(job_id: int) -> dict[str, Any]:
+    return await _call("GET", f"/api/transfers/{int(job_id)}")
+
+
+@mcp.tool(description="Which keys, joystick directions and buttons the console is holding down right now.")
+async def c64_input_summary() -> dict[str, Any]:
+    st = await _call("GET", "/api/device")
+    return {"held": (st.get("input") or {}).get("held"), "mode": st.get("inputMode")}
+
+
+@mcp.tool(description="Cards for a TeensyROM's NFC reader: label, the text on the card, and whether its file is still there.")
+async def c64_list_nfc_cards() -> dict[str, Any]:
+    return await _call("GET", "/api/nfc/cards")
+
+
+@mcp.tool(description="Check Commodore BASIC V2 text (numbered lines). Returns problems per row; an empty list means it builds.")
+async def c64_validate_basic(source: str) -> dict[str, Any]:
+    return await _call("POST", "/api/projects/check", json={"source": source[:200000]})
+
+
+@mcp.tool(description="Save a BASIC V2 program as a project in AI Studio, on the console's PC. Returns its id and problems.")
+async def c64_create_basic(name: str, source: str) -> dict[str, Any]:
+    d = await _call("POST", "/api/projects", json={"name": name[:60], "source": source[:200000]})
+    return {k: d[k] for k in ("id", "name", "check")}
+
+
+@mcp.tool(description="Replace the text of an AI Studio project; the previous text stays in its history.")
+async def c64_update_project(project_id: str, source: str) -> dict[str, Any]:
+    d = await _call("PUT", f"/api/projects/{project_id}", json={"source": source[:200000]})
+    return {k: d[k] for k in ("id", "name", "check")}
+
+
+@mcp.tool(description="Build a project and add it to the library, so it can be tried in the browser emulator (Browser Play).")
+async def c64_preview_project(project_id: str) -> dict[str, Any]:
+    d = await _call("POST", f"/api/projects/{project_id}/library")
+    return {**d, "open": f"/emulate/{d['gameId']}"}
+
+
+@mcp.tool(description="The same file twice on one storage, and titles that are in the library twice. Removes nothing.")
+async def c64_find_duplicates() -> dict[str, Any]:
+    return await _call("GET", "/api/duplicates")
+
+
+@mcp.tool(description="For a game on several disks: its disks and save disks, the choice for drive B, and what is in the way.")
+async def c64_drive_plan(game_id: int) -> dict[str, Any]:
+    return await _call("GET", f"/api/games/{int(game_id)}/disk-plan")
+
+
+@mcp.tool(description="ASK to copy the files of a job again that failed or were stopped. A person approves it in the console.")
+async def c64_retry_transfer(job_id: int) -> dict[str, Any]:
+    return await _ask("retry", jobId=job_id)
+
+
+@mcp.tool(description="ASK to stop a copy job after its current file. A person approves it in the console.")
+async def c64_cancel_transfer(job_id: int) -> dict[str, Any]:
+    return await _ask("cancel", jobId=job_id)
+
+
+@mcp.tool(description="ASK to start a copy on a TeensyROM (id from c64_list_media_locations). A person approves it.")
+async def c64_teensy_launch(location_id: int) -> dict[str, Any]:
+    return await _ask("cartridge_play", locationId=location_id)
+
+
+@mcp.tool(description="ASK to copy games to a volume. A person approves it in the console; existing files are never replaced.")
+async def c64_install_game(volume_id: int, game_ids: list[int], folder: str = "C64Console") -> dict[str, Any]:
+    return await _ask("copy", volumeId=volume_id, gameIds=game_ids[:100], folder=folder)
+
+
+@mcp.tool(description="ASK to copy the favorites that are missing on a volume. A person approves it in the console.")
+async def c64_sync_library(volume_id: int, folder: str = "C64Console") -> dict[str, Any]:
+    return await _ask("sync", volumeId=volume_id, folder=folder)
+
+
+@mcp.tool(description="ASK for an empty disk image on the C64's own storage; with game_id it becomes that game's save disk. "
+                      "A person approves it in the console. tracks: only for d64 (35-41) and dnp (1-255).")
+async def c64_create_blank_disk(volume_id: int, name: str, format: Literal["d64", "d71", "d81", "dnp"] = "d64",
+                                tracks: int | None = None, label: str | None = None,
+                                game_id: int | None = None) -> dict[str, Any]:
+    return await _ask("blank_disk", volumeId=volume_id, name=name, format=format, tracks=tracks, label=label, gameId=game_id)
+
+
+@mcp.tool(description="ASK to insert a disk from c64_list_media_locations in drive a or b. A person approves it in the console.")
+async def c64_mount_companion(location_id: int, drive: Literal["a", "b"] = "b") -> dict[str, Any]:
+    return await _ask("mount", locationId=location_id, drive=drive)
+
+
+@mcp.tool(description="ASK to load an AI Studio project into the C64 without starting it. A person approves it in the console.")
+async def c64_load_program(project_id: str) -> dict[str, Any]:
+    return await _ask("load_project", projectId=project_id)
+
+
+@mcp.tool(description="What became of a request: waiting, declined, expired, failed or done (with its result).")
+async def c64_request_status(request_id: str) -> dict[str, Any]:
+    return await _call("GET", f"/api/agent/requests/{request_id}")
+
+
 def set_api_base(url: str) -> None:
     """Used when the MCP endpoint is served by the console itself (tools call its local API)."""
     global API_BASE

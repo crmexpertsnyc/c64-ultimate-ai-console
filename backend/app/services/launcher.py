@@ -160,7 +160,9 @@ class Launcher:
             self._task = asyncio.create_task(coro, name=f"launch-{job.id}")
         return job
 
-    async def mount_disk(self, number: int, source: str = "api", user_command: str | None = None) -> dict[str, Any]:
+    async def mount_disk(self, number: int, source: str = "api", user_command: str | None = None,
+                         drive: str | None = None) -> dict[str, Any]:
+        """Insert a disk of the running game. ``drive``: for games that use two drives; the session keeps its own."""
         if not self.session.game_id or not self.session.disks:
             raise LaunchError("no multi-disk game is active; start a game first")
         disk = next((d for d in self.session.disks if d["diskNumber"] == number), None)
@@ -168,9 +170,11 @@ class Launcher:
             available = ", ".join(str(d["diskNumber"]) for d in self.session.disks)
             raise LaunchError(f"{self.session.title} has no disk {number} (available: {available})")
         async with self.audit.action(source, "session.mount_disk", user_command,
-                                     {"disk": number, "game": self.session.title}) as rec:
-            await self._mount(disk["path"], disk["storage"], self.session.drive)
-            self.session.current_disk = number
+                                     {"disk": number, "game": self.session.title}) as rec, \
+                self.device.coordinator.use(f"inserting disk {number}", source):
+            await self._mount(disk["path"], disk["storage"], drive or self.session.drive)
+            if drive in (None, self.session.drive):
+                self.session.current_disk = number
             rec.set_response({"mounted": disk["path"], "disk": number})
         self._publish()
         return self.session.to_dict()
@@ -235,8 +239,9 @@ class Launcher:
                    user_command: str | None) -> None:
         async with self._lock:
             try:
-                async with self.audit.action(source, f"launch.{job.method}", user_command,
-                                             {"gameId": job.game_id, "title": job.title, "method": job.method}) as rec:
+                async with self.device.coordinator.use(f"starting {job.title}", source), \
+                        self.audit.action(source, f"launch.{job.method}", user_command,
+                                          {"gameId": job.game_id, "title": job.title, "method": job.method}) as rec:
                     await self._execute(job, game, media)
                     rec.set_response({"job": job.id, "steps": [s.name for s in job.steps]})
                 job.status = "done"
@@ -311,7 +316,7 @@ class Launcher:
         else:
             raise LaunchError(f"unknown launch method {method}")
 
-        if game.get("needsFire"):
+        if game.get("needsFire") and method != "load_prg":        # loaded, not started: nothing is waiting for fire
             await asyncio.sleep(job.load_seconds + float(game.get("startupDelay") or 3))
             if dev.caps.supported("directJoystick"):
                 port = game.get("joystickPort") or dev.inputs.joystick_port
