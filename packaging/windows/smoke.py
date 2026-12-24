@@ -72,7 +72,8 @@ try:
     check("page has the product name", b"<title>RetroPilot AI</title>" in page, page[:200])
     for path in ("/library", "/api/library", "/api/device", "/api/capabilities", "/api/games/1/emulator", "/api/system/update",
                  "/api/mcp/info", "/api/shop/catalog", "/api/store", "/api/directory", "/api/bbs", "/api/profiles", "/api/access",
-                 "/api/files/volumes", "/api/projects", "/docs", "/openapi.json", "/licenses-not-here"):
+                 "/api/files/volumes", "/api/projects", "/api/course", "/api/course/30", "/api/c64-program", "/api/vault", "/api/archive",
+                 "/api/challenges", "/api/doctor/symptoms", "/api/community/share", "/docs", "/openapi.json", "/licenses-not-here"):
         code, _, _ = call(path)
         check(f"GET {path} -> {code}", code < 500)
     up = json.loads(call("/api/system/update/check", {})[1])
@@ -81,6 +82,13 @@ try:
     check(f"agent tools available ({len(tools['tools'])})", len(tools["tools"]) > 40 and tools["stdio"] is None, tools["enabled"])
     code, out, _ = call("/api/command", {"text": "type HELLO"})
     check("a typed command works", code == 200, out[:300])
+    one = urllib.request.Request(f"http://127.0.0.1:{port}/api/library/import?filename=smoke.prg", method="POST",
+                                 data=b"\x01\x08\x0b\x08\x0a\x00\x80\x00\x00\x00")        # 10 END
+    urllib.request.urlopen(one, timeout=20).close()
+    code, out, _ = call("/api/c64-program/file", {"name": "Smoke"})
+    check("the program for the C64 is built", code == 200 and out[:2] == b"\x01\x08", (code, out[:200]))
+    code, out, _ = call("/api/projects/try", {"source": '10 PRINT "HI"', "language": "basic-v2"})
+    check("a BASIC program runs in the test", code == 200 and b"HI" in out, (code, out[:200]))
     code, _, _ = call("/emulator/data/loader.js")
     check("no emulator inside", code == 404, code)
     lan = [s for s in subprocess.run(["netstat", "-ano", "-p", "TCP"], capture_output=True, text=True).stdout.splitlines()

@@ -16,6 +16,8 @@ import asyncio
 import hashlib
 import logging
 import re
+import zipfile
+import zlib
 from pathlib import Path
 from typing import Any
 from urllib.parse import unquote, urlparse
@@ -28,7 +30,7 @@ from app.library.scanner import scan_root
 from app.library.titles import tidy_title, title_key
 from app.models.db import Game, Media
 
-from .assembly64 import PLAYABLE_ORDER, safe_cache_path
+from .assembly64 import PLAYABLE_ORDER, Assembly64Error, safe_cache_path
 from .catalog import MAX_TOTAL_BYTES, by_number, extract_playable
 
 log = logging.getLogger("c64.imports")
@@ -90,9 +92,16 @@ class ImportService:
                     return existing
             folder.mkdir(parents=True, exist_ok=True)
             if ext == "zip":
-                extracted = await asyncio.to_thread(extract_playable, data, folder)
+                why = "the archive contains no C64 file the console can play"
+                try:
+                    extracted = await asyncio.to_thread(extract_playable, data, folder)
+                except (Assembly64Error, zipfile.BadZipFile, RuntimeError, NotImplementedError, zlib.error, EOFError) as exc:
+                    extracted, why = [], "the archive is damaged or can't be opened"      # a password, an unknown method
+                    log.info("archive %s refused: %s", name, exc)
                 if not extracted:
-                    raise ImportError_("the archive contains no C64 file the console can play")
+                    if not any(folder.iterdir()):
+                        folder.rmdir()
+                    raise ImportError_(why)
             else:
                 safe_cache_path(folder, name).write_bytes(data)
             game_id = await asyncio.to_thread(self._index, folder, display, source, url)

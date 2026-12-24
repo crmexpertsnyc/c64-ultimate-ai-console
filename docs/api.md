@@ -77,6 +77,11 @@ Launch methods: `auto, run_prg, load_prg, run_crt, mount_and_load, mount_only, d
 `/api/disks*`, `/api/sync*`, `/api/hardware/*`, `/api/projects*`, `/api/nfc/cards*`, `/api/agent/requests*`. Bodies are in
 `/docs`. Calls labelled `X-C64-Source: mcp` can't change storage or hardware here; they file a request.
 
+Complete workflows: `/api/games/{id}/compat*`, `/api/games/{id}/preflight`, `/api/compat/session*`, `/api/doctor*`,
+`/api/session/disk*`, `/api/games/{id}/vault*`, `/api/vault/*`, `/api/games/{id}/card`, `/api/course*`, `/api/archive*`,
+`/api/media/{id}/look|listing`, `/api/c64-program*`, `/api/community/*`, `/api/challenges*`, `/api/games/{id}/reviews`. Results of
+others: [shared-results.md](shared-results.md).
+
 ## WebSocket `/ws`
 
 Messages: `{"type": "status"|"audit"|"audit_backlog"|"launch"|"session"|"scan"|"vision", "data": …}`.

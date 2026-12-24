@@ -15,6 +15,8 @@ The tests refuse every connection to another computer.
 | Capabilities, settings redaction, AI Studio, agent requests, NFC, sentences, old database upgrade | `test_hardware_studio_agents` |
 | 59 rows, no stale names | `test_coverage` |
 | Network guard | `test_network_guard` |
+| Complete workflows A to O | One row per behaviour in [FEATURE_MATRIX.md](FEATURE_MATRIX.md) |
+| Six journeys through several features | `test_journeys` (starts from the empty database of 0.7.3, `tests/baseline/db-0.7.3.sql`) |
 
 ## In a browser, simulated C64 (2026-12-23)
 Checked by hand: copy preview and copy of three files, insert in drive B, save disk, drives, capabilities, hardware settings
@@ -82,3 +84,24 @@ On 2026-12-23, firmware 1.2.1, with an empty data folder beside the user's conso
 
 ### Seen once, not explained
 - One letter was lost while typing (`RUN` arrived as `RN`). It did not happen again in about 700 more keys, so typing was not changed.
+
+## Hardware test sheet: complete workflows
+**None of this has been done.** Each step needs a C64 Ultimate (write down its model and firmware, last seen: 1.2.1), a
+backup of the data folder and, where a disk is written, a USB stick with nothing important on it. Stop at the first surprise.
+
+| # | Step | Needs | Good when | Going back |
+|---|---|---|---|---|
+| H1 | Game page, "Check before playing", then Play | any game of yours | The check starts nothing; the game starts as before | reset |
+| H2 | Play a game with two sides, Next disk while it asks | two-sided game | No restart, the game goes on | Previous disk |
+| H3 | Same game, on the C64 Screen page with help from the picture on | live picture | The right side is suggested once; nothing changes by itself | close the question |
+| H4 | Saves: "Make a working copy of the disk", play from it, save, "Keep a version now", then "Look and restore" the first version | stick, writing on | New file on the stick; the original in the library has the same checksum | delete the working copies |
+| H5 | "Black screen" in the Game Doctor | none | One next test, no command sent (Activity list) | none |
+| H6 | "Settings file" on the game page, compare it with the C64's own menu | none | Names and values are spelled the same | do not load it |
+| H7 | Only with the maker's word or a spare machine: change one harmless setting over the network, switch off and on | separate yes from you | The old value is back after power off. This would unlock changes for one session | set the old value in the C64's menu |
+| H8 | C64 program: save it, start it, choose a game with joystick and keys | paired copy | List readable, the game starts once, Q ends in BASIC | "Stop" beside the copy |
+| H9 | The same with the console switched off | as H8 | The list works, Play says that nobody answered | none |
+| H10 | Jukebox: an own SID file, second person presses Play | sound cable | The first person is asked or told; no silent stop | Stop |
+| H11 | BBS with BBS checks on, dial and hang up in CCGMS | internet, your yes | Hang up ends the call; in a game it is refused | none |
+| H12 | TeensyROM: write a card with its menu, read it back in the app, tap | TeensyROM, one empty card | "Check" finds no difference; the game starts | write the card again; it is never locked |
+| H13 | The same with an Android phone in Chrome (Web NFC, needs HTTPS) | phone | Written and read back the same | as H12 |
+| H14 | Bring in an old disk read with your own cable or drive | ZoomFloppy, KryoFlux or similar | Bad sectors match the tool's own list; the original disk is untouched | delete the archive entry |

@@ -96,6 +96,21 @@ def test_renamed_and_moved_files_keep_their_game(sf, lib):
     assert scan(sf, lib).moved == 0 and len(games(sf)) == 3
 
 
+def test_a_whole_file_is_hashed_once(sf, lib):
+    from app.models.db import Media
+    from app.services.releases import fingerprint_all
+
+    (lib / "One.prg").write_bytes(prg("ONE"))
+    scan(sf, lib)
+    with sf() as s:
+        assert s.scalar(select(Media)).info["sha256"] == hashlib.sha256(prg("ONE")).hexdigest()
+    assert fingerprint_all(sf) == 0  # unchanged: not read again
+    (lib / "One.prg").write_bytes(prg("ONE, CHANGED"))
+    scan(sf, lib)
+    with sf() as s:
+        assert s.scalar(select(Media)).info["sha256"] == hashlib.sha256(prg("ONE, CHANGED")).hexdigest()
+
+
 def test_same_name_other_contents_is_no_move(sf, lib):
     (lib / "Same.prg").write_bytes(prg("AAAA"))
     scan(sf, lib)
