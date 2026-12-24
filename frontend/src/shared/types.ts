@@ -55,6 +55,7 @@ export interface InputStatus {
   joystickPort: number
   joystickSupported: boolean
   joystickVia?: 'bridge' | 'rest' | null
+  mouseSupported?: boolean
   bridge?: JoyBridgeStatus | null
   keyHoldSupported: boolean
   held: HeldInput[]

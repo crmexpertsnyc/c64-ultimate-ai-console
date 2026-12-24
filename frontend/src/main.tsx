@@ -11,6 +11,8 @@ import { Library } from './pages/Library'
 import { PlaylistsPage } from './pages/PlaylistsPage'
 import { NewsPage } from './pages/NewsPage'
 import { ShopPage } from './pages/ShopPage'
+import { StorePage } from './pages/StorePage'
+import { DirectoryPage } from './pages/DirectoryPage'
 import { RepairPage } from './pages/RepairPage'
 import { CollectionPage } from './pages/CollectionPage'
 import { JukeboxPage } from './pages/JukeboxPage'
@@ -25,6 +27,7 @@ import { GameDetail } from './pages/GameDetail'
 import { ControllerPage } from './pages/ControllerPage'
 import { MenuPage } from './pages/MenuPage'
 import { StreamPage } from './pages/StreamPage'
+import { DesktopPage } from './pages/DesktopPage'
 import { SettingsPage } from './pages/SettingsPage'
 import { Troubleshooting } from './pages/Troubleshooting'
 import { Assembly64Page } from './pages/Assembly64Page'
@@ -67,6 +70,7 @@ createRoot(document.getElementById('root')!).render(
             <Routes>
               <Route path="/setup" element={<SetupWizard />} />
               <Route path="/stream-view" element={<StreamView />} />
+              <Route path="/desktop" element={<DesktopPage />} />
               <Route path="/tv" element={<TvMode />} />
               <Route path="/netplay/:code" element={<NetplayGuest />} />
               <Route element={<Layout />}>
@@ -80,6 +84,8 @@ createRoot(document.getElementById('root')!).render(
                 <Route path="playlists" element={<PlaylistsPage />} />
                 <Route path="news" element={<NewsPage />} />
                 <Route path="shop" element={<ShopPage />} />
+                <Route path="store" element={<StorePage />} />
+                <Route path="directory" element={<DirectoryPage />} />
                 <Route path="repair" element={<RepairPage />} />
                 <Route path="collection" element={<CollectionPage />} />
                 <Route path="jukebox" element={<JukeboxPage />} />

@@ -24,6 +24,8 @@ const GROUPS: Group[] = [
   ] },
   { id: 'discover', label: 'Discover', icon: '🌐', items: [
     { to: '/news', label: "What's new", icon: '🆕', hint: 'News, releases, videos, new hardware' },
+    { to: '/store', label: 'Game Store', icon: '🛍', hint: 'Buy new C64 games from publishers worldwide' },
+    { to: '/directory', label: 'Web directory', icon: '🧭', hint: 'Sites, communities and archives; load popular titles' },
     { to: '/events', label: 'Events', icon: '📅' },
     { to: '/magazines', label: 'Magazines', icon: '📚' },
     { to: '/bbs', label: 'BBS', icon: '📟', hint: 'Bulletin boards over telnet' },

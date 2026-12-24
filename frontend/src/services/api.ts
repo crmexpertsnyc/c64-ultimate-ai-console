@@ -36,6 +36,22 @@ export async function request<T>(method: string, path: string, body?: unknown): 
 }
 
 export const get = <T,>(p: string) => request<T>('GET', p)
+/** 💰 Estimated costs: a typical question with each kind of web search and model, and the month so far. */
+export type SearchEngine = 'off' | 'brave' | 'claude'
+export interface AiCosts {
+  engine: SearchEngine; model: string; perQuestion: number | null
+  estimates: Record<SearchEngine, Record<string, number | null>>
+  searchUsd: { claude: number; brave: number }; braveFreeUsd: number; pricesAsOf: string
+  month: { usd: number; todayUsd: number; claudeUsd: number; braveUsd: number; claudeCalls: number; claudeSearches: number
+    braveSearches: number; complete: boolean; since: string | null }
+}
+
+/** 🧩 The unofficial SoftPatch: can it be tried here, or is it running? */
+export interface SoftPatchStatus {
+  ready: boolean; running: string | null; firmware: string | null; reason: string | null; project: string; folder: string
+}
+export interface SoftPatchCopy { version: string; file: string; folder: string; date: string; notesUrl: string; sha256: string }
+
 export const post = <T,>(p: string, b?: unknown) => request<T>('POST', p, b ?? {})
 
 export interface DetailsJob { running: boolean; done: number; total: number; filled: number; errors: number; current: string | null; lastError?: string | null }
@@ -62,6 +78,11 @@ export function qs(params: Record<string, unknown>): string {
   })
   const s = u.toString()
   return s ? `?${s}` : ''
+}
+
+/** A device that answered the setup wizard's network search; not confirmed = it only said "password required". */
+export interface FoundUltimate {
+  host: string; product: string; hostname: string; firmwareVersion: string; passwordRequired: boolean; confirmed: boolean
 }
 
 export const api = {
@@ -119,7 +140,11 @@ export const api = {
   saveSettings: (s: Settings) => request<Settings>('PUT', '/api/settings', s),
   testConnection: (host: string, port: number, password: string, protocol = 'http') =>
     post<any>('/api/setup/test-connection', { host, port, password, protocol }),
+  findUltimates: () => post<{ found: FoundUltimate[]; searched: string[] }>('/api/setup/find'),
   ai: () => get<{ provider: string; model: string; baseUrl: string; configured: boolean; local: boolean }>('/api/ai'),
+  aiCosts: () => request<AiCosts>('GET', '/api/ai/costs'),
+  softpatch: () => request<SoftPatchStatus>('GET', '/api/softpatch'),
+  softpatchCopy: () => post<SoftPatchCopy>('/api/softpatch/copy', { confirm: true }),
   aiTest: (unsaved: Record<string, unknown> = {}) => post<any>('/api/ai/test', unsaved),
 
   audit: (params: { limit?: number; failures?: boolean; source?: string } = {}) =>
@@ -211,7 +236,7 @@ export const api = {
   saves: () => get<{ saves: { gameId: number; title: string; coverUrl: string | null; savedAt: number | null; device: string | null; thumb: string | null }[] }>('/api/saves'),
   netplayRoom: (gameId: number) => post<{ code: string; gameId: number; title: string; stun: string[] }>('/api/netplay/rooms', { gameId }),
   netplayInfo: (code: string) => get<{ code: string; title: string; hostOnline: boolean; guests: number; full: boolean; stun: string[] }>(`/api/netplay/rooms/${encodeURIComponent(code)}`),
-  deviceProgress: () => post<{ gameId: number | null; metrics: Record<string, number>; newBest: number | null; unlocked: { title: string; icon: string; description: string }[]; sample: import('./startAnalyzer').ScreenSample }>('/api/device/progress', {}),
+  deviceProgress: (force = false) => post<{ paused?: 'launching' | 'disk'; gameId: number | null; metrics: Record<string, number>; newBest: number | null; unlocked: { title: string; icon: string; description: string }[]; sample: import('./startAnalyzer').ScreenSample | null }>('/api/device/progress', { force }),
   gameProgress: (id: number, sample: unknown, playing: boolean) => post<{ metrics: Record<string, number>; read: Record<string, number>; newBest: number | null; unlocked: { title: string; icon: string; description: string }[] }>(`/api/games/${id}/progress`, { sample, playing }),
   gameAchievements: (id: number) => get<import('../components/AchievementsCard').GameAchievements>(`/api/games/${id}/achievements`),
   makeAchievements: (id: number) => post<{ achievements: import('../components/AchievementsCard').Achievement[] }>(`/api/games/${id}/achievements/generate`, {}),

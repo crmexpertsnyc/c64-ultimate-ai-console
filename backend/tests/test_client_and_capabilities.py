@@ -102,7 +102,7 @@ def test_classify():
 async def test_modern_capabilities():
     _, _, caps, inputs = await build("modern")
     d = caps.to_dict()
-    assert d["firmware"] == "1.2.0"
+    assert d["firmware"] == "1.2.1"
     for name in ("menuScreen", "directKeyboard", "directJoystick", "memoryRead", "memoryWrite", "runPrg",
                  "runCrt", "mountDisk", "sidPlayback", "videoStream"):
         assert d["capabilities"][name], name

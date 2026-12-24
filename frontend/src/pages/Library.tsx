@@ -153,7 +153,7 @@ export function Library() {
           {details?.running ? `✨ Filling in… ${details.done}/${details.total}` : '✨ Fill in details'}
         </button>
         <button className="btn" onClick={() => picker.current?.click()}
-          title="Add a game you downloaded (itch.io, CSDb, Lemon64, a developer's site…): .prg .d64 .crt .t64 .g64 .zip — or drop the file on this page">
+          title="Add a game you downloaded (itch.io, CSDb, Lemon64, a developer's site…): .prg .d64 .crt .t64 .p00 .g64 .zip — or drop the file on this page">
           ⬆ Add game file</button>
         <input ref={picker} type="file" hidden multiple accept=".prg,.d64,.d71,.d81,.g64,.t64,.tap,.crt,.p00,.x64,.sid,.zip"
           onChange={(e) => { addFiles(e.target.files); e.target.value = '' }} />

@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useState } from 'react'
-import { useNavigate, useSearchParams } from 'react-router-dom'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { Card, Empty, Spinner } from '../components/common'
 import { PlayChoice } from '../components/PlayChoice'
 import { useToast } from '../components/Toasts'
 import { useLive } from '../hooks/useLive'
-import { api, errorMessage } from '../services/api'
+import { api, errorMessage, get } from '../services/api'
 
 export interface NewsItem {
   id: number
@@ -23,7 +23,7 @@ export interface NewsItem {
   playable: boolean
   gameId: number | null
   publishedAt: string | null
-  stats: { downloads?: number; comments?: number; votes?: number; rating?: number; ratings?: number; stars?: number; views?: number; likes?: number } | null
+  stats: { downloads?: number; comments?: number; votes?: number; rating?: number; ratings?: number; rank?: number; stars?: number; views?: number; likes?: number } | null
   popularity: number | null   // 0-100: share of this source's recent items it beats
   trend: number | null        // the same, per day since release (what's hot right now)
 }
@@ -31,25 +31,29 @@ export interface NewsList {
   items: NewsItem[]
   counts: Record<string, number>
   state: { checkedAt: string | null; running: boolean; errors: Record<string, string>; intervalMinutes: number
-    feeds: { source: string; label: string; kind: string }[] }
+    feeds: { source: string; label: string; kind: string; country?: string | null }[] }
 }
 export interface Digest { headline: string; intro: string; picks: { item: NewsItem; why: string }[]; madeAt: string }
 
 type Tab = 'release' | 'video' | 'news' | 'product'
 const TABS: { id: Tab; label: string; hint: string }[] = [
-  { id: 'release', label: '🆕 New releases', hint: 'New games, demos and music from the scene (CSDb) and homebrew developers (itch.io) — play them right here' },
+  { id: 'release', label: '🆕 New releases', hint: 'New games, demos and music from around the world: the scene (CSDb), homebrew developers (itch.io) and publisher shops' },
   { id: 'video', label: '🎬 Watch', hint: 'New videos from C64 YouTube channels — watch them here, on the TV too' },
-  { id: 'news', label: '📰 News', hint: 'C64 news articles' },
+  { id: 'news', label: '📰 News', hint: 'C64 news articles from several countries' },
   { id: 'product', label: '🛒 New hardware', hint: 'New products in the C64 makers\' shops (Commodore, Protovision, Fusion Retro, VideoGamePerfection…)' },
 ]
 const CATEGORIES = [
-  ['', 'All'], ['game', '🎮 Games'], ['demo', '✨ Demos'], ['music', '🎵 Music'], ['graphics', '🎨 Graphics'], ['tool', '🛠 Tools'],
+  ['', 'All'], ['game', '🎮 Games'], ['demo', '✨ Demos'], ['music', '🎵 Music'], ['graphics', '🎨 Graphics'], ['tool', '🛠 Tools'], ['amiga', 'Amiga'],
+] as const
+
+const TOPICS = [
+  ['', 'C64'], ['amiga', 'Amiga'], ['hardware', '🔌 Hardware & firmware'], ['tool', '🛠 Emulators & tools'], ['music', '🎵 Music'],
 ] as const
 
 type Sort = 'newest' | 'popular' | 'trending'
 const SORTS: { id: Sort; label: string; hint: string }[] = [
   { id: 'newest', label: '🕒 Newest', hint: 'Most recent first' },
-  { id: 'popular', label: '🔥 Most popular', hint: 'CSDb downloads, comments, votes and rating · itch.io ratings · YouTube views and likes — ranked within each source' },
+  { id: 'popular', label: '🔥 Most popular', hint: 'CSDb downloads, comments, votes and rating · itch.io ratings and popular list · YouTube views and likes — ranked within each source' },
   { id: 'trending', label: '📈 Trending', hint: 'Popular for its age: what is catching on right now' },
 ]
 
@@ -64,6 +68,7 @@ function StatLine({ item }: { item: NewsItem }) {
   if (s.rating) parts.push(`★ ${s.rating}/10 (${s.votes})`)
   else if (s.votes) parts.push(`🗳 ${s.votes} vote${s.votes === 1 ? '' : 's'}`)
   if (s.comments) parts.push(`💬 ${s.comments}`)
+  if (s.rank) parts.push(`#${s.rank} popular`)
   if (s.ratings) parts.push(`★ ${s.stars}/5 (${s.ratings})`)
   if (s.views) parts.push(`👁 ${short(s.views)}`)
   if (s.likes) parts.push(`👍 ${short(s.likes)}`)
@@ -107,17 +112,20 @@ export function NewsPage() {
   const [data, setData] = useState<NewsList | null>(null)
   const [busy, setBusy] = useState<number | 'refresh' | 'digest' | null>(null)
   const [digest, setDigest] = useState<Digest | null>(null)
+  const [topics, setTopics] = useState<{ text: string; sources: number; mentions: number }[]>([])
   const [watching, setWatching] = useState<NewsItem | null>(null)
   const [seenAt] = useState(newsSeenAt)
   const { news } = useLive()
 
   const load = useCallback(() => {
-    api.news({ kind: tab, category: tab === 'release' ? category || undefined : undefined, q: q.trim() || undefined, limit: 120,
+    api.news({ kind: tab, category: tab === 'product' ? undefined : category || undefined, q: q.trim() || undefined, limit: 120,
       sort: tab === 'news' || tab === 'product' ? 'newest' : sort })
       .then(setData).catch((e) => toast(errorMessage(e), 'error'))
   }, [tab, category, q, sort, toast])
   useEffect(() => { const t = window.setTimeout(load, q ? 300 : 0); return () => window.clearTimeout(t) }, [load, q, news?.at])
   useEffect(() => { api.newsDigest().then((r) => setDigest(r.digest)).catch(() => {}); markSeen() }, [])
+
+  useEffect(() => { get<{ topics: typeof topics }>('/api/news/topics').then((r) => setTopics(r.topics)).catch(() => {}) }, [news?.at])
 
   const set = (k: string, v: string) => setParams((p) => { const n = new URLSearchParams(p); if (v) n.set(k, v); else n.delete(k); return n })
   const refresh = async () => {
@@ -180,7 +188,7 @@ export function NewsPage() {
         <div className="seg" role="tablist">
         {TABS.map((t) => (
           <button key={t.id} role="tab" aria-selected={tab === t.id} className={`seg-btn ${tab === t.id ? 'on' : ''}`} title={t.hint}
-            onClick={() => set('tab', t.id)}>{t.label}{data?.counts[t.id] ? <span className="muted small"> {data.counts[t.id]}</span> : null}</button>
+            onClick={() => setParams((p) => { const n = new URLSearchParams(p); n.set('tab', t.id); n.delete('category'); return n })}>{t.label}{data?.counts[t.id] ? <span className="muted small"> {data.counts[t.id]}</span> : null}</button>
         ))}
         </div>
         {tab !== 'news' && tab !== 'product' && (
@@ -193,20 +201,29 @@ export function NewsPage() {
         )}
         <input className="news-search" type="search" placeholder="Search titles, groups, channels…" value={q} onChange={(e) => setQ(e.target.value)} />
       </div>
-      {tab === 'release' && (
+      {topics.length > 0 && (
+        <div className="chips" aria-label="Being talked about">
+          <span className="muted small" title="Names that at least two sites or channels mentioned in the last two weeks">🔥 Being talked about:</span>
+          {topics.map((t) => (
+            <button key={t.text} className={`chip ${q === t.text ? 'on' : ''}`} title={`In ${t.mentions} items from ${t.sources} sources`}
+              onClick={() => setQ(q === t.text ? '' : t.text)}>{t.text}</button>
+          ))}
+        </div>
+      )}
+      {tab !== 'product' && (
         <div className="chips">
-          {CATEGORIES.map(([id, label]) => (
+          {(tab === 'release' ? CATEGORIES : tab === 'video' ? TOPICS.slice(0, 2) : TOPICS).map(([id, label]) => (
             <button key={id} className={`chip ${category === id ? 'on' : ''}`} onClick={() => set('category', id)}>{label}</button>
           ))}
         </div>
       )}
       {st && Object.keys(st.errors).length > 0 && (
-        <p className="muted small">Couldn't reach {Object.keys(st.errors).join(', ')} this time — it's tried again on the next check.</p>
+        <p className="muted small">Couldn't reach {Object.keys(st.errors).slice(0, 4).join(', ')}{Object.keys(st.errors).length > 4 ? ` and ${Object.keys(st.errors).length - 4} more` : ''} this time — it's tried again on the next check.</p>
       )}
 
       {tab !== 'news' && sort !== 'newest' && (
         <p className="muted small">{sort === 'popular'
-          ? '🔥 Ranked by what each site shows: CSDb downloads, comments, votes and rating · itch.io ratings · YouTube views and likes. Each item is compared with recent items from the same site; brand-new releases climb as their numbers come in (updated every few hours).'
+          ? '🔥 Ranked by what each site shows: CSDb downloads, comments, votes and rating · itch.io ratings and its worldwide popular list · YouTube views and likes. Publisher shops share no sales numbers, so their games show under Newest. Each item is compared with recent items from the same site; brand-new releases climb as their numbers come in (updated every few hours).'
           : '📈 Popular for its age — a day-old release with 300 downloads beats a month-old one with 500.'}</p>
       )}
       {!data ? <Spinner /> : items.length === 0 ? (
@@ -255,10 +272,12 @@ export function NewsPage() {
               <div className="release-actions">
                 {r.playable ? (
                   <PlayChoice busy={busy === r.id} onC64={() => play(r, 'c64')} onBrowser={() => play(r, 'browser')} />
-                ) : r.source === 'itch' ? (
+                ) : r.source.startsWith('store:') ? (
+                  <a className="btn btn-sm btn-primary" href={r.url} target="_blank" rel="noopener noreferrer" title={`Buy it from ${r.sourceLabel} (new tab)`}>🛍 Buy ↗</a>
+                ) : r.url.includes('.itch.io/') ? (
                   <a className="btn btn-sm" href={r.url} target="_blank" rel="noopener noreferrer" title="Play, download or support the developer on itch.io (new tab)">▶ On itch.io ↗</a>
                 ) : null}
-                <a className="btn btn-ghost btn-sm" href={r.url} target="_blank" rel="noopener noreferrer">{r.source === 'csdb' ? 'CSDb ↗' : 'Page ↗'}</a>
+                {(r.playable || r.source === 'csdb' || r.source === 'pouet') && <a className="btn btn-ghost btn-sm" href={r.url} target="_blank" rel="noopener noreferrer">{r.source === 'pouet' ? 'Pouët' : 'CSDb'} ↗</a>}
                 {r.gameId && <button className="btn btn-ghost btn-sm" onClick={() => navigate(`/games/${r.gameId}`)} title="In your library">▤</button>}
               </div>
             </div>
@@ -266,8 +285,26 @@ export function NewsPage() {
         </div>
       )}
 
+      {st && <SourceList feeds={st.feeds} />}
       {watching && <VideoPlayer item={watching} onClose={() => setWatching(null)} />}
     </div>
+  )
+}
+
+/** Every site What's new reads, with its country. */
+function SourceList({ feeds }: { feeds: NewsList['state']['feeds'] }) {
+  const groups = [['release', '🆕 New releases'], ['news', '📰 News'], ['video', '🎬 YouTube channels']] as const
+  return (
+    <details className="card">
+      <summary>🌍 Where this comes from ({feeds.length} sources, <Link to="/directory">all sites in the web directory</Link>)</summary>
+      <div className="source-list">
+        {groups.map(([kind, label]) => (
+          <div key={kind}><strong>{label}</strong>
+            <ul className="small">{feeds.filter((f) => f.kind === kind).map((f) => (
+              <li key={f.label}>{f.label}{f.country && <span className="muted"> · {f.country}</span>}</li>))}</ul></div>
+        ))}
+      </div>
+    </details>
   )
 }
 

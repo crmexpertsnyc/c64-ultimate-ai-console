@@ -5,6 +5,8 @@ that offer downloads, so a game can be played in the browser or on the C64 like 
 |---|---|---|
 | Internet Archive — C64 Software Library + Ultimate Tape Archive | JSON advanced search | download (d64/tap/crt…) |
 | C64.com | HTML search | download (zip with the disk image) |
+| Pouët (demos) | JSON API | download when the file is on scene.org or CSDb |
+| Covert Bitops (the author's own free games) | fixed list | download (zip with the disk image) |
 | Games That Weren't 64 (gamesthatwerent.com) | WordPress REST search | download where the entry has one |
 | GameBase64, CSDb, Lemon64 | — (Cloudflare / robots.txt / no API) | link out: a search page to open |
 
@@ -24,7 +26,7 @@ import re
 import ssl
 import zipfile
 from typing import Any
-from urllib.parse import quote, quote_plus, urlparse
+from urllib.parse import quote, quote_plus, unquote, urlparse
 
 import httpx
 
@@ -41,6 +43,8 @@ SOURCES = {
     "archive": {"label": "Internet Archive", "home": "https://archive.org/details/softwarelibrary_c64"},
     "c64com": {"label": "C64.com", "home": "https://www.c64.com"},
     "gtw": {"label": "Games That Weren't", "home": "https://www.gamesthatwerent.com/gtw64/"},
+    "pouet": {"label": "Pouët", "home": "https://www.pouet.net"},
+    "covert": {"label": "Covert Bitops", "home": "https://cadaver.github.io"},
     "gb64": {"label": "GameBase64", "home": "https://www.gb64.com"},
     "csdb": {"label": "CSDb", "home": "https://csdb.dk"},
     "lemon64": {"label": "Lemon64", "home": "https://www.lemon64.com"},
@@ -50,10 +54,25 @@ DOWNLOAD_HOSTS = {
     "archive": (".archive.org", "archive.org"),
     "c64com": ("www.c64.com", "c64.com"),
     "gtw": ("www.gamesthatwerent.com", "gamesthatwerent.com"),
+    "pouet": ("archive.scene.org", "csdb.dk", "www.csdb.dk"),
+    "covert": ("cadaver.github.io",),
 }
+PLAYABLE_SOURCES = tuple(DOWNLOAD_HOSTS)
 _ARCHIVE_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,120}$")
 _GTW_ID = re.compile(r"^\d{1,9}$")
 _C64COM_ID = re.compile(r"^\d{1,7}$")
+_POUET_ID = re.compile(r"^\d{1,8}$")
+# Free downloads on the author's own site (cadaver.github.io/games.html)
+COVERT = {"hessian_v12": ("Hessian", 2016), "mw": ("Metal Warrior", 1999), "mw2": ("Metal Warrior 2", None),
+          "mw3": ("Metal Warrior 3", None), "mw4": ("Metal Warrior 4", None), "bofh": ("BOFH: Servers Under Siege", 2002),
+          "efny": ("Escape From New York", 1999), "aams": ("Advanced Action Movie Simulator", 2001)}
+# 🕹 Shelves to browse: the most downloaded titles of the Internet Archive's C64 collections
+SHELVES = [("games", "🎮 Popular games", "softwarelibrary_c64_games"), ("demos", "✨ Popular demos", "softwarelibrary_c64_demos"),
+           ("education", "🎓 Learning", "softwarelibrary_c64_educational"),
+           ("applications", "🛠 Programs", "softwarelibrary_c64_applications")]
+SHELF_SIZE = 24
+_ADULT = re.compile(r"\b(\w*sex\w*|porn\w*|strip\w*|nude|naked|erotic\w*|xxx|x[ -]rated|hentai|"
+                    r"adult|playboy|penthouse|blow\s?job\w*|\w*fuck\w*|wet dreams?|boobs?|tits)\b", re.I)
 
 
 class SourceError(Exception):
@@ -162,6 +181,79 @@ async def search_gtw(client: httpx.AsyncClient, query: str) -> list[dict[str, An
     return out
 
 
+def pouet_file(url: str) -> str | None:
+    """A Pouët download link → the address to load it from, when it is on scene.org or CSDb."""
+    u = urlparse(url.strip())
+    h = (u.hostname or "").lower()
+    if h == "files.scene.org" and (m := re.match(r"/(?:view|get)(?::[\w-]+)?(/.+)$", u.path)):
+        return f"https://archive.scene.org/pub{m.group(1)}"
+    if h in ("csdb.dk", "www.csdb.dk") and re.match(r"/(getinternalfile\.php/|release/(download\.php|index\.php)?)", u.path):
+        return f"https://csdb.dk{u.path}" + (f"?{u.query}" if u.query else "")
+    return None
+
+
+async def search_pouet(client: httpx.AsyncClient, query: str) -> list[dict[str, Any]]:
+    r = await client.get("https://api.pouet.net/v1/search/prod/", params={"q": query[:60]})
+    r.raise_for_status()
+    found = r.json().get("results") or {}
+    out = []
+    for p in found.values() if isinstance(found, dict) else found:
+        if not any(x.get("slug") == "commodore64" for x in (p.get("platforms") or {}).values()):
+            continue
+        ident, title = str(p.get("id", "")), html.unescape(p.get("name") or "")
+        if not _POUET_ID.match(ident) or not _relevant(query, title):
+            continue
+        year = str(p.get("releaseDate") or "")[:4]
+        out.append({"source": "pouet", "id": ident, "title": title, "year": int(year) if year.isdigit() and int(year) else None,
+                    "publisher": ", ".join(g["name"] for g in p.get("groups") or [] if g.get("name")) or None,
+                    "note": p.get("type"), "format": None, "url": f"https://www.pouet.net/prod.php?which={ident}",
+                    "playable": bool(pouet_file(p.get("download") or ""))})
+    return out
+
+
+def _covert(ident: str) -> dict[str, Any]:
+    title, year = COVERT[ident]
+    return {"source": "covert", "id": ident, "title": title, "year": year, "publisher": "Covert Bitops",
+            "note": "free from the author", "format": "zip", "url": "https://cadaver.github.io/games.html", "playable": True}
+
+
+def covert_shelf() -> dict[str, Any]:
+    return {"key": "covert", "label": "💚 Free from the author: Covert Bitops", "items": [_covert(i) for i in COVERT]}
+
+
+async def read_shelves(old: dict[str, dict[str, Any]]) -> tuple[list[dict[str, Any]], list[str]]:
+    """Read every shelf again. One that can't be read keeps its last list. Returns (shelves, labels that failed)."""
+    out, errors = [], []
+    async with _client(timeout=30) as client:
+        for key, label, collection in SHELVES:
+            params = [("q", f"collection:{collection} AND mediatype:software"), ("rows", str(SHELF_SIZE * 2)), ("output", "json"),
+                      ("sort[]", "downloads desc"), *[("fl[]", f) for f in ("identifier", "title", "year", "creator",
+                                                                                 "emulator_ext")]]
+            try:
+                r = await client.get("https://archive.org/advancedsearch.php", params=params)
+                r.raise_for_status()
+                docs = r.json()["response"]["docs"]
+            except (httpx.HTTPError, ValueError, KeyError) as exc:
+                log.info("shelf %s failed: %s", key, exc)
+                errors.append(label)
+                if key in old:
+                    out.append(old[key])
+                continue
+            items: dict[str, dict[str, Any]] = {}
+            for d in docs:
+                ident, title = d.get("identifier", ""), str(d.get("title") or "")
+                if not _ARCHIVE_ID.match(ident) or d.get("emulator_ext") not in PLAY_EXT or _ADULT.search(title):
+                    continue
+                year, creator = str(d.get("year") or ""), d.get("creator")
+                items.setdefault(title_key(title), {
+                    "source": "archive", "id": ident, "title": title, "year": int(year) if year.isdigit() else None,
+                    "publisher": creator[0] if isinstance(creator, list) and creator else creator, "note": None,
+                    "format": d["emulator_ext"], "url": f"https://archive.org/details/{ident}", "playable": True,
+                    "image": f"https://archive.org/services/img/{ident}"})
+            out.append({"key": key, "label": label, "items": list(items.values())[:SHELF_SIZE]})
+    return [*out, covert_shelf()], errors
+
+
 async def search_all(query: str) -> dict[str, Any]:
     """Search every searchable archive at once. Failures of one source never hide the others."""
     query = query.strip()[:80]
@@ -169,7 +261,7 @@ async def search_all(query: str) -> dict[str, Any]:
         raise SourceError("type a game title")
     async with _client() as client:
         tasks = {"archive": search_archive(client, query), "c64com": search_c64com(client, query),
-                 "gtw": search_gtw(client, query)}
+                 "gtw": search_gtw(client, query), "pouet": search_pouet(client, query)}
         done = await asyncio.gather(*tasks.values(), return_exceptions=True)
     results: list[dict[str, Any]] = []
     errors: dict[str, str] = {}
@@ -179,9 +271,10 @@ async def search_all(query: str) -> dict[str, Any]:
             errors[name] = type(res).__name__
         else:
             results.extend(res[:8])
+    results.extend(_covert(i) for i, (title, _) in COVERT.items() if _relevant(query, title))
     want = title_key(query)
     results.sort(key=lambda r: (title_key(r["title"]) != want, not title_key(r["title"]).startswith(want[:10]),
-                                ["archive", "c64com", "gtw"].index(r["source"])))
+                                PLAYABLE_SOURCES.index(r["source"])))
     for r in results:
         r["label"] = SOURCES[r["source"]]["label"]
     return {"query": query, "results": results, "errors": errors, "linkOuts": link_outs(query)}
@@ -196,6 +289,8 @@ async def archive_matches(title: str, limit: int = 3) -> list[dict[str, Any]]:
     want = title_key(title)
     out: list[dict[str, Any]] = []
     for r in found["results"]:
+        if r["source"] == "pouet":
+            continue                             # demos: not the game this title names
         got = title_key(re.sub(r"\s*[(\[].*$", "", r["title"]))  # "Bubble Bobble (1987)(Firebird)[cr …]" → the name
         rest = got[len(want):] if got.startswith(want) else ""
         sequel = rest[:1].isdigit() or rest in ("ii", "iii", "iv")  # "Lotus Turbo Challenge 2" is another game
@@ -268,6 +363,26 @@ async def fetch(source: str, ident: str) -> tuple[str, bytes, str]:
                 raise SourceError("invalid C64.com id")
             name, data = await _get_file(client, f"https://www.c64.com/games/download.php?id={ident}", source)
             return name or f"c64com-{ident}.zip", data, f"https://www.c64.com/games/{ident}"
+        if source == "covert":
+            if ident not in COVERT:
+                raise SourceError("unknown Covert Bitops game")
+            name, data = await _get_file(client, f"https://cadaver.github.io/games/{ident}.zip", source)
+            return name, data, "https://cadaver.github.io/games.html"
+        if source == "pouet":
+            if not _POUET_ID.match(ident):
+                raise SourceError("invalid Pouët id")
+            prod = (await client.get("https://api.pouet.net/v1/prod/", params={"id": ident})).json().get("prod") or {}
+            url = pouet_file(prod.get("download") or "")
+            if not url:
+                raise SourceError("this Pouët entry's file is on another site: open its page instead")
+            if m := re.fullmatch(r"https://csdb\.dk/release/(?:index\.php)?\?id=(\d+).*", url):
+                from .imports import ImportError_, _csdb_download_link
+                try:
+                    url = (await _csdb_download_link(client, m.group(1))).replace("http://", "https://", 1)
+                except ImportError_ as exc:
+                    raise SourceError(str(exc)) from exc
+            name, data = await _get_file(client, url, source)
+            return unquote(name), data, f"https://www.pouet.net/prod.php?which={ident}"
         if source == "gtw":
             if not _GTW_ID.match(ident):
                 raise SourceError("invalid Games That Weren't id")

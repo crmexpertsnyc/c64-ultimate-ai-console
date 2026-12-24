@@ -57,3 +57,8 @@ def make_sid(title: str = "Commando", author: str = "Rob Hubbard", released: str
     data[0x36:0x36 + len(author)] = author.encode()
     data[0x56:0x56 + len(released)] = released.encode()
     return bytes(data) + b"\x00\x10" + b"\x60" * 32
+
+
+def make_p00(name: str = "BOULDER DASH", prg: bytes = b"\x01\x08\xea\xea") -> bytes:
+    """A PC64 file: header, C64 name, then the program."""
+    return b"C64File\0" + name.encode("ascii").ljust(16, b"\0")[:16] + b"\0\0" + prg

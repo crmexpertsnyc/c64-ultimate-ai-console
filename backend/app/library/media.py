@@ -2,6 +2,7 @@
 
 * D64/D71/D81: disk name and directory listing; extraction of a PRG by name
 * T64: directory and extraction to PRG
+* P00 (PC64): the C64 file name and extraction to PRG
 * SID: PSID/RSID header (title, author, released, songs)
 * CRT: cartridge name
 * MOD: song title
@@ -196,6 +197,19 @@ def t64_extract_prg(data: bytes, index: int = 0) -> tuple[str, bytes]:
     if len(body) < length:  # many T64s have a wrong end address; take what is there
         length = len(body)
     return e["name"], struct.pack("<H", e["start"]) + body[:length]
+
+
+# ----------------------------------------------------------------- P00 (PC64)
+X00_HEADER = 26     # "C64File", 0, the C64 name (16 bytes + 0), record length (relative files only)
+
+
+def p00_extract_prg(data: bytes) -> tuple[str, bytes]:
+    """(C64 file name, program with its load address) of a .P00 file: a PRG behind a 26-byte header."""
+    if not data.startswith(b"C64File\0"):
+        raise ValueError("not a P00 file")
+    if len(data) < X00_HEADER + 3:
+        raise ValueError("P00 file contains no program")
+    return petscii_to_str(data[8:24]).strip(), data[X00_HEADER:]
 
 
 # ----------------------------------------------------------------- headers

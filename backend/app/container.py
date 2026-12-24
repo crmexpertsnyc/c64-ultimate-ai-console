@@ -35,11 +35,17 @@ class Container:
         s = config.settings
         s.data_path.mkdir(parents=True, exist_ok=True)
         self.sf = init_db(s.database_url)
+        from app.ai import costs
+        self.costs = costs.Ledger(self.sf)
+        costs.use_ledger(self.costs)
         self.hub = EventHub()
         self.audit = AuditService(self.sf, self.hub)
         self.device = DeviceService(config, self.hub, self.audit)
         self.launcher = Launcher(self.device, self.sf, self.hub, self.audit)
         self.device.session_provider = lambda: self.launcher.session.to_dict()
+        from app.services.softpatch import SoftPatch
+        self.softpatch = SoftPatch(self.device, lambda: self.config.settings,
+                                   lambda: any(j.status == "running" for j in self.launcher.jobs.values()))
         self.provider = make_provider(s)
         self.engine = CommandEngine(self.provider)
         self.catalog = CatalogService(lambda: self.config.settings, self.sf)
@@ -300,7 +306,7 @@ class Container:
             if game is None:
                 return
             title, current = game.title, game.cover_url
-        await asyncio.sleep(s.AUTO_COVER_DELAY_SECONDS)
+        await asyncio.sleep(s.AUTO_COVER_DELAY_SECONDS + job.load_seconds)
         try:
             best = await self.screenshots.best_frame(
                 window=s.AUTO_COVER_WINDOW_SECONDS,

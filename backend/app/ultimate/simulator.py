@@ -61,6 +61,32 @@ def _ok(extra: dict | None = None) -> tuple[int, dict, str]:
     return 200, {**(extra or {}), "errors": []}, JSON
 
 
+def _mouse_problem(ev: dict[str, Any]) -> str | None:
+    """The firmware's own rules for a mouse event (input_api.h)."""
+    def counts(values: Any, limit: int) -> bool:
+        return all(type(v) is int and abs(v) <= limit for v in values)
+
+    if set(ev) - {"kind", "inputs", "transition", "move", "wheel", "path", "interval_ms"}:
+        return "unknown member in mouse event"
+    if sum(k in ev for k in ("inputs", "move", "wheel", "path")) != 1:
+        return "A mouse event needs exactly one of `inputs`, `move`, `wheel`, or `path`."
+    if "inputs" in ev:
+        names = ev["inputs"]
+        if ev.get("transition") not in ("tap", "press", "release") or not names or len(set(names)) != len(names) \
+                or set(names) - {"left", "right", "middle"}:
+            return "invalid mouse button event"
+    elif "transition" in ev:
+        return "`transition` is only valid with `inputs`."
+    elif "move" in ev and not (ev["move"] and counts(ev["move"].values(), 127)):
+        return "`move` values must be -127..127."
+    elif "wheel" in ev and not (any(ev["wheel"].values()) and counts(ev["wheel"].values(), 64)):
+        return "`wheel` must turn at least one wheel."
+    elif "path" in ev and not (1 <= len(ev["path"]) <= 256
+                               and all(len(s) == 2 and counts(s, 127) for s in ev["path"])):
+        return "`path` must contain 1..256 [x, y] steps."
+    return None
+
+
 class SimulatedUltimate:
     def __init__(self, profile: str = "modern", load_delay: float = 0.4):
         self.profile = profile
@@ -68,6 +94,7 @@ class SimulatedUltimate:
         self.calls: list[tuple[str, str]] = []
         self.reset_count = 0
         self.powered = True
+        self.mouse_supported = True     # False = firmware 1.2.0: network input, but no mouse
         self.streams: dict[str, str | None] = {"video": None, "audio": None, "debug": None}
         self.drives: dict[str, dict[str, Any]] = {
             "a": {"enabled": True, "bus_id": 8, "type": "1541", "rom": "1541.rom", "image_file": "",
@@ -105,8 +132,23 @@ class SimulatedUltimate:
         self.held_keys: set[str] = set()
         self.held_joy: dict[int, set[str]] = {1: set(), 2: set()}
         self.typed_log: list[str] = []
+        self._detach_mouse()
+        self.pointer = [160, 100]
+        self.wheel = 0
         self._pending_ready_at: float | None = None
         self._render()
+
+    def _detach_mouse(self) -> None:
+        self.mouse_attached = False
+        self.mouse_buttons: set[str] = set()
+
+    def _input_state(self) -> dict[str, Any]:
+        state: dict[str, Any] = {
+            "keyboard": {"inputs": sorted(self.held_keys)},
+            "joysticks": [{"port": p, "inputs": sorted(v)} for p, v in self.held_joy.items()]}
+        if self.mouse_supported:
+            state["mouse"] = {"attached": self.mouse_attached, "inputs": sorted(self.mouse_buttons), "pending": 0}
+        return state
 
     def _render(self) -> None:
         for r, line in enumerate(self.lines):
@@ -142,8 +184,13 @@ class SimulatedUltimate:
         if n:
             data = bytes(self.mem[0x0277:0x0277 + n])
             self.mem[0x00C6] = 0
-            for code in data:
+            for i, code in enumerate(data):
                 self._editor_char(chr(code) if code != 0x0D else "\r")
+                if self._pending_ready_at:          # LOAD started: the rest stays in the buffer until READY.
+                    rest = data[i + 1:]
+                    self.mem[0x0277:0x0277 + len(rest)] = rest
+                    self.mem[0x00C6] = len(rest)
+                    break
 
     def _editor_char(self, ch: str) -> None:
         if self.running or self._pending_ready_at:
@@ -263,6 +310,11 @@ class SimulatedUltimate:
             kind = ev.get("kind")
             if kind == "release_all":
                 continue
+            if kind == "mouse" and self.mouse_supported:
+                problem = _mouse_problem(ev)
+                if problem:
+                    return problem
+                continue
             inputs = ev.get("inputs") or []
             if ev.get("transition") not in ("tap", "press", "release"):
                 return "invalid transition"
@@ -286,6 +338,10 @@ class SimulatedUltimate:
             if kind == "release_all":
                 self.held_keys.clear()
                 self.held_joy = {1: set(), 2: set()}
+                self._detach_mouse()
+                continue
+            if kind == "mouse":
+                self._mouse_event(ev)
                 continue
             inputs, transition = set(ev["inputs"]), ev["transition"]
             if kind == "joystick":
@@ -296,8 +352,10 @@ class SimulatedUltimate:
                     held -= inputs
                 continue
             if transition == "press":
+                if inputs <= self.held_keys:
+                    continue
                 self.held_keys |= inputs
-                continue
+                inputs = set(self.held_keys)        # the KERNAL types a key when it goes down
             if transition == "release":
                 self.held_keys -= inputs
                 continue
@@ -317,6 +375,17 @@ class SimulatedUltimate:
                 ch = _COMBO_TO_CHAR.get(frozenset(inputs))
                 if ch:
                     self._editor_char(ch)
+
+    def _mouse_event(self, ev: dict[str, Any]) -> None:
+        self.mouse_attached = True
+        steps = ev.get("path") or ([[ev["move"].get("x", 0), ev["move"].get("y", 0)]] if "move" in ev else [])
+        for x, y in steps:
+            self.pointer = [max(0, min(319, self.pointer[0] + x)), max(0, min(199, self.pointer[1] + y))]
+        self.wheel += ev.get("wheel", {}).get("vertical", 0)
+        if ev.get("transition") == "press":
+            self.mouse_buttons |= set(ev["inputs"])
+        elif ev.get("transition") == "release":
+            self.mouse_buttons -= set(ev["inputs"])
 
     # ------------------------------------------------------------------ routing
     async def handle(self, method: str, path: str, params: dict[str, Any], body: bytes | None,
@@ -338,7 +407,7 @@ class SimulatedUltimate:
         if method == "GET" and route == "/v1/version":
             return _ok({"version": "0.1"})
         if method == "GET" and route == "/v1/info":
-            fw = "1.2.0" if self.profile == "modern" else "1.1.0s2"
+            fw = "1.2.1" if self.profile == "modern" else "1.1.0s2"
             return _ok({"product": "C64 Ultimate", "firmware_version": fw, "fpga_version": "121",
                         "core_version": "1.46", "hostname": "c64u-sim", "unique_id": "SIM00C64"})
 
@@ -421,14 +490,13 @@ class SimulatedUltimate:
             if self.profile != "modern":
                 return _err(404, "Unknown route")
             if method == "GET":
-                return _ok({"keyboard": {"inputs": sorted(self.held_keys)},
-                            "joysticks": [{"port": p, "inputs": sorted(v)} for p, v in self.held_joy.items()]})
+                return _ok(self._input_state())
             if method == "POST":
                 problem = self._validate_events(json_body)
                 if problem:
                     return _err(400, problem)
                 self._apply_events(json_body["events"])
-                return _ok()
+                return _ok(self._input_state())
         if action == "readmem" and method == "GET":
             try:
                 addr = int(str(params["address"]), 16)

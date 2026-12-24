@@ -61,7 +61,7 @@ async def list_events(country: str | None = Query(None, max_length=80), type: st
                       date_to: date | None = Query(None, alias="to"), region: str | None = Query(None, max_length=10),
                       scope: str | None = Query(None, pattern="^(commodore|retro)$"), home_first: bool = False,
                       c: Container = Depends(get_container)):
-    """country="home" = the home country (Settings → EVENTS_HOME_COUNTRY, United States by default)."""
+    """country="home" = the home country (Settings → EVENTS_HOME_COUNTRY, United States by default), "abroad" = the rest."""
     return _events(c).list(country or None, type or None, q, include_past=include_past, include_hidden=include_hidden,
                            date_from=date_from, date_to=date_to, region=region or None, scope=scope, home_first=home_first)
 

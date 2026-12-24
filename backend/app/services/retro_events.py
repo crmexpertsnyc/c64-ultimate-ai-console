@@ -58,7 +58,7 @@ SOURCE_RANK = {"user": 0, "site": 1, "csdb": 2, "dpn": 3, "web": 4}
 SITE_GAP = 2.0                        # seconds between official-site reads
 STREAM_HOSTS = ("twitch.tv", "youtube.com", "youtu.be")
 
-RESEARCH_QUERIES = [                  # US-heavy (the home country's events are highlighted), then worldwide
+RESEARCH_QUERIES = [                  # US, then worldwide, then Commodore shows and club meetings abroad
     "retro gaming convention {y} {y1} USA",
     "vintage computer festival {y1} VCF",
     "classic video game expo {y1} United States",
@@ -68,6 +68,11 @@ RESEARCH_QUERIES = [                  # US-heavy (the home country's events are 
     "retro gaming expo {y1} Europe",
     "retro computer fair {y} {y1} UK Germany",
     "demoparty {y1}",
+    "Commodore 64 Amiga Treffen Messe {y1} Deutschland",
+    "Commodore Amiga show user group {y1} UK Ireland Netherlands",
+    "Commodore 64 Amiga retrocomputing evento {y1} Italia España",
+    "Commodore 64 copyparty meeting {y1} Sweden Norway Denmark Poland Hungary",
+    "Commodore 64 Amiga retro computer event {y1} Canada Australia",
 ]
 WEB_TYPES = ("Retro Gaming Expo", "Vintage Computer Festival", "Computer Fair", "Conference", "Convention",
              "Arcade & Pinball Show", "User Group Meeting", "Demo Party", "Swap Meet", "Other")
@@ -75,11 +80,13 @@ RESEARCH_SYSTEM = (
     "You list real upcoming retro events of any kind (retro gaming conventions and expos, vintage computer festivals, "
     "classic computing conferences, arcade and pinball shows, swap meets, user-group meetings for any classic platform "
     "such as Commodore, Atari, Apple II, TRS-80 or Amiga, demoparties) found in the numbered web search results. Only use events "
-    "that the results clearly mention with dates; never invent events, dates or links. Reply with one JSON object: "
+    "that the results clearly mention with dates (results can be in any language); "
+    "never invent events, dates or links. Reply with one JSON object: "
     '{"events": [{"name": str, "start": "YYYY-MM-DD", "end": "YYYY-MM-DD", "city": str, "state": str (US state / '
     'province code, or ""), "country": str (English name), "type": one of '
     + ", ".join(f'"{t}"' for t in WEB_TYPES) + ', "url": str (the page of a search result '
-    'about this event, or "" if unsure), "sources": [result numbers]}]}. Skip events that are already over.')
+    'about this event, or "" if unsure), "sources": [result numbers]}]}. Skip events that are already over, '
+    'have no name, or are not open to the public.')
 
 _MONTHS: dict[str, int] = {}
 for _i in range(1, 13):
@@ -259,6 +266,11 @@ def _bare_key(name: str) -> str:
     return name_key(re.sub(r"\b20\d\d\b", "", name or ""))
 
 
+# No real name, or not open to visitors.
+_NOT_LISTABLE = re.compile(r"not (?:given|named|specified)|unnamed|\bunknown\b|nicht öffentlich"
+                           r"|\bprivate (?:event|party|meeting)\b|members only|invite only", re.I)
+
+
 def filter_research(data: dict[str, Any], results: list[dict[str, str]], today: date) -> tuple[list[dict[str, Any]], int]:
     """The model's events → the ones that are sourced and in range. Returns (events, dropped).
     The kept URL is always a search-result URL, or the model's URL when it is on the same site as a result it cites."""
@@ -276,7 +288,7 @@ def filter_research(data: dict[str, Any], results: list[dict[str, str]], today: 
         name = _clip(e.get("name"), 200)
         start = _iso_date(e.get("start"))
         end = _iso_date(e.get("end")) or start
-        if not name or not start or not end or end < start or (end - start).days > 30:
+        if not name or _NOT_LISTABLE.search(name) or not start or not end or end < start or (end - start).days > 30:
             dropped += 1
             continue
         if end < today or start > today + timedelta(days=RESEARCH_HORIZON):
@@ -581,7 +593,7 @@ class EventService:
     async def research(self, queries: list[str] | None = None) -> dict[str, Any]:
         """🤖 Find fairs, expos and meetups worldwide with web search. Raises AskError when no AI / web search."""
         if not self.ask.provider.configured:
-            raise AskError("This needs an AI model — set one up under Settings → AI assistant")
+            raise AskError("This needs an AI model — add your Claude API key under Settings → AI assistant")
         if not self.ask.web_search_on:
             raise AskError("Finding events needs web search — add a Brave Search API key under Settings → AI assistant")
         if self._research_lock.locked():
@@ -784,7 +796,8 @@ class EventService:
              home_first: bool = False) -> dict[str, Any]:
         today = self.today()
         home = self.home()
-        want_country = home if country == "home" else normalize_country(country)
+        abroad = country == "abroad"
+        want_country = home if country == "home" else None if abroad else normalize_country(country)
         with self.sf() as s:
             base = select(Event)
             if not include_past:
@@ -793,6 +806,8 @@ class EventService:
             stmt = base if include_hidden else base.where(Event.hidden.is_(False))
             if want_country:
                 stmt = stmt.where(Event.country == want_country)
+            if abroad:
+                stmt = stmt.where(or_(Event.country != home, Event.country.is_(None)))
             if region:
                 stmt = stmt.where(Event.region == region.upper()[:10])
             if scope == "commodore":

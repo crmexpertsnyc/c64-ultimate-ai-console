@@ -71,9 +71,20 @@ async def test_connection(body: TestConnectionBody, c: Container = Depends(get_c
     return await c.device.test_connection(body.host, body.port, body.password, body.protocol)
 
 
+@router.post("/api/setup/find", tags=["system"], summary="Find Ultimates on the home network (read-only)")
+async def find_device():
+    from app.ultimate import finder
+    return await finder.find_ultimates()
+
+
 @router.get("/api/ai", tags=["ai"])
 async def ai_status(c: Container = Depends(get_container)):
     return c.ai_status()
+
+
+@router.get("/api/ai/costs", tags=["ai"], summary="💰 Estimated AI and web search costs: per question, and so far this month")
+async def ai_costs(c: Container = Depends(get_container)):
+    return {**c.ask.costs(), "month": c.costs.month()}
 
 
 class AITestBody(BaseModel):
@@ -135,15 +146,22 @@ async def mcp_info(request: Request, c: Container = Depends(get_container)):
 # ------------------------------------------------------------ other devices
 @router.get("/api/access", tags=["system"], summary="Addresses phones, tablets and other computers can open")
 async def access_info(request: Request, c: Container = Depends(get_container)):
-    from app.services.network import access_urls
+    from app.services.network import access_urls, answers_at
 
     s = c.settings
     port = request.url.port or s.WEB_PORT
-    host = (s.WEB_HOST or "").strip().lower()
+    urls = await access_urls(port, s.C64_ULTIMATE_HOST, s.PUBLIC_URL)
+    # Seen from this PC, try our own network address: it only answers if other devices are let in.
+    # (Anyone viewing from another device has already proved that they are.)
+    viewer = request.client.host if request.client else ""
+    lan = next((u["url"] for u in urls if u["kind"] == "lan"), None)
+    server = request.scope.get("server")
+    local_only = bool(viewer in {"127.0.0.1", "::1"} and lan and server
+                      and not await answers_at(lan.split("//")[1].rsplit(":", 1)[0], server[1]))
     return {
         "port": port,
-        "urls": await access_urls(port, s.C64_ULTIMATE_HOST, s.PUBLIC_URL),
-        "localOnly": host in {"127.0.0.1", "localhost", "::1"},
+        "urls": urls,
+        "localOnly": local_only,
         "viewingFrom": request.client.host if request.client else None,
     }
 
@@ -171,13 +189,14 @@ class AskBody(BaseModel):
     question: str = Field(..., min_length=1, max_length=300)
 
 
-@router.post("/api/ask", tags=["ai"], summary="Ask a question (AI answer, grounded in Brave web search when set up)")
+@router.post("/api/ask", tags=["ai"], summary="Ask a question (AI answer, with web search when set up, and what it cost)")
 async def ask(body: AskBody, c: Container = Depends(get_container), source: str = Depends(get_source)):
     from app.services.ask import AskError
     try:
         async with c.audit.action(source, "ask", body.question) as rec:
             result = await c.ask.ask(body.question)
-            rec.set_response({"games": len(result["games"]), "webSearch": result["webSearch"]})
+            rec.set_response({"games": len(result["games"]), "webSearch": result["searchEngine"] or False,
+                              "usd": (result["cost"] or {}).get("usd")})
             return result
     except AskError as exc:
         raise HTTPException(409, str(exc)) from exc

@@ -13,12 +13,29 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import threading
 from pathlib import Path
 from typing import Any, Literal
 
-from pydantic import field_validator
+from pydantic import Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+DEFAULT_CLAUDE_MODEL = "claude-opus-5-6"
+_CLAUDE_FAMILIES = {"opus": DEFAULT_CLAUDE_MODEL, "sonnet": "claude-sonnet-5-6", "haiku": "claude-haiku-5-5",
+                    "fable": "claude-fable-5-2"}
+
+
+def claude_model_id(name: str) -> str:
+    """The exact model ID for what someone may type: "Opus 5.6", "Claude Opus 5.6" and "opus" → claude-opus-5-6."""
+    slug = re.sub(r"[\s._-]+", "-", name.strip().lower()).strip("-")
+    if slug in ("", "claude"):
+        return DEFAULT_CLAUDE_MODEL
+    bare = slug.removeprefix("claude-")
+    if bare in _CLAUDE_FAMILIES:
+        return _CLAUDE_FAMILIES[bare]
+    return f"claude-{bare}" if bare.split("-")[0] in _CLAUDE_FAMILIES else name.strip()
+
 
 SECRET_FIELDS = {"C64_ULTIMATE_PASSWORD", "AI_API_KEY", "LIVE_STREAM_KEY", "MCP_TOKEN", "APP_PASSWORD_HASH", "BRAVE_API_KEY",
                  "EBAY_CLIENT_SECRET"}
@@ -75,6 +92,9 @@ EDITABLE_FIELDS = {
     "JOYBRIDGE_HOST",
     "BRAVE_API_KEY",
     "ASK_WEB_SEARCH",
+    "WEB_SEARCH_ENGINE",
+    "WEB_SEARCH_MODEL",
+    "WEB_SEARCH_MAX",
     "APP_PASSWORD_HASH",
     "JOYBRIDGE_PORT",
     "PUBLIC_URL",
@@ -112,9 +132,13 @@ class Settings(BaseSettings):
     # Optional console password (salted PBKDF2 hash; set from Settings → Password). Empty = no sign-in.
     APP_PASSWORD_HASH: str = ""
 
-    # --- Ask mode: questions answered by the AI, optionally grounded in a Brave web search ---
+    # --- Ask mode: questions answered by the AI, optionally with a web search ---
     BRAVE_API_KEY: str = ""          # https://brave.com/search/api/ — empty = answer from the model's own knowledge
-    ASK_WEB_SEARCH: bool = True       # use Brave when a key is set
+    ASK_WEB_SEARCH: bool = True       # search the web when the chosen search is set up
+    # Who searches for questions: "brave" (needs BRAVE_API_KEY) or "claude" (billed to the Claude key).
+    WEB_SEARCH_ENGINE: Literal["brave", "claude"] = "brave"
+    WEB_SEARCH_MODEL: str = ""        # Claude model for questions answered with a web search; blank = AI_MODEL
+    WEB_SEARCH_MAX: int = Field(3, ge=1, le=10)   # most searches Claude may do for one question
 
     # --- 🛒 Hardware shop (link-out only) and eBay listings ---
     BACKUP_DIR: str = ""                 # 💾 empty = Documents\C64 Console Backups
@@ -155,9 +179,9 @@ class Settings(BaseSettings):
     BBS_DIAL_ON_C64: bool = False
 
     # --- AI ---------------------------------------------------------------
-    AI_PROVIDER: Literal["none", "openai", "openwebui", "vllm", "ollama", "anthropic"] = "none"
+    AI_PROVIDER: Literal["none", "openai", "openwebui", "vllm", "ollama", "anthropic"] = "anthropic"
     AI_BASE_URL: str = ""
-    AI_MODEL: str = ""
+    AI_MODEL: str = DEFAULT_CLAUDE_MODEL
     AI_API_KEY: str = ""
     AI_TIMEOUT: float = 60.0
     RECOMMEND_TIMEOUT: float = 180.0  # recommendations: a longer answer than a command
@@ -165,7 +189,7 @@ class Settings(BaseSettings):
     NETPLAY_STUN: str = "stun:stun.l.google.com:19302"
     # Reasoning models (gpt-oss, o-series, …) spend tokens thinking before answering.
     AI_MAX_TOKENS: int = 1500
-    # Optional "reasoning_effort" for OpenAI-compatible servers (low | medium | high); blank = not sent.
+    # How much the model thinks before answering (low | medium | high); blank = the model's own default.
     AI_REASONING_EFFORT: str = "low"
 
     # --- Streams ----------------------------------------------------------
@@ -239,6 +263,14 @@ class Settings(BaseSettings):
     def library_paths(self) -> list[str]:
         return [p.strip() for p in self.LIBRARY_PATHS.split(";" if ";" in self.LIBRARY_PATHS else ",")
                 if p.strip()]
+
+    @model_validator(mode="after")
+    def _exact_claude_model(self) -> Settings:
+        if self.AI_PROVIDER == "anthropic":
+            self.AI_MODEL = claude_model_id(self.AI_MODEL)
+            if self.WEB_SEARCH_MODEL.strip():
+                self.WEB_SEARCH_MODEL = claude_model_id(self.WEB_SEARCH_MODEL)
+        return self
 
     @property
     def device_configured(self) -> bool:

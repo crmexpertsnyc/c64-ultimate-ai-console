@@ -83,7 +83,37 @@ The console detects the routes automatically when they appear.
 Sources: ultimate64.com/Firmware, github.com/GideonZ/1541u-documentation/pull/27, commodore.net/downloads,
 github.com/spiffycrew/Spiffy_Ultimate.
 
+**Update (December 2026):** Commodore firmware **1.2.0** (September 2026) added both routes to the C64
+Ultimate, and **1.2.1** (November 2026) added the mouse. No joystick bridge is needed from 1.2.0 on.
+
+**Memory reads close the menu (1.1.0).** On this firmware any `readmem`/`writemem` closes the Ultimate's own menu
+(fixed by GideonZ/1541ultimate pull request 714, July 2026). The *AI assist* on the C64 Screen page reads the screen
+every 2 seconds, so without `machine:menu_screen` it stays off until you turn it on. Typing, launching games and
+screen-reading tools still close an open menu.
+
+## Spiffy features on 1.2.1: the SoftPatch
+
+Updating to official firmware removes Spiffy, and Spiffy itself has no 1.2.x version (December 2026).
+[prkl](https://github.com/jusii/prkl_ultimate) is an unofficial fork of it for official **1.2.1** (FPGA 126, Wi-Fi module 1.14).
+**C64 Screen → 🧩 Spiffy** (`GET /api/softpatch`, `POST /api/softpatch/copy`) gets its newest *SoftPatch* `.ue2` ready:
+
+1. Only offered on a C64 Ultimate with firmware 1.2.1 and FPGA 126. The Wi-Fi module version can't be read over the
+   network; the patch checks it itself and stops if it doesn't match.
+2. Downloaded from the project's GitHub release and compared with the SHA-256 GitHub lists for it. That catches a damaged
+   or swapped download; it does not vouch for the project itself.
+3. Copied to `/Temp` over FTP and read back. `/Temp` is memory, so a power cycle clears it.
+4. The user starts it on the C64: its question can only be answered on the C64's own keyboard.
+
+The SoftPatch runs from RAM and a power cycle restores what was there. The *FlashPatch* overwrites the firmware and can
+leave a machine that needs a JTAG programmer, so the console never downloads or offers it.
+
 ## Newer firmware (“modern”)
+
+* Mouse (1.2.1+): `machine:input` also takes `{"kind": "mouse", …}` with one of `inputs` + `transition`
+  (left/right/middle), `move` `{x, y}` (±127), `wheel` `{vertical, horizontal}` (±64) or `path` `[[x, y], …]`
+  (up to 256 steps, `interval_ms` ≥ 20). It is a 1351 in port 1; reports leave the queue every 20 ms and
+  `mouse.pending` counts what is left. Detected by the `mouse` entry in `GET /v1/machine:input`. Source: the
+  firmware's own `doc/api/rest_api_openapi_u64.yaml` (GideonZ/1541ultimate, pull request 914).
 
 * `POST /v1/machine:input` — keyboard (`tap/press/release`, 1–8 keys per event), joystick ports 1/2
   (`up/down/left/right/fire/fire2/fire3`), `release_all`. Up to 64 events / 4096 bytes per request.

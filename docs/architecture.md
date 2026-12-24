@@ -37,7 +37,7 @@
 | Menu | `ultimate/menu.py` | 2000‑byte parser, closed‑loop navigation |
 | Drives/Runners | `ultimate/drives.py`, `runners.py` | Capability‑gated wrappers; device paths vs. uploads |
 | Streams | `ultimate/streams.py` | UDP receive, frame assembly, JPEG/PCM adaptation |
-| Library | `library/*` | Media parsers (D64/D71/D81/T64/SID/CRT/MOD), scanner, repository |
+| Library | `library/*` | Media parsers (D64/D71/D81/T64/P00/SID/CRT/MOD), scanner, repository |
 | Services | `services/*` | Device lifecycle, launcher/session, command router, audit, events |
 | AI | `ai/*` | Intent schema, rule parser, providers, engine, vision (experimental) |
 

@@ -5,7 +5,9 @@ import { Card } from '../components/common'
 import { useToast } from '../components/Toasts'
 import { Joystick } from '../controllers/Joystick'
 import { Keyboard } from '../controllers/Keyboard'
+import { MousePad } from '../controllers/MousePad'
 import { useLive } from '../hooks/useLive'
+import { PadTester } from '../components/PadTester'
 import { api, errorMessage } from '../services/api'
 
 export function ControllerPage() {
@@ -83,6 +85,14 @@ export function ControllerPage() {
           <p className="muted small">Lower-case letters are typed as unshifted keys (upper case on a stock C64).</p>
         </Card>
       </div>
+
+      <PadTester port={port} canPlay={joystickOk} />
+
+      <Card title="Mouse">
+        {status?.connected && status.input?.mouseSupported ? <MousePad /> : (
+          <div className="muted">Mouse control needs a connected C64 Ultimate with firmware 1.2.1 or newer.</div>
+        )}
+      </Card>
 
       <div ref={kbdRef} id="keyboard">
         <Card title="Keyboard" actions={<span className="muted small">{mode === 'rest' ? 'hold keys to hold them on the C64 · SHIFT/C=/CTRL latch' : 'tap only'}</span>}>

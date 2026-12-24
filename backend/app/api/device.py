@@ -40,6 +40,14 @@ class JoystickBody(BaseModel):
     transition: Literal["tap", "press", "release"] = "tap"
 
 
+class MouseBody(BaseModel):
+    dx: int = Field(0, ge=-1000, le=1000, description="Steps to the right (negative = left)")
+    dy: int = Field(0, ge=-1000, le=1000, description="Steps down (negative = up)")
+    button: Literal["left", "right", "middle"] | None = None
+    transition: Literal["tap", "press", "release"] = "tap"
+    wheel: int = Field(0, ge=-20, le=20, description="Wheel clicks; positive scrolls up")
+
+
 class PortBody(BaseModel):
     port: int = Field(..., ge=1, le=2)
 
@@ -226,6 +234,18 @@ async def joystick(body: JoystickBody, c: Container = Depends(get_container), so
     return {"ok": True, "input": inp.status()}
 
 
+@router.post("/api/device/mouse", summary="Mouse on port 1: move, then button, then wheel (firmware 1.2.1+)")
+async def mouse(body: MouseBody, c: Container = Depends(get_container), source: str = Depends(get_source)):
+    from app.ultimate.mouse import Mouse
+    _need_connected(c)
+    try:
+        await audited(c, source, "input.mouse", Mouse(c.device.inputs).act(**body.model_dump()),
+                      body.model_dump(exclude_defaults=True))
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from exc
+    return {"ok": True, "input": c.device.inputs.status()}
+
+
 @router.post("/api/device/joystick/port", summary="Select default joystick port")
 async def joystick_port(body: PortBody, c: Container = Depends(get_container)):
     c.device.inputs.set_joystick_port(body.port)
@@ -239,6 +259,24 @@ async def release_all(c: Container = Depends(get_container), source: str = Depen
         sent = await c.device.inputs.release_all()
         rec.set_response({"sent": sent})
     return {"ok": True, "sent": sent}
+
+
+# --------------------------------------------------------------------- 🧩 softpatch
+@router.get("/api/softpatch", summary="🧩 Can the unofficial prkl SoftPatch be tried here, or is it running?")
+async def softpatch_status(c: Container = Depends(get_container)):
+    return await c.softpatch.status()
+
+
+@router.post("/api/softpatch/copy", summary="🧩 Download, verify and copy the SoftPatch to /Temp — requires {\"confirm\": true}")
+async def softpatch_copy(body: ConfirmBody, c: Container = Depends(get_container), source: str = Depends(get_source)):
+    """Nothing is started or written to flash: the user runs the file on the C64 and answers its question there."""
+    from app.services.softpatch import SoftPatchError
+    if not body.confirm:
+        raise HTTPException(400, 'Copying the patch needs {"confirm": true}')
+    try:
+        return await audited(c, source, "softpatch.copy", c.softpatch.prepare())
+    except SoftPatchError as exc:
+        raise HTTPException(409, str(exc)) from exc
 
 
 @router.get("/api/device/drives")

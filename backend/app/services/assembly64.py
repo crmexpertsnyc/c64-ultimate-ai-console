@@ -77,7 +77,7 @@ SUBCATEGORIES: dict[int, tuple[str, str, int]] = {
 KIND_TO_AQL = {"games": "games", "music": "music", "demos": "demos", "tools": "tools"}
 
 # File types the Ultimate can start over REST (TAP is not), best first for a single-file launch.
-PLAYABLE_ORDER = ["d64", "prg", "crt", "t64", "g64", "d71", "d81", "g71", "sid", "mod"]
+PLAYABLE_ORDER = ["d64", "prg", "crt", "t64", "p00", "g64", "d71", "d81", "g71", "sid", "mod"]
 DISK_TYPES = {"d64", "g64", "d71", "g71", "d81"}
 
 

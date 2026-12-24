@@ -87,6 +87,16 @@ async def _tailscale_https(port: int) -> str | None:
     return url
 
 
+async def answers_at(ip: str, port: int) -> bool:
+    """Does the console accept connections at this address of its own? (No, if it was started for this PC only.)"""
+    try:
+        _, writer = await asyncio.wait_for(asyncio.open_connection(ip, port), 1.5)
+    except (OSError, TimeoutError):
+        return False
+    writer.close()
+    return True
+
+
 async def access_urls(port: int, device_host: str = "", public_url: str = "") -> list[dict[str, Any]]:
     """Ordered list of {url, kind, label, primary}; the first entry is the one to show in a QR code.
 
@@ -120,8 +130,13 @@ async def access_urls(port: int, device_host: str = "", public_url: str = "") ->
         if ipaddress.ip_address(ip) in _TAILSCALE_NET:
             tailscale.append(ip)
         elif ip != home:
+            # A PC on cable and Wi-Fi is on two networks, and phones may be on either. Virtual adapters (Hyper-V, WSL,
+            # Docker, VirtualBox) make this PC the gateway, so its address there ends in .1.
             private = ipaddress.ip_address(ip).is_private
-            add(f"http://{ip}:{port}", "other", "Other network adapter" if private else "Public address")
+            if private and not ip.endswith(".1"):
+                add(f"http://{ip}:{port}", "lan", "This PC's other network · try it if the first address doesn't open")
+            else:
+                add(f"http://{ip}:{port}", "other", "Virtual network adapter" if private else "Public address")
     for ip in tailscale:
         add(f"http://{ip}:{port}", "tailscale", "Tailscale (away from home)")
     ts_name = await _tailscale_name()

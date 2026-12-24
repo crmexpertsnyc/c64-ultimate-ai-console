@@ -23,6 +23,7 @@ from urllib.parse import unquote, urlparse
 import httpx
 from sqlalchemy import select
 
+from app.library.media import p00_extract_prg
 from app.library.scanner import scan_root
 from app.library.titles import tidy_title, title_key
 from app.models.db import Game, Media
@@ -61,7 +62,14 @@ class ImportService:
                            url: str | None = None) -> int:
         name = Path(filename or "game").name
         ext = name.rsplit(".", 1)[-1].lower() if "." in name else ""
-        if ext not in IMPORT_EXT:
+        if re.fullmatch(r"p\d\d", ext):
+            try:
+                c64_name, _ = p00_extract_prg(data)
+            except ValueError as exc:
+                raise ImportError_(f"“{name}” is {exc}" if "not a" in str(exc) else str(exc)) from exc
+            if not title and len(Path(name).stem) <= 8:     # PC64's shortened file name: use the real one
+                title = c64_name.capitalize() or None
+        elif ext not in IMPORT_EXT:
             raise ImportError_(f"“{name}” is not a C64 file the console can play "
                                f"({', '.join(sorted(IMPORT_EXT))})")
         if not data:

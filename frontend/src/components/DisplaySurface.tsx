@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
+import { canCaptureMouse, useMouseCapture } from '../hooks/useMouseCapture'
 import { api, errorMessage } from '../services/api'
 import { useToast } from './Toasts'
 import { VideoCanvas } from './VideoCanvas'
@@ -10,7 +11,7 @@ import type { VideoStats } from './VideoCanvas'
  * seconds without mouse/touch activity. 📷 saves a pixel-perfect PNG (captured on the server from
  * the raw C64 frame). Press S for a screenshot and F for fullscreen while the picture has focus.
  */
-export function DisplaySurface({ videoKey, onStats, fallback, onFallback, gameId, title, extraControls }: {
+export function DisplaySurface({ videoKey, onStats, fallback, onFallback, gameId, title, extraControls, mouse = false }: {
   videoKey: number
   onStats?: (s: VideoStats) => void
   fallback: boolean
@@ -18,6 +19,8 @@ export function DisplaySurface({ videoKey, onStats, fallback, onFallback, gameId
   gameId?: number | null
   title?: string | null
   extraControls?: ReactNode
+  /** The C64 accepts a mouse: offer to use this computer's mouse on it. */
+  mouse?: boolean
 }) {
   const wrapRef = useRef<HTMLDivElement>(null)
   const [full, setFull] = useState(false)
@@ -26,6 +29,15 @@ export function DisplaySurface({ videoKey, onStats, fallback, onFallback, gameId
   const [busy, setBusy] = useState(false)
   const toast = useToast()
   const idleTimer = useRef<number | undefined>(undefined)
+
+  // One C64 pixel per step: the C64's pointer keeps pace with the hand at any picture size (384 = picture width).
+  const { captured, capture } = useMouseCapture(wrapRef, () => {
+    const box = wrapRef.current?.querySelector('.video')?.getBoundingClientRect()
+    return box?.width ? 384 / Math.min(box.width, box.height * 384 / 272) : 0.5
+  })
+  const grabMouse = async () => {
+    if (!(await capture())) toast('The browser did not hand over the mouse. Wait a second and try again.', 'error')
+  }
 
   const wake = useCallback(() => {
     setIdle(false)
@@ -44,6 +56,7 @@ export function DisplaySurface({ videoKey, onStats, fallback, onFallback, gameId
   }, [wake])
 
   const toggleFull = async () => {
+    if (document.pointerLockElement === wrapRef.current) return   // a double-click for the C64
     const el = wrapRef.current
     if (!el) return
     try {
@@ -88,9 +101,12 @@ export function DisplaySurface({ videoKey, onStats, fallback, onFallback, gameId
       {fallback
         ? <img className="video" src={`/api/streams/video.mjpeg?t=${videoKey}`} alt="C64 display" />
         : <VideoCanvas key={videoKey} onStats={onStats} onError={onFallback} />}
+      {captured && <div className="surface-hint">🖱 Your mouse is on the C64 · Esc gives it back</div>}
       {flash && <div className="shutter" />}
       <div className="surface-controls" onDoubleClick={(e) => e.stopPropagation()}>
         {extraControls}
+        {mouse && canCaptureMouse && <button className="surface-btn" onClick={grabMouse} title="Use my mouse on the C64 (Esc gives it back)"
+          aria-label="Use my mouse on the C64">🖱</button>}
         <button className="surface-btn" onClick={shoot} disabled={busy} title="Screenshot (S)" aria-label="Take screenshot">📷</button>
         <button className="surface-btn" onClick={toggleFull} title={full ? 'Exit TV mode (Esc)' : 'TV mode (F)'}
           aria-label={full ? 'Exit fullscreen' : 'Fullscreen'}>{full ? '🗗' : '⛶'}</button>

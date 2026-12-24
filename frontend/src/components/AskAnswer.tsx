@@ -6,6 +6,7 @@ import { PlayChoice } from './PlayChoice'
 import { ElsewhereLinks } from './Elsewhere'
 import type { ElsewhereResult } from './Elsewhere'
 import { useToast } from './Toasts'
+import { modelName, money } from '../services/money'
 
 export interface AskGame {
   title: string
@@ -23,7 +24,10 @@ export interface AskResult {
   sources: { n: number; title: string; url: string }[]
   webSearch: boolean
   searchNote: string | null
+  searchEngine: 'brave' | 'claude' | null
   model: string | null
+  /** Estimated from list prices; null when the model isn't billed here. */
+  cost: { usd: number; aiUsd: number; searchUsd: number; claudeSearches: number; braveSearches: number; complete: boolean } | null
 }
 
 // Inline formatting from the model's plain text: **bold** and [n] source references. Rendered as React
@@ -58,6 +62,16 @@ function Formatted({ text, sources }: { text: string; sources: AskResult['source
   }
   flush()
   return <div className="ask-text">{blocks}</div>
+}
+
+function CostLine({ cost }: { cost: NonNullable<AskResult['cost']> }) {
+  const n = cost.claudeSearches + cost.braveSearches
+  return (
+    <div className="cost-line">
+      <strong>💰 This answer cost about {money(cost.usd)}{cost.complete ? '' : ' or more'}</strong>
+      <span className="muted small">Claude {money(cost.aiUsd)}{n > 0 && ` + ${n} web search${n === 1 ? '' : 'es'} ${money(cost.searchUsd)}`}</span>
+    </div>
+  )
 }
 
 /** An Ask answer: text with citations, sources, and every named game with 📺 / 💻 play buttons. */
@@ -110,10 +124,11 @@ export function AskAnswer({ result }: { result: AskResult }) {
           ))}
         </div>
       )}
+      {result.cost && <CostLine cost={result.cost} />}
       <div className="muted small">
-        {result.webSearch ? '🔎 Web search (Brave) + ' : ''}🤖 {result.model || 'AI'}
+        {result.webSearch ? `🔎 Web search (${result.searchEngine === 'claude' ? 'Claude' : 'Brave'}) + ` : ''}🤖 {result.model ? modelName(result.model) : 'AI'}
         {result.searchNote ? ` · web search skipped: ${result.searchNote}` : ''}
-        {!result.webSearch && !result.searchNote ? ' · from the model’s own knowledge (add a Brave key in Settings for web search)' : ''}
+        {!result.webSearch && !result.searchNote ? ' · from the model’s own knowledge (choose a web search under Settings → AI assistant)' : ''}
       </div>
     </div>
   )

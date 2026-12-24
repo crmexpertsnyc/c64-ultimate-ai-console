@@ -56,8 +56,8 @@ export function ShareAccessPanel({ compact = false }: { compact?: boolean }) {
     <div className={`share ${compact ? 'share-compact' : ''}`}>
       {info.localOnly && (
         <div className="banner banner-warn small">
-          The console is set to <code>WEB_HOST=127.0.0.1</code>, so other devices cannot connect. Set
-          <code> WEB_HOST=0.0.0.0</code> in <code>.env</code> and restart it.
+          ⚠ The console was started for this computer only, so other devices can't connect. Restart it with
+          <code> --host 0.0.0.0</code>, or use <code>scripts\install-autostart.ps1</code>, which always lets other devices in.
         </div>
       )}
       <div className="share-main">
@@ -101,6 +101,9 @@ export function ShareAccessPanel({ compact = false }: { compact?: boolean }) {
         <summary>It doesn't open on my phone</summary>
         <ul>
           <li>Check the phone is on your <b>home Wi-Fi</b>, not mobile data or a guest network.</li>
+          {useful.filter((u) => u.kind === 'lan').length > 1 && (
+            <li>This PC is on <b>more than one network</b> (cable and Wi-Fi). Try each 🏠 address: only the one on the same network as the phone opens.</li>
+          )}
           <li>Type <code>http://</code> — not <code>https://</code> — and include <code>:{info.port}</code>.</li>
           <li>On this PC, Windows must treat the network as <b>Private</b> and allow Python through the firewall
             (Windows asks the first time the console starts — choose Allow).</li>

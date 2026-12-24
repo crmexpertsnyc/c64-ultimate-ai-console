@@ -8,8 +8,10 @@ import { useToast } from '../components/Toasts'
 import { LatencyReadout } from '../components/VideoCanvas'
 import type { VideoStats } from '../components/VideoCanvas'
 import { Joystick } from '../controllers/Joystick'
+import { SoftPatchCard } from '../components/SoftPatchCard'
 import { RealAssist } from '../components/RealAssist'
 import { Keyboard } from '../controllers/Keyboard'
+import { MousePad } from '../controllers/MousePad'
 import { useLive } from '../hooks/useLive'
 import { api, errorMessage } from '../services/api'
 import { PcmPlayer, setSoundPreferred, soundPreferred } from '../services/pcmPlayer'
@@ -28,6 +30,7 @@ export function StreamPage() {
   // On-screen controls only make sense when input can actually reach the C64.
   const canKeyboard = !!status?.connected && status?.inputMode === 'rest'
   const canJoystick = !!status?.connected && !!status?.input?.joystickSupported
+  const canMouse = !!status?.connected && !!status?.input?.mouseSupported
   const viaBridge = status?.input?.joystickVia === 'bridge'
   const canControl = canKeyboard || canJoystick
   const canTelnet = !!status?.connected && !simulated && !!caps?.usable.telnet
@@ -37,6 +40,8 @@ export function StreamPage() {
   const [audioOn, setAudioOn] = useState(false)
   const [soundBlocked, setSoundBlocked] = useState(false)
   const [showMenu, setShowMenu] = useState(false)
+  const [showPad, setShowPad] = useState(false)
+  const [showPatch, setShowPatch] = useState(false)
   const [showLatency, setShowLatency] = useState(() => {
     try { return localStorage.getItem('c64.display.latency') === 'on' } catch { return false }
   })
@@ -151,10 +156,28 @@ export function StreamPage() {
               ⏱ Latency
             </button>
           )}
+          {canVideo && canKeyboard && (
+            <button className="btn" onClick={() => navigate('/desktop')}
+              title="Fill the screen with your C64 and use this computer's mouse and keyboard on it (GEOS, C64 OS, paint programs)">
+              🖥 Desktop
+            </button>
+          )}
+          {canMouse && (
+            <button className={`btn ${showPad ? 'btn-primary' : ''}`} onClick={() => setShowPad((v) => !v)} aria-pressed={showPad}
+              title="Trackpad for the C64's mouse, under the picture (GEOS, C64 OS, mouse games)">
+              🖱 Trackpad
+            </button>
+          )}
           {canTelnet && (
             <button className={`btn ${showMenu ? 'btn-primary' : ''}`} onClick={() => setShowMenu((v) => !v)}
               title="Browse, mount and run files with the Ultimate's own menu">
               ☰ Ultimate menu
+            </button>
+          )}
+          {status?.connected && (
+            <button className={`btn ${showPatch ? 'btn-primary' : 'btn-ghost'}`} onClick={() => setShowPatch((v) => !v)} aria-pressed={showPatch}
+              title="Try the unofficial Spiffy-style firmware from memory (switching the C64 off and on removes it)">
+              🧩 Spiffy
             </button>
           )}
           <button className="btn btn-ghost" disabled={!canVideo}
@@ -168,9 +191,10 @@ export function StreamPage() {
         <div className="banner banner-warn">This device did not report the stream API. Video/audio streaming is only available on Ultimate 64-class hardware.</div>
       )}
 
+      {showPatch && <SoftPatchCard onClose={() => setShowPatch(false)} />}
       {recentJob && <LaunchProgress job={recentJob} />}
       {canVideo && <LivePanel />}
-      <RealAssist connected={!!status?.connected} />
+      <RealAssist connected={!!status?.connected} readsCloseMenu={!simulated && !caps?.usable.menuScreen} />
       {showLatency && videoOn && !mjpegFallback && <Card title="Display latency"><LatencyReadout stats={stats} /></Card>}
 
       <div className={showMenu ? 'display-with-menu' : ''}>
@@ -184,11 +208,13 @@ export function StreamPage() {
           {!status ? <div className="center"><Spinner /></div>
             : videoOn && canVideo
               ? <DisplaySurface videoKey={videoKey} onStats={setStats} fallback={mjpegFallback}
-                  onFallback={() => setMjpegFallback(true)} gameId={session?.gameId} title={session?.title} />
+                  onFallback={() => setMjpegFallback(true)} gameId={session?.gameId} title={session?.title} mouse={canMouse} />
               : <Empty>{canVideo ? 'Video is off.' : 'Video is not available.'}</Empty>}
         </Card>
         {showMenu && canTelnet && <Card title="Ultimate menu"><Suspense fallback={<Spinner />}><RemoteMenu /></Suspense></Card>}
       </div>
+
+      {canMouse && showPad && <Card title="Mouse"><MousePad /></Card>}
 
       {canControl ? (
         <div className={canKeyboard ? 'play-controls' : ''}>

@@ -1,13 +1,13 @@
 {
   "name": "c64-ai-console-frontend",
   "private": true,
-  "version": "0.5.0",
+  "version": "0.6.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build",
     "lint": "eslint .",
-    "test": "node --test tests/petscii.test.ts",
+    "test": "node --test tests/petscii.test.ts tests/c64Keys.test.ts tests/mouse.test.ts tests/gamepadMap.test.ts tests/store.test.ts tests/directory.test.ts",
     "typecheck": "tsc -b --noEmit",
     "preview": "vite preview",
     "predev": "node scripts/copy-emulator.mjs",

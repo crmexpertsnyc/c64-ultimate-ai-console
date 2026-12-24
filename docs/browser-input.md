@@ -24,6 +24,13 @@ Files: `frontend/public/emulator/play.html` (the player, input delivery, screen 
 | Type ⇄ Play | Ctrl+Alt+G | — |
 | Leave the game | Shift+Esc · ← Back | — |
 
+**USB joysticks and adapters.** Browsers give these no standard button order (`mapping: ""`), often with the D-pad on
+axis 9. `public/emulator/gamepad-map.js`, loaded by the console and the player, turns them into standard pads: hat and
+stick become the D-pad, and the four main buttons all fire. The app listens to every connected controller, since
+adapters often show up as two. **Controller → 🎮 PC joystick test** shows live what arrives. Two local fixes in EmulatorJS
+(marked "C64 console fix") must be kept when it is updated: pads are looked up by the browser's index, and an error no
+longer stops the gamepad loop.
+
 **Plain Esc no longer sends RUN/STOP.** Esc is the browser's own key (it leaves full screen and closes
 browser popups, and no page can stop that in full screen), so a game that needs RUN/STOP to start would
 fight with the browser. Plain Esc now stays with the browser; the first time you press it the console says

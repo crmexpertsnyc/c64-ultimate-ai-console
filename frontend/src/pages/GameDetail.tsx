@@ -15,7 +15,7 @@ import { MagazineReviewsCard } from '../components/MagazineReviewsCard'
 import { GearSuggestions } from '../components/GearSuggestions'
 import { PlayChoice, canPlayInBrowser } from '../components/PlayChoice'
 
-const METHODS = ['auto', 'run_prg', 'load_prg', 'run_crt', 'mount_and_load', 'mount_only', 'dma_first_prg', 't64_extract', 'sid', 'mod']
+const METHODS = ['auto', 'run_prg', 'load_prg', 'run_crt', 'mount_and_load', 'mount_only', 'dma_first_prg', 't64_extract', 'p00_extract', 'sid', 'mod']
 
 export function GameDetail() {
   const { id } = useParams()

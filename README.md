@@ -5,8 +5,9 @@ Turn a **Commodore 64 Ultimate** into a remotely controlled, AI‑assisted game 
 validated intent and calls the right **documented** Ultimate REST endpoints.
 
 * Runs on Windows, Linux, macOS or a DGX Spark; talks to the Ultimate over your LAN.
-* Uses only documented interfaces (REST, FTP read, TCP probes, UDP streams). **Never** flashes firmware,
-  touches FPGA images, runs firmware updates, or deletes/renames your files.
+* Uses only documented interfaces (REST, FTP, TCP probes, UDP streams). **Never** flashes firmware,
+  touches FPGA images, runs firmware updates, or deletes/renames your files. If you ask, it copies the unofficial
+  Spiffy-style SoftPatch to the C64's memory folder; you start it yourself, and a power cycle removes it.
 * Detects what *your* firmware supports by probing — works on Commodore firmware 1.1.0 / Spiffy and on
   newer firmware with `machine:input` and `machine:menu_screen`.
 * Works without any AI. Optional LLMs (vLLM, Ollama, OpenWebUI, OpenAI‑compatible, Anthropic) only produce
@@ -42,8 +43,8 @@ cp .env.example .env        # set C64_ULTIMATE_HOST, LIBRARY_HOST_PATH
 docker compose up -d --build
 ```
 
-Open `http://<this-machine>:8064`. The **Setup Wizard** asks for the Ultimate’s IP, whether a network
-password is set, tests the connection, shows firmware and capabilities, then scans your games.
+Open `http://<this-machine>:8064`. The **Setup Wizard** finds the Ultimate on your network (or asks
+for its IP; in Docker’s bridge network it can’t search your home network), asks whether a network password is set, tests the connection, shows firmware and capabilities, then scans your games.
 
 * Games: `LIBRARY_HOST_PATH` (host folder) is mounted **read-only** at `/games`; add `/games` in the wizard.
 * Data (SQLite DB, `settings.json`, downloads) persists in `./data`.
@@ -70,8 +71,8 @@ The backend serves the built UI from `frontend/dist`. For UI development run `np
 ### Try it without hardware
 
 ```bash
-SIMULATE_C64=true uvicorn app.main:app --port 8064            # modern firmware
-SIMULATE_C64=true SIMULATE_PROFILE=legacy uvicorn app.main:app  # Commodore 1.1.0 / Spiffy behaviour
+SIMULATE_C64=true uvicorn app.main:app --host 0.0.0.0 --port 8064            # modern firmware
+SIMULATE_C64=true SIMULATE_PROFILE=legacy uvicorn app.main:app --host 0.0.0.0 --port 8064  # Commodore 1.1.0 / Spiffy behaviour
 ```
 
 Or pick **Try simulation mode** in the wizard. The simulator implements the REST routes, a small BASIC
@@ -92,7 +93,7 @@ UI edits are stored in `DATA_DIR/settings.json` (created with owner‑only permi
 | `C64_ULTIMATE_PASSWORD` | Network password → `X-Password` header; redacted from logs, UI and audit |
 | `SIMULATE_C64`, `SIMULATE_PROFILE` | Simulation mode (`modern` / `legacy`) |
 | `LIBRARY_PATHS` | Game folders (`;`‑separated); local paths, mounted shares or UNC paths |
-| `AI_PROVIDER`, `AI_BASE_URL`, `AI_MODEL`, `AI_API_KEY` | Optional LLM (`none` default) |
+| `AI_PROVIDER`, `AI_BASE_URL`, `AI_MODEL`, `AI_API_KEY` | Claude by default (needs an API key; `none` = AI off) |
 | `STREAM_TARGET_HOST` | Where the Ultimate sends UDP video/audio (auto‑detected) |
 | `VISION_ENABLED` + limits | Experimental AI vision control (off) |
 | `DATABASE_URL` | SQLite by default; PostgreSQL via `postgresql+psycopg://…` + `pip install ".[postgres]"` |
@@ -105,9 +106,11 @@ UI edits are stored in `DATA_DIR/settings.json` (created with owner‑only permi
 * **Catalog** — search the Assembly64 online catalog (Gamebase64, OneLoad64, CSDB, HVSC …) and play or
   add titles; “Play <title>” uses it automatically when a title isn't in your library
   (needs `ASSEMBLY64_CLIENT_ID`, see [docs/assembly64.md](docs/assembly64.md)).
-* **Library** — search, favorites, recently played, format/publisher/year/genre/players/port filters,
+* **Library** — PC64 files (.p00) under their real C64 names; search, favorites, recently played, format/publisher/year/genre/players/port filters,
   cover art (URL per title, or a generated tile). Title pages have Play, Mount, disk selector, Favorite,
   metadata editing and the disk directory.
+* **Mouse** — firmware 1.2.1+: use your phone as a trackpad, or 🖱 on the live picture to use your own mouse on the C64.
+* **Desktop** — C64 Screen → 🖥 Desktop: the C64 fills your screen and your mouse and keyboard work on it (GEOS, C64 OS, paint programs).
 * **Controller** — joystick (true press/release, port 1/2, optional arrow keys + space), full C64 keyboard
   with latching SHIFT/C=/CTRL and hold‑to‑hold keys, text typing. **RELEASE ALL** is always in the top bar.
 * **Menu** — the Ultimate's own menu over Telnet in a browser terminal (works on current C64U firmware);
@@ -151,7 +154,7 @@ POST /api/intent                GET  /api/current-session      WS   /ws  (live e
 
 Send `X-C64-Source: <ui|api|mcp>` to label audit entries. See [docs/api.md](docs/api.md).
 
-**AI agents (MCP):** the console serves an MCP endpoint at `http://<host>:8064/mcp` with 23 safe tools
+**AI agents (MCP):** the console serves an MCP endpoint at `http://<host>:8064/mcp` with 24 safe tools
 (play, search, see the screen, disks, record…). **Settings → Connect AI agents** gives copy‑ready setup for
 Claude Code, Claude Desktop, VS Code, Cursor and MCP Inspector; full guide in [docs/mcp.md](docs/mcp.md).
 

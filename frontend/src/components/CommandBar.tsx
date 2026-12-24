@@ -1,8 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
-import { useLocation, useNavigate } from 'react-router-dom'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { api, errorMessage } from '../services/api'
 import type { CatalogItem, CommandResult } from '../shared/types'
 import { Modal } from './common'
+import type { AiCosts } from '../services/api'
+import { modelName, money } from '../services/money'
 import { AskAnswer } from './AskAnswer'
 import type { AskResult } from './AskAnswer'
 
@@ -19,6 +21,8 @@ export function CommandBar({ context = {}, compact = false }: { context?: Record
   // 💬 Ask: everything typed is a question (commands still work in the normal mode, where questions are
   // recognised automatically too).
   const [askMode, setAskMode] = useState(false)
+  const [costs, setCosts] = useState<AiCosts | null>(null)
+  useEffect(() => { if (!busy) api.aiCosts().then(setCosts).catch(() => {}) }, [busy])
   const inputRef = useRef<HTMLInputElement>(null)
   const navigate = useNavigate()
   const location = useLocation()
@@ -108,6 +112,13 @@ export function CommandBar({ context = {}, compact = false }: { context?: Record
         )}
         <button className="btn btn-primary" disabled={busy || !text.trim()}>{busy ? '…' : 'Go'}</button>
       </form>
+      {costs?.perQuestion != null && (askMode || !compact) && (
+        <div className="cost-line">
+          <strong>💰 Each question costs about {money(costs.perQuestion)}</strong>
+          <span className="muted small">{modelName(costs.model)}{costs.engine === 'off' ? ', no web search' : ` + ${costs.engine === 'claude' ? 'Claude' : 'Brave'} web search`}
+            {' · '}this month: about {money(costs.month.usd)} · <Link to="/settings#ai">Change</Link></span>
+        </div>
+      )}
       {!compact && (
         <div className="chips">
           {EXAMPLES.map((ex) => <button key={ex} className="chip" onClick={() => run(ex)}>{ex}</button>)}

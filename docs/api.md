@@ -24,6 +24,11 @@ Conventions
 | POST | `/api/device/type` | `{"text": "LIST", "press_return": true}` |
 | POST | `/api/device/joystick` | `{"inputs": ["up","fire"], "port": 2, "transition": "press"}` |
 | POST | `/api/device/joystick/port` | `{"port": 1}` default port |
+| POST | `/api/device/mouse` | `{"dx": 40, "dy": -8, "button": "left", "transition": "tap", "wheel": 0}`: relative move, then button, then wheel (firmware 1.2.1+); live: `WS /ws/mouse` `{"ops": [["move", 3, -1], ["press", "left"]]}` |
+| GET | `/api/ai/costs` | estimated cost of a question for each web search and model, and this month's spending |
+| GET | `/api/softpatch` | can the unofficial prkl SoftPatch be tried here, or is it running? |
+| POST | `/api/softpatch/copy` | `{"confirm": true}`: download, verify, copy to `/Temp`; never started from here |
+| WS | `/ws/keyboard` | `{"key": "commodore+c"}`: what is held from now on, `""` for nothing; released when the socket closes (firmware 1.2.0+) |
 | POST | `/api/device/release-all` | emergency release |
 | GET | `/api/device/drives` | drive list |
 | POST | `/api/device/drives/{a}/mount` | `{"path": "/Usb0/x.d64", "storage": "device"}` or a local path with `"storage": "local"` (uploaded read‑only) |
@@ -47,7 +52,7 @@ Conventions
 | POST | `/api/session/disk/{n}` · `/api/session/next-disk` · `/api/session/previous-disk` | |
 | GET | `/api/jobs` · `/api/jobs/{id}` | launch jobs with steps |
 
-Launch methods: `auto, run_prg, load_prg, run_crt, mount_and_load, mount_only, dma_first_prg, t64_extract, sid, mod`.
+Launch methods: `auto, run_prg, load_prg, run_crt, mount_and_load, mount_only, dma_first_prg, t64_extract, p00_extract, sid, mod`.
 
 ## Commands
 
@@ -61,6 +66,7 @@ Launch methods: `auto, run_prg, load_prg, run_crt, mount_and_load, mount_only, d
 ## Other
 
 `GET /api/audit`, `GET /api/troubleshooting`, `GET|PUT /api/settings`, `POST /api/setup/test-connection`,
+`POST /api/setup/find` (looks for Ultimates on this computer's own private /24 networks, read-only),
 `GET /api/ai`, `POST /api/ai/test`, `GET /api/streams`, `POST /api/streams/{video|audio}/{start|stop}`,
 `GET /api/streams/video.mjpeg`, `GET /api/streams/video/frame.jpg`, `WS /ws/audio`,
 `/api/assembly64/*`, `/api/vision*`, `GET /api/fs/dirs`.

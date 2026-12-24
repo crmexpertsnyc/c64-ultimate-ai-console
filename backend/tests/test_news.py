@@ -1,6 +1,9 @@
 # ruff: noqa: E501  (sample feeds are kept as the sites send them)
 import asyncio
 import json
+import re
+from datetime import UTC, datetime, timedelta
+from email.utils import format_datetime, parsedate_to_datetime
 
 import pytest
 from test_ask import FakeModel
@@ -62,16 +65,23 @@ def test_parsing_the_feeds():
         parse_rss('<?xml version="1.0"?><!DOCTYPE x [<!ENTITY a "aaaa">]><rss/>', "news")
 
 
+def _recent(feed):
+    """The sample feeds carry fixed dates, but the app drops old items: move them so "today" is the day after the newest."""
+    shift = timedelta(days=(datetime.now(UTC).date() - datetime(2026, 10, 4).date()).days)
+    feed = re.sub(r"(?<=<pubDate>)[^<]+", lambda m: format_datetime(parsedate_to_datetime(m[0]) + shift), feed)
+    return re.sub(r"(?<=<published>)[^<]+", lambda m: (datetime.fromisoformat(m[0]) + shift).isoformat(), feed)
+
+
 def _fake_fetch(fail=()):
     async def fetch(url):
         if any(f in url for f in fail):
             raise OSError("offline")
         if "csdb" in url:
-            return CSDB
+            return _recent(CSDB)
         if "itch.io" in url:
-            return ITCH
+            return _recent(ITCH)
         if "youtube" in url:
-            return YT
+            return _recent(YT)
         return "<rss><channel></channel></rss>"
     return fetch
 
@@ -120,6 +130,41 @@ def test_adding_a_new_release_to_the_library(app_client, monkeypatch):
         assert c.get("/api/news", params={"q": "Fruit"}).json()["items"][0]["gameId"] == gid
         r = c.post(f"/api/news/{items['Leet or Just a Lamer? (16MB REU x3)']['id']}/add")
         assert r.status_code == 409
+
+
+def test_itch_popular_list_ranks_releases_from_every_country(app_client):
+    """itch.io's worldwide "new & popular" order counts, for its own feed and the publishers' itch.io pages."""
+    assert raw_score("itch", {"rank": 1}) > raw_score("itch", {"rank": 20}) > raw_score("itch", {"ratings": 0})
+    assert raw_score("psytronik", {"ratings": 5, "stars": 4.5}) == raw_score("itch", {"ratings": 5, "stars": 4.5})
+    with app_client() as c:
+        svc = c.app.state.container.news
+        popular = {"on": True}
+
+        async def fetch(url):
+            if "itch.io" in url and ("new-and-popular" not in url or popular["on"]):
+                return _recent(ITCH)
+            return "<rss><channel></channel></rss>"
+        svc._fetch = fetch
+        c.post("/api/news/refresh")
+        [item] = c.get("/api/news", params={"kind": "release", "q": "Sram"}).json()["items"]   # once, though three lists have it
+        assert item["stats"]["rank"] == 1
+        popular["on"] = False                                                                  # dropped off the list
+        c.post("/api/news/refresh")
+        assert not (c.get("/api/news", params={"kind": "release", "q": "Sram"}).json()["items"][0]["stats"] or {}).get("rank")
+
+
+def test_general_retro_sites_only_give_commodore_stories(app_client):
+    with app_client() as c:
+        async def fetch(url):
+            if "commodorespain" in url:
+                return _recent("""<rss><channel><item><title>Nuevo juego para Commodore 64</title><link>https://e.example/1</link><guid>1</guid><pubDate>Sat, 03 Oct 2026 00:00:00 +0200</pubDate></item>
+<item><title>Spectrum Next</title><link>https://e.example/2</link><guid>2</guid><pubDate>Sat, 03 Oct 2026 00:00:00 +0200</pubDate></item></channel></rss>""")
+            return "<rss><channel></channel></rss>"
+        c.app.state.container.news._fetch = fetch
+        c.post("/api/news/refresh")
+        r = c.get("/api/news", params={"kind": "news"}).json()
+        assert [i["title"] for i in r["items"]] == ["Nuevo juego para Commodore 64"]
+        assert {f.get("country") for f in r["state"]["feeds"]} >= {"Spain", "Italy", "Germany", "Canada", "United Kingdom"}
 
 
 def test_weekly_digest(app_client):
@@ -181,6 +226,7 @@ def test_sorting_releases_by_popularity_and_trend(app_client):
                 return ITCH_PAGE
             return await _fake_fetch()(url)
         svc._fetch = fetch
+        svc.start_stats = lambda: None              # no background reader racing the counts below
         c.post("/api/news/refresh")
         assert asyncio.run(svc.update_stats(gap=0)) == 5                    # 4 CSDb + 1 itch.io pages
         assert asyncio.run(svc.update_stats(gap=0)) == 0                    # fresh: not read again yet
@@ -189,7 +235,7 @@ def test_sorting_releases_by_popularity_and_trend(app_client):
         assert csdb == ["Fruit RSI +2D", "Ithaka [2sid]", "Party Demo", "Leet or Just a Lamer? (16MB REU x3)"]
         assert top[0]["popularity"] >= 80 and top[0]["stats"]["votes"] == 129
         sram = next(i for i in top if i["title"] == "Sram 64")
-        assert sram["popularity"] == 50.0 and sram["stats"] == {"ratings": 67, "stars": 4.9}   # alone in its source
+        assert sram["popularity"] == 50.0 and sram["stats"] == {"ratings": 67, "stars": 4.9, "rank": 1}   # alone in its source
         trending = c.get("/api/news", params={"kind": "release", "sort": "trending"}).json()["items"]
         assert all(i["trend"] is not None for i in trending[:5])
         newest = c.get("/api/news", params={"kind": "release"}).json()["items"]

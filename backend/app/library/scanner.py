@@ -23,12 +23,14 @@ from sqlalchemy.orm import Session
 
 from app.models.db import Game, LibraryRoot, Media
 
-from .media import DiskImage, crt_header, mod_header, sid_header, t64_entries
+from .media import DiskImage, crt_header, mod_header, p00_extract_prg, sid_header, t64_entries
 
 log = logging.getLogger("c64.library.scanner")
 
 EXTENSIONS = {".d64": "d64", ".d71": "d71", ".d81": "d81", ".g64": "g64", ".g71": "g71", ".prg": "prg",
-              ".crt": "crt", ".sid": "sid", ".mod": "mod", ".t64": "t64"}
+              ".crt": "crt", ".sid": "sid", ".mod": "mod", ".t64": "t64",
+              # PC64 numbers programs whose shortened names collide: GAME.P00, GAME.P01 … are different programs.
+              **{f".p{n:02d}": "p00" for n in range(100)}}
 DISK_FORMATS = {"d64", "d71", "d81", "g64", "g71"}
 CATEGORY_BY_FORMAT = {"sid": "music", "mod": "music"}
 MAX_PARSE_BYTES = 2 * 1024 * 1024
@@ -43,6 +45,7 @@ _DISK_RE = re.compile(
 )
 _YEAR_RE = re.compile(r"\((19[78]\d|20[0-2]\d)\)")
 _PAREN_RE = re.compile(r"\(([^()]*)\)")
+_ROMAN = {"ii", "iii", "iv", "vi", "vii", "viii", "ix"}      # "BOULDER DASH II"
 _BRACKET_RE = re.compile(r"\[[^\]]*\]")
 
 
@@ -104,7 +107,8 @@ def parse_filename(filename: str) -> ParsedName:
     if m_article:
         title = f"{m_article.group(2).capitalize()} {m_article.group(1)}"
     if title.isupper() or title.islower():
-        title = " ".join(w.capitalize() if len(w) > 2 or i == 0 else w for i, w in enumerate(title.lower().split()))
+        title = " ".join(w.upper() if i and w in _ROMAN else w.capitalize() if len(w) > 2 or i == 0 else w
+                         for i, w in enumerate(title.lower().split()))
     return ParsedName(title=title or Path(filename).stem, normalized=normalize_key(title or stem),
                       disk_number=disk_number, disk_total=disk_total, disk_label=disk_label,
                       year=year, publisher=publisher, tags=tags)
@@ -149,6 +153,9 @@ def inspect_file(path: Path, fmt: str) -> dict:
             return mod_header(data)
         if fmt == "t64":
             return {"entries": [{"name": e["name"], "start": e["start"]} for e in t64_entries(data)[:32]]}
+        if fmt == "p00":
+            name, prg = p00_extract_prg(data)
+            return {"c64Name": name, "loadAddress": f"${prg[0] | (prg[1] << 8):04X}", "size": len(prg)}
         if fmt == "prg" and len(data) >= 2:
             return {"loadAddress": f"${data[0] | (data[1] << 8):04X}", "size": len(data)}
     except (OSError, ValueError, IndexError) as exc:
@@ -198,8 +205,12 @@ def scan_root(session: Session, root_path: str, progress=None) -> ScanResult:  #
             continue
         parsed = parse_filename(path.name)
         info = inspect_file(path, fmt)
+        if fmt == "p00":
+            if info.get("parseError") and not media:
+                continue                            # e.g. a part of a split archive (.p01), not a C64 program
+            parsed = _p00_name(path, parsed, info)
         family = "disk" if fmt in DISK_FORMATS else fmt
-        group_key = f"{path.parent}|{parsed.normalized}|{family}"
+        group_key = f"{path.parent}|{path.name.lower() if fmt == 'p00' else parsed.normalized}|{family}"
         if media:
             media.size, media.mtime, media.missing, media.info = st.st_size, st.st_mtime, False, info
             result.media_updated += 1
@@ -216,7 +227,7 @@ def scan_root(session: Session, root_path: str, progress=None) -> ScanResult:  #
                 year=parsed.year or _year_from(info.get("released")),
                 category=CATEGORY_BY_FORMAT.get(fmt, "game"), format=fmt, tags=parsed.tags,
                 source_root=str(root), num_disks=0,
-                joystick_port=2 if fmt in DISK_FORMATS | {"prg", "crt", "t64"} else None,
+                joystick_port=2 if fmt in DISK_FORMATS | {"prg", "crt", "t64", "p00"} else None,
                 media=[],
             )
             session.add(game)
@@ -239,6 +250,17 @@ def scan_root(session: Session, root_path: str, progress=None) -> ScanResult:  #
     root_row.last_error = "; ".join(result.errors[:5]) or None
     session.commit()
     return result
+
+
+def _p00_name(path: Path, parsed: ParsedName, info: dict) -> ParsedName:
+    """PC64 squeezed names into 8 characters (BOULDERD.P00); the real one is in the header. Longer file names were
+    chosen by a person and say more, so they stay."""
+    if len(path.stem) <= 8:
+        name = re.sub(r'[/\\?*:"<>|]+', " ", info.get("c64Name") or "").strip()
+        if normalize_key(name):
+            parsed = parse_filename(name + ".p00")
+    parsed.disk_number, parsed.disk_total, parsed.disk_label = 1, None, None
+    return parsed
 
 
 def _year_from(text: str | None) -> int | None:

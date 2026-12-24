@@ -61,7 +61,7 @@ class LegacyStateError(Exception):
 
 @dataclass
 class HeldInput:
-    kind: str  # "keyboard" | "joystick"
+    kind: str  # "keyboard" | "joystick" | "mouse"
     inputs: tuple[str, ...]
     port: int | None
     since: float = field(default_factory=time.time)
@@ -124,6 +124,7 @@ class InputController:
             "joystickPort": self.joystick_port,
             "joystickSupported": self.joystick_via is not None,
             "joystickVia": self.joystick_via,
+            "mouseSupported": self.mouse_supported,
             "bridge": self.bridge.status() if self.bridge else None,
             "keyHoldSupported": self.mode == "rest",
             "held": [{"key": k, "kind": h.kind, "inputs": list(h.inputs), "port": h.port,
@@ -138,6 +139,10 @@ class InputController:
         if self.caps.supported("directJoystick"):
             return "rest"
         return None
+
+    @property
+    def mouse_supported(self) -> bool:
+        return self.mode == "rest" and self.caps.supported("directMouse")
 
     def _require_rest(self, what: str) -> None:
         if self.mode != "rest":
@@ -185,6 +190,24 @@ class InputController:
         async with self._lock:
             await self._send([{"kind": "keyboard", "inputs": list(keys), "transition": "release"}])
             self.held.pop(f"key:{key.lower()}", None)
+
+    async def set_keys(self, keys: tuple[str, ...]) -> None:
+        """Make exactly ``keys`` held by the live keyboard (empty = none). Other holds are left alone."""
+        self._require_rest("holding a key")
+        slot = "keys:live"
+        async with self._lock:
+            before = set(self.held[slot].inputs) if slot in self.held else set()
+            after = set(keys)
+            events = [{"kind": "keyboard", "inputs": sorted(part), "transition": transition}
+                      for part, transition in ((before - after, "release"), (after - before, "press")) if part]
+            if not events:
+                return
+            self.held[slot] = HeldInput("keyboard", tuple(sorted(before | after)), None)   # in case this is cut off
+            await self._send(events)
+            if after:
+                self.held[slot] = HeldInput("keyboard", tuple(sorted(after)), None)
+            else:
+                self.held.pop(slot, None)
 
     async def tap_key(self, key: str) -> None:
         if self.mode == "rest":
@@ -397,6 +420,27 @@ class InputController:
             await self._legacy_inject([ascii_to_petscii(key)])  # type: ignore[list-item]
             return
         raise InputUnsupported(f"key {key!r} is not available in legacy mode")
+
+    async def load_then_run(self, command: str) -> bool:
+        """Type a LOAD command and have BASIC run the program by itself when the load ends.
+
+        RETURN, R, U, N, RETURN go into the KERNAL keyboard buffer in one go, before the load starts. Nothing has
+        to be read from the C64 while the disk is busy: each read halts its CPU, and that cuts loads short.
+
+        Returns False when the buffer can't be used (another KERNAL): the load has started, RUN is up to the caller."""
+        await self.type_text(command)
+        try:
+            async with self._lock:
+                if (await self.verify_kernal_state())["pending"]:
+                    await self._wait_buffer_empty()
+                keys = b"\rRUN\r"
+                await self.client.write_memory(KBD_BUFFER, keys)
+                await self.client.write_memory(KBD_COUNT, bytes([len(keys)]))
+            return True
+        except LegacyStateError as exc:
+            log.info("cannot queue RUN: %s", exc)
+            await self.type_text("\r")
+            return False
 
     async def legacy_press_return(self) -> None:
         await self._legacy_inject([0x0D])

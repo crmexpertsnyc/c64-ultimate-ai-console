@@ -42,6 +42,7 @@ CAPABILITY_NAMES: dict[str, str] = {
     "menuScreen": "Ultimate menu screen read",
     "directKeyboard": "REST keyboard injection",
     "directJoystick": "REST joystick injection",
+    "directMouse": "REST mouse control",
     "legacyKeyboard": "Legacy keyboard (KERNAL buffer)",
     "memoryRead": "Memory read (DMA)",
     "memoryWrite": "Memory write (DMA)",
@@ -215,6 +216,18 @@ class CapabilityProber:
         matrix.set(name, state, f"{method} {path} → {evidence}")
         return state
 
+    async def _probe_mouse(self, m: CapabilityMatrix) -> None:
+        """Firmware that can drive a mouse lists it in the input state (added in C64 Ultimate 1.2.1)."""
+        try:
+            state = (await self.client.raw("GET", "/v1/machine:input", operation="probe.directMouse")).json()
+        except UltimateConnectionError as exc:
+            m.set("directMouse", "unknown", str(exc))
+            return
+        if isinstance(state, dict) and isinstance(state.get("mouse"), dict):
+            m.set("directMouse", "supported", "GET /v1/machine:input reports a mouse")
+        else:
+            m.set("directMouse", "unsupported", "GET /v1/machine:input has no mouse (needs firmware 1.2.1)")
+
     async def probe(self) -> CapabilityMatrix:
         m = CapabilityMatrix(probed_at=time.time())
         # --- Identity. /v1/version is the baseline: without it there is no REST API.
@@ -253,6 +266,10 @@ class CapabilityProber:
             m.set("menuScreen", "unknown", ev + " — ambiguous (menu may simply be closed)")
         input_state = await self._probe(m, "directKeyboard", "GET", "/v1/machine:input")
         m.set("directJoystick", input_state, m.details["directKeyboard"].evidence)
+        if input_state == "supported":
+            await self._probe_mouse(m)
+        else:
+            m.set("directMouse", input_state, m.details["directKeyboard"].evidence)
         await self._probe(m, "memoryRead", "GET", "/v1/machine:readmem", params={"address": "0000", "length": 1})
         # PUT writemem without address/data is rejected by validation; nothing is written.
         await self._probe(m, "memoryWrite", "PUT", "/v1/machine:writemem")

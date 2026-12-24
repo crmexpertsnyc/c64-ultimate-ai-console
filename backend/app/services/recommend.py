@@ -160,8 +160,9 @@ class RecommendService:
         raw = ""
         try:
             st = self.ask.settings
-            raw = await self.ask.provider.complete(system, user, max_tokens=max(st.ASK_MAX_TOKENS, 4000),
-                                                   timeout=st.RECOMMEND_TIMEOUT)
+            provider = self.ask.answering("brave" if results else "off")
+            raw = await provider.complete(system, user, max_tokens=max(st.ASK_MAX_TOKENS, 4000),
+                                          timeout=st.RECOMMEND_TIMEOUT)
             reply = extract_json(raw)
         except (AIProviderError, ValueError) as exc:
             log.info("recommendation reply not usable (%d chars, ends: %r)", len(raw or ""), (raw or "")[-200:])

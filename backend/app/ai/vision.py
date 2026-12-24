@@ -27,7 +27,7 @@ from pydantic import BaseModel, Field, ValidationError
 
 from app.config import Settings
 
-from .providers import AIProviderError, extract_json
+from .providers import AIProviderError, AnthropicProvider, extract_json
 
 log = logging.getLogger("c64.vision")
 
@@ -105,32 +105,29 @@ class VisionPlanner:
         self.model = settings.AI_MODEL
         self._key = settings.AI_API_KEY
         self.timeout = settings.AI_TIMEOUT
+        self._claude = AnthropicProvider(settings)
 
     @property
     def supported(self) -> bool:
-        return self.provider in ("openai", "vllm", "openwebui", "anthropic") and bool(self.model)
+        if self.provider == "anthropic":
+            return self._claude.configured
+        return self.provider in ("openai", "vllm", "openwebui") and bool(self.model)
 
     async def plan(self, jpeg: bytes, goal: str, port: int) -> VisionAction:
         prompt = PLANNER_PROMPT.format(goal=goal, port=port)
-        b64 = base64.b64encode(jpeg).decode()
-        async with httpx.AsyncClient(timeout=self.timeout) as client:
-            if self.provider == "anthropic":
-                r = await client.post(
-                    f"{self.base_url or 'https://api.anthropic.com'}/v1/messages",
-                    headers={"x-api-key": self._key, "anthropic-version": "2023-06-01"},
-                    json={"model": self.model, "max_tokens": 200, "messages": [{"role": "user", "content": [
-                        {"type": "image", "source": {"type": "base64", "media_type": "image/jpeg", "data": b64}},
-                        {"type": "text", "text": prompt}]}]})
-                text = "".join(b.get("text", "") for b in r.json().get("content", [])) if r.status_code == 200 else ""
-            else:
-                headers = {"Authorization": f"Bearer {self._key}"} if self._key else {}
+        if self.provider == "anthropic":
+            text = await self._claude.look(jpeg, prompt)
+        else:
+            b64 = base64.b64encode(jpeg).decode()
+            headers = {"Authorization": f"Bearer {self._key}"} if self._key else {}
+            async with httpx.AsyncClient(timeout=self.timeout) as client:
                 r = await client.post(f"{self.base_url}/chat/completions", headers=headers, json={
                     "model": self.model, "temperature": 0, "max_tokens": 200, "messages": [{"role": "user", "content": [
                         {"type": "text", "text": prompt},
                         {"type": "image_url", "image_url": {"url": f"data:image/jpeg;base64,{b64}"}}]}]})
-                text = r.json()["choices"][0]["message"]["content"] if r.status_code == 200 else ""
-        if r.status_code != 200:
-            raise AIProviderError(f"vision model HTTP {r.status_code}")
+            if r.status_code != 200:
+                raise AIProviderError(f"vision model HTTP {r.status_code}")
+            text = r.json()["choices"][0]["message"]["content"]
         action = VisionAction.model_validate(extract_json(text))
         action.validate_whitelist()
         return action

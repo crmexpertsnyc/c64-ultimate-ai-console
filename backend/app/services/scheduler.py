@@ -207,11 +207,19 @@ def build(container) -> Scheduler:  # noqa: ANN001, C901
         if not c.ask.provider.configured:
             return "needs an AI model (Settings → AI assistant)"
         if not c.ask.web_search_on:
-            return "needs web search (a Brave Search key)"
+            return "needs web search with a Brave key (Settings → AI assistant)"
         return None
 
     sch.add(Job("news", "News, new releases & videos", "news", 30 * MIN, c.news.refresh,
-                note="CSDb releases, itch.io, Indie Retro News and the C64 YouTube channels"))
+                note="CSDb and itch.io releases, C64 news sites from several countries, and YouTube channels"))
+    sch.add(Job("news-directory", "News & videos from the web directory", "news", 2 * HOUR, c.news.refresh_directory,
+                note="The feeds of the directory's sites: blogs, publishers, Amiga, firmware, emulators, channels"))
+    sites = getattr(c, "directory", None)
+    if sites is not None:
+        sch.add(Job("directory", "🧭 Web directory", "news", 7 * DAY, sites.refresh,
+                    note="Opens every site once: still there? any news feed? Also looks for new sites"))
+        sch.add(Job("shelves", "🕹 Popular titles to load", "releases", DAY, sites.refresh_shelves,
+                    note="The most downloaded C64 titles on the Internet Archive"))
     sch.add(Job("release-stats", "Popularity of new releases", "releases", 6 * HOUR, c.news.update_stats,
                 note="CSDb downloads, comments, votes and ratings; itch.io ratings"))
     events = getattr(c, "events", None)
@@ -225,7 +233,7 @@ def build(container) -> Scheduler:  # noqa: ANN001, C901
             sch.add(Job("events-sites", "Official sites of recurring events", "events", 7 * DAY, events.check_sites,
                         note="VCF, retro gaming expos, pinball shows, Commodore shows… their next dates"))
         sch.add(Job("events-research", "🤖 Web research for retro events", "events", 7 * DAY, events.research,
-                    available=ai_web, note="Retro expos, conferences, fairs and meetups — US first, then worldwide"))
+                    available=ai_web, note="Retro expos, fairs and meetups in the US and worldwide, plus Commodore shows abroad"))
     fw = getattr(c, "firmware", None)
     if fw is not None:
         sch.add(Job("firmware", "Firmware news", "firmware", DAY, fw.check,
@@ -234,6 +242,10 @@ def build(container) -> Scheduler:  # noqa: ANN001, C901
     if mags is not None and hasattr(mags, "update_all"):
         sch.add(Job("magazines", "Magazine archive", "magazines", 7 * DAY, mags.update_all,
                     note="New scans on the Internet Archive; magazines you made searchable get their new issues indexed"))
+    store = getattr(c, "game_store", None)
+    if store is not None:
+        sch.add(Job("game-store", "🛍 Games on sale worldwide", "releases", DAY, store.refresh,
+                    note="Prices, covers and stock from C64 publishers' own shops and itch.io"))
     shop = getattr(c, "shop", None)
     if shop is not None:
         async def catalog() -> dict[str, Any]:
@@ -248,7 +260,7 @@ def build(container) -> Scheduler:  # noqa: ANN001, C901
                     available=lambda: None if shop.ebay.configured else "needs eBay keys (Settings → Hardware shop & eBay)"))
     bbs = getattr(c, "bbs", None)
     if bbs is not None:
-        sch.add(Job("bbs-directory", "BBS directory", "bbs", 30 * DAY, bbs.refresh,
+        sch.add(Job("bbs-directory", "BBS directory", "bbs", 7 * DAY, bbs.refresh,
                     note="Public telnet BBS lists (SyncTERM's directory; others only with permission)"))
         sch.add(Job("bbs-checks", "BBS reachability", "bbs", DAY, bbs.check_due,
                     note="A short TCP check of up to 25 boards a day, each at most weekly — no logins, no data. "
