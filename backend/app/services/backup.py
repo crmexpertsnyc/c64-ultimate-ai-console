@@ -23,8 +23,9 @@ from typing import Any
 
 log = logging.getLogger("c64.backup")
 
-FOLDERS = ("savestates", "imports", "screenshots", "recordings", "art", "recaps", "issues")
-FILES = ("settings.json", "recommendations.json")
+FOLDERS = ("savestates", "imports", "screenshots", "recordings", "art", "recaps", "issues", "storage", "projects",
+           "hardware-settings")
+FILES = ("settings.json", "recommendations.json", "nfc-cards.json", "disk-plans.json")
 DATABASES = ("c64console.db",)
 FULL_ONLY = ("magazines.db",)
 FULL_KEEP = 4

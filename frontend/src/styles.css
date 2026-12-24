@@ -266,7 +266,7 @@ pre.c64-dir { background: #40318d; color: #a59ff0; border-color: #6c5eb5; white-
 .back { justify-self: start; }
 .detail { display: grid; grid-template-columns: minmax(200px, 320px) 1fr; gap: 1.25rem; align-items: start; }
 .detail h1 { font-size: 2rem; }
-.file-list { list-style: none; margin: 0; padding: 0; display: grid; gap: .45rem; }
+.file-list { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: .45rem; }
 .file-list li { display: flex; gap: .5rem; align-items: center; flex-wrap: wrap; }
 .file-list .path { font: .82rem var(--mono); color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; min-width: 0; }
 .file-list li.missing { opacity: .5; }

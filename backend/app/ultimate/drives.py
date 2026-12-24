@@ -50,8 +50,9 @@ class DriveService:
         self._need(cap)
         try:
             await coro
-        except UltimateNotFound:
-            self.caps.record_use(cap, False, not_found=True)
+        except UltimateNotFound as exc:
+            if exc.route_missing:           # "no such drive" says nothing about the feature
+                self.caps.record_use(cap, False, not_found=True)
             raise
         self.caps.record_use(cap, True)
 

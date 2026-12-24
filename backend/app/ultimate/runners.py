@@ -40,9 +40,9 @@ class RunnerService:
                 if local_path.stat().st_size > MAX_UPLOAD_BYTES:
                     raise ValueError("file too large to upload")
                 await self._post(kind, local_path.read_bytes(), local_path.name, songnr)
-        except UltimateNotFound:
+        except UltimateNotFound as exc:
             # 404 on PUT usually means "file not found on device"; only demote on uploads.
-            if local_path:
+            if local_path and exc.route_missing:
                 self.caps.record_use(cap, False, not_found=True)
             raise
         self.caps.record_use(cap, True)

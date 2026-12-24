@@ -24,6 +24,7 @@ from sqlalchemy import select
 from app.library.titles import title_key
 from app.models.jukebox import JukeboxPlay, JukeboxStation
 from app.ultimate.client import UltimateError
+from app.ultimate.coordinator import MachineBusy
 from app.ultimate.input import InputUnsupported
 
 from .ai_json import ask_json, strs
@@ -244,7 +245,7 @@ class JukeboxService:
                                            {"id": entry_id, "category": category, "song": song}) as rec:
                 await dev.runners.run("sid", local_path=path, songnr=song)
                 rec.set_response({"ok": True, "file": path.name})
-        except InputUnsupported as exc:
+        except (InputUnsupported, MachineBusy) as exc:
             raise JukeboxError(409, str(exc)) from exc
         except UltimateError as exc:
             raise JukeboxError(502, str(exc)) from exc

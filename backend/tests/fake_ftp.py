@@ -7,6 +7,7 @@ import threading
 class FakeFtp:
     def __init__(self, cut: int = 0):
         self.files: dict[str, bytes] = {}
+        self.folders = {"/"}
         self.cut = cut                          # bytes lost from every upload
         self.commands: list[str] = []
         self.sock = socket.create_server(("127.0.0.1", 0))
@@ -39,7 +40,10 @@ class FakeFtp:
                 elif cmd == "PASS":
                     say("230 ok")
                 elif cmd == "CWD":
-                    cwd = arg
+                    if len(self.folders) > 1 and (arg.rstrip("/") or "/") not in self.folders:
+                        say("550 no such folder")
+                        continue
+                    cwd = arg.rstrip("/")
                     say("250 ok")
                 elif cmd == "TYPE":
                     say("200 ok")
@@ -47,13 +51,26 @@ class FakeFtp:
                     passive = socket.create_server(("127.0.0.1", 0))
                     p = passive.getsockname()[1]
                     say(f"227 passive (127,0,0,1,{p // 256},{p % 256})")
-                elif cmd in ("STOR", "RETR"):
+                elif cmd == "MKD":
+                    self.folders.add(f"{cwd}/{arg}")
+                    say("257 made")
+                elif cmd == "RETR" and f"{cwd}/{arg}" not in self.files:
+                    say("550 no such file")
+                elif cmd in ("STOR", "RETR", "LIST"):
                     data, _ = passive.accept()
                     say("150 go")
                     with data:
                         if cmd == "STOR":
                             got = b"".join(iter(lambda d=data: d.recv(65536), b""))
                             self.files[f"{cwd}/{arg}"] = got[:len(got) - self.cut]
+                        elif cmd == "LIST":
+                            for f in sorted(x for x in self.folders if x != "/" and x.rpartition("/")[0] == cwd):
+                                name = f.rpartition("/")[2]
+                                data.sendall(f"drwxrwxrwx   1 user     ftp            0 Jan 01 1980 {name}\r\n".encode())
+                            for f, d in self.files.items():
+                                if f.rpartition("/")[0] == cwd:
+                                    name = f.rpartition("/")[2]
+                                    data.sendall(f"-rw-rw-rw-   1 user     ftp  {len(d):11d} Dec 01 12:00 {name}\r\n".encode())
                         else:
                             data.sendall(self.files[f"{cwd}/{arg}"])
                     passive.close()

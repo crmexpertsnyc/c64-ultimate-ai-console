@@ -1,0 +1,3193 @@
+{
+ "mcp": {
+  "c64_command": {
+   "text*": "string"
+  },
+  "c64_device_info": {},
+  "c64_joystick": {
+   "inputs*": [
+    "string"
+   ],
+   "port": "integer",
+   "transition": [
+    "press",
+    "release",
+    "tap"
+   ]
+  },
+  "c64_list_library": {
+   "limit": "integer",
+   "which": [
+    "all",
+    "favorites",
+    "recent"
+   ]
+  },
+  "c64_menu_navigate": {
+   "action*": "string"
+  },
+  "c64_mount_disk": {
+   "disk*": "integer"
+  },
+  "c64_mouse": {
+   "button": [
+    [
+     "left",
+     "middle",
+     "right"
+    ],
+    "null"
+   ],
+   "dx": "integer",
+   "dy": "integer",
+   "transition": [
+    "press",
+    "release",
+    "tap"
+   ],
+   "wheel": "integer"
+  },
+  "c64_next_disk": {},
+  "c64_now_playing": {},
+  "c64_open_menu": {},
+  "c64_play_catalog": {
+   "category*": "integer",
+   "id*": "string",
+   "name": [
+    "string",
+    "null"
+   ]
+  },
+  "c64_play_game": {
+   "game_id": [
+    "integer",
+    "null"
+   ],
+   "title": [
+    "string",
+    "null"
+   ]
+  },
+  "c64_play_sid": {
+   "title*": "string"
+  },
+  "c64_press_key": {
+   "key*": "string",
+   "transition": [
+    "press",
+    "release",
+    "tap"
+   ]
+  },
+  "c64_previous_disk": {},
+  "c64_read_menu": {},
+  "c64_record": {
+   "action*": [
+    "start",
+    "stop"
+   ]
+  },
+  "c64_release_all": {},
+  "c64_reset": {},
+  "c64_save_screenshot": {
+   "title": [
+    "string",
+    "null"
+   ]
+  },
+  "c64_screenshot": {},
+  "c64_search_catalog": {
+   "kind": [
+    "all",
+    "demos",
+    "games",
+    "music",
+    "tools"
+   ],
+   "query*": "string"
+  },
+  "c64_search_games": {
+   "limit": "integer",
+   "query*": "string"
+  },
+  "c64_type_text": {
+   "press_return": "boolean",
+   "text*": "string"
+  }
+ },
+ "rest": {
+  "DELETE /api/bbs/art/{board_id}": {
+   "body": {},
+   "params": {
+    "path:board_id*": "integer"
+   }
+  },
+  "DELETE /api/collection/{item_id}": {
+   "body": {},
+   "params": {
+    "path:item_id*": "integer"
+   }
+  },
+  "DELETE /api/events/{event_id}": {
+   "body": {},
+   "params": {
+    "path:event_id*": "integer"
+   }
+  },
+  "DELETE /api/games/{game_id}/input-profile/learned": {
+   "body": {},
+   "params": {
+    "path:game_id*": "integer"
+   }
+  },
+  "DELETE /api/games/{game_id}/save": {
+   "body": {},
+   "params": {
+    "path:game_id*": "integer"
+   }
+  },
+  "DELETE /api/games/{game_id}/smart-start": {
+   "body": {},
+   "params": {
+    "path:game_id*": "integer"
+   }
+  },
+  "DELETE /api/issues/{issue_id}": {
+   "body": {},
+   "params": {
+    "path:issue_id*": "integer"
+   }
+  },
+  "DELETE /api/jukebox/stations/{station_id}": {
+   "body": {},
+   "params": {
+    "path:station_id*": "integer"
+   }
+  },
+  "DELETE /api/magazines/{series}/index": {
+   "body": {},
+   "params": {
+    "path:series*": "string"
+   }
+  },
+  "DELETE /api/playlists/{pid}": {
+   "body": {},
+   "params": {
+    "path:pid*": "integer"
+   }
+  },
+  "DELETE /api/profiles/{pid}": {
+   "body": {},
+   "params": {
+    "path:pid*": "integer"
+   }
+  },
+  "DELETE /api/recordings/{name}": {
+   "body": {},
+   "params": {
+    "path:name*": "string"
+   }
+  },
+  "DELETE /api/screenshots/{name}": {
+   "body": {},
+   "params": {
+    "path:name*": "string"
+   }
+  },
+  "DELETE /api/shop/watches/{watch_id}": {
+   "body": {},
+   "params": {
+    "path:watch_id*": "integer"
+   }
+  },
+  "DELETE /api/taste": {
+   "body": {},
+   "params": {}
+  },
+  "DELETE /api/taste/game": {
+   "body": {},
+   "params": {
+    "query:title*": "string"
+   }
+  },
+  "GET /api/access": {
+   "body": {},
+   "params": {}
+  },
+  "GET /api/access/qr.svg": {
+   "body": {},
+   "params": {
+    "query:url*": "string"
+   }
+  },
+  "GET /api/achievements/recent": {
+   "body": {},
+   "params": {}
+  },
+  "GET /api/ai": {
+   "body": {},
+   "params": {}
+  },
+  "GET /api/assembly64/entries": {
+   "body": {},
+   "params": {
+    "query:category*": "string",
+    "query:entry_id*": "string",
+    "query:server*": "string"
+   }
+  },
+  "GET /api/assembly64/server-json": {
+   "body": {},
+   "params": {}
+  },
+  "GET /api/audit": {
+   "body": {},
+   "params": {
+    "query:failures": "boolean",
+    "query:limit": "integer",
+    "query:offset": "integer",
+    "query:source": [
+     "string",
+     "null"
+    ]
+   }
+  },
+  "GET /api/auth/status": {
+   "body": {},
+   "params": {}
+  },
+  "GET /api/backups": {
+   "body": {},
+   "params": {}
+  },
+  "GET /api/bbs": {
+   "body": {},
+   "params": {
+    "query:favorites": "boolean",
+    "query:q": [
+     "string",
+     "null"
+    ],
+    "query:reachable": "boolean",
+    "query:review": [
+     "string",
+     "null"
+    ],
+    "query:terminal": [
+     [
+      "ansi",
+      "petscii"
+     ],
+     "null"
+    ]
+   }
+  },
+  "GET /api/bbs/art/{board_id}": {
+   "body": {},
+   "params": {
+    "path:board_id*": "integer"
+   }
+  },
+  "GET /api/bbs/boards/{board_id}": {
+   "body": {},
+   "params": {
+    "path:board_id*": "integer"
+   }
+  },
+  "GET /api/bbs/hardware": {
+   "body": {},
+   "params": {}
+  },
+  "GET /api/capabilities": {
+   "body": {},
+   "params": {}
+  },
+  "GET /api/catalog": {
+   "body": {},
+   "params": {}
+  },
+  "GET /api/catalog/entries/{category}/{entry_id}": {
+   "body": {},
+   "params": {
+    "path:category*": "integer",
+    "path:entry_id*": "string"
+   }
+  },
+  "GET /api/catalog/search": {
+   "body": {},
+   "params": {
+    "query:kind": [
+     "all",
+     "demos",
+     "games",
+     "music",
+     "tools"
+    ],
+    "query:offset": "integer",
+    "query:q*": "string"
+   }
+  },
+  "GET /api/collection": {
+   "body": {},
+   "params": {
+    "query:kind": [
+     "string",
+     "null"
+    ],
+    "query:q": [
+     "string",
+     "null"
+    ],
+    "query:wishlist": [
+     "boolean",
+     "null"
+    ]
+   }
+  },
+  "GET /api/collection/export.csv": {
+   "body": {},
+   "params": {}
+  },
+  "GET /api/collection/report": {
+   "body": {},
+   "params": {}
+  },
+  "GET /api/command/examples": {
+   "body": {},
+   "params": {}
+  },
+  "GET /api/current-session": {
+   "body": {},
+   "params": {}
+  },
+  "GET /api/device": {
+   "body": {},
+   "params": {}
+  },
+  "GET /api/device/drives": {
+   "body": {},
+   "params": {}
+  },
+  "GET /api/device/menu": {
+   "body": {},
+   "params": {}
+  },
+  "GET /api/device/power": {
+   "body": {},
+   "params": {}
+  },
+  "GET /api/device/screen": {
+   "body": {},
+   "params": {}
+  },
+  "GET /api/device/screen/sample": {
+   "body": {},
+   "params": {}
+  },
+  "GET /api/events": {
+   "body": {},
+   "params": {
+    "query:country": [
+     "string",
+     "null"
+    ],
+    "query:from": [
+     "string",
+     "null"
+    ],
+    "query:home_first": "boolean",
+    "query:include_hidden": "boolean",
+    "query:include_past": "boolean",
+    "query:q": [
+     "string",
+     "null"
+    ],
+    "query:region": [
+     "string",
+     "null"
+    ],
+    "query:scope": [
+     "string",
+     "null"
+    ],
+    "query:to": [
+     "string",
+     "null"
+    ],
+    "query:type": [
+     "string",
+     "null"
+    ]
+   }
+  },
+  "GET /api/events/calendar.ics": {
+   "body": {},
+   "params": {}
+  },
+  "GET /api/events/{event_id}.ics": {
+   "body": {},
+   "params": {
+    "path:event_id*": "integer"
+   }
+  },
+  "GET /api/firmware": {
+   "body": {},
+   "params": {}
+  },
+  "GET /api/fs/dirs": {
+   "body": {},
+   "params": {
+    "query:path": "string"
+   }
+  },
+  "GET /api/games/{game_id}": {
+   "body": {},
+   "params": {
+    "path:game_id*": "integer"
+   }
+  },
+  "GET /api/games/{game_id}/achievements": {
+   "body": {},
+   "params": {
+    "path:game_id*": "integer"
+   }
+  },
+  "GET /api/games/{game_id}/alternatives": {
+   "body": {},
+   "params": {
+    "path:game_id*": "integer"
+   }
+  },
+  "GET /api/games/{game_id}/emulator": {
+   "body": {},
+   "params": {
+    "path:game_id*": "integer"
+   }
+  },
+  "GET /api/games/{game_id}/guide": {
+   "body": {},
+   "params": {
+    "path:game_id*": "integer"
+   }
+  },
+  "GET /api/games/{game_id}/input-profile": {
+   "body": {},
+   "params": {
+    "path:game_id*": "integer"
+   }
+  },
+  "GET /api/games/{game_id}/magazine-reviews": {
+   "body": {},
+   "params": {
+    "path:game_id*": "integer"
+   }
+  },
+  "GET /api/games/{game_id}/save/info": {
+   "body": {},
+   "params": {
+    "path:game_id*": "integer"
+   }
+  },
+  "GET /api/health": {
+   "body": {},
+   "params": {}
+  },
+  "GET /api/home": {
+   "body": {},
+   "params": {}
+  },
+  "GET /api/home/moment": {
+   "body": {},
+   "params": {}
+  },
+  "GET /api/issues": {
+   "body": {},
+   "params": {
+    "query:gameId": [
+     "integer",
+     "null"
+    ],
+    "query:status": [
+     "string",
+     "null"
+    ]
+   }
+  },
+  "GET /api/issues/export.csv": {
+   "body": {},
+   "params": {}
+  },
+  "GET /api/jobs": {
+   "body": {},
+   "params": {}
+  },
+  "GET /api/jobs/{job_id}": {
+   "body": {},
+   "params": {
+    "path:job_id*": "string"
+   }
+  },
+  "GET /api/joybridge": {
+   "body": {},
+   "params": {}
+  },
+  "GET /api/jukebox/history": {
+   "body": {},
+   "params": {}
+  },
+  "GET /api/jukebox/search": {
+   "body": {},
+   "params": {
+    "query:composer": "string",
+    "query:q": "string"
+   }
+  },
+  "GET /api/jukebox/stations": {
+   "body": {},
+   "params": {}
+  },
+  "GET /api/jukebox/stations/{station_id}": {
+   "body": {},
+   "params": {
+    "path:station_id*": "integer"
+   }
+  },
+  "GET /api/jukebox/status": {
+   "body": {},
+   "params": {}
+  },
+  "GET /api/library": {
+   "body": {},
+   "params": {
+    "query:category": [
+     "string",
+     "null"
+    ],
+    "query:favorites": "boolean",
+    "query:format": [
+     "string",
+     "null"
+    ],
+    "query:genre": [
+     "string",
+     "null"
+    ],
+    "query:joystick_port": [
+     "integer",
+     "null"
+    ],
+    "query:limit": "integer",
+    "query:multiplayer": [
+     "boolean",
+     "null"
+    ],
+    "query:offset": "integer",
+    "query:publisher": [
+     "string",
+     "null"
+    ],
+    "query:q": "string",
+    "query:recent": "boolean",
+    "query:year": [
+     "integer",
+     "null"
+    ]
+   }
+  },
+  "GET /api/library/covers": {
+   "body": {},
+   "params": {}
+  },
+  "GET /api/library/details": {
+   "body": {},
+   "params": {}
+  },
+  "GET /api/library/facets": {
+   "body": {},
+   "params": {}
+  },
+  "GET /api/library/scan": {
+   "body": {},
+   "params": {}
+  },
+  "GET /api/library/stats": {
+   "body": {},
+   "params": {}
+  },
+  "GET /api/live": {
+   "body": {},
+   "params": {}
+  },
+  "GET /api/magazines": {
+   "body": {},
+   "params": {}
+  },
+  "GET /api/magazines/cover": {
+   "body": {},
+   "params": {
+    "query:key*": "string"
+   }
+  },
+  "GET /api/magazines/search": {
+   "body": {},
+   "params": {
+    "query:limit": "integer",
+    "query:q*": "string",
+    "query:series": [
+     "string",
+     "null"
+    ]
+   }
+  },
+  "GET /api/magazines/{series}/issues": {
+   "body": {},
+   "params": {
+    "path:series*": "string",
+    "query:refresh": "boolean"
+   }
+  },
+  "GET /api/mcp/info": {
+   "body": {},
+   "params": {}
+  },
+  "GET /api/netplay/rooms/{code}": {
+   "body": {},
+   "params": {
+    "path:code*": "string"
+   }
+  },
+  "GET /api/news": {
+   "body": {},
+   "params": {
+    "query:category": [
+     [
+      "demo",
+      "game",
+      "graphics",
+      "hardware",
+      "music",
+      "other",
+      "tool"
+     ],
+     "null"
+    ],
+    "query:kind": [
+     [
+      "deal",
+      "news",
+      "product",
+      "release",
+      "video"
+     ],
+     "null"
+    ],
+    "query:limit": "integer",
+    "query:offset": "integer",
+    "query:q": [
+     "string",
+     "null"
+    ],
+    "query:sort": [
+     "newest",
+     "popular",
+     "trending"
+    ]
+   }
+  },
+  "GET /api/news/digest": {
+   "body": {},
+   "params": {}
+  },
+  "GET /api/news/new": {
+   "body": {},
+   "params": {
+    "query:since*": "string"
+   }
+  },
+  "GET /api/playlists": {
+   "body": {},
+   "params": {}
+  },
+  "GET /api/playlists/{pid}": {
+   "body": {},
+   "params": {
+    "path:pid*": "integer"
+   }
+  },
+  "GET /api/profiles": {
+   "body": {},
+   "params": {}
+  },
+  "GET /api/recap": {
+   "body": {},
+   "params": {}
+  },
+  "GET /api/recommendations": {
+   "body": {},
+   "params": {}
+  },
+  "GET /api/recordings": {
+   "body": {},
+   "params": {}
+  },
+  "GET /api/repair/kb": {
+   "body": {},
+   "params": {}
+  },
+  "GET /api/saves": {
+   "body": {},
+   "params": {}
+  },
+  "GET /api/screen.png": {
+   "body": {},
+   "params": {}
+  },
+  "GET /api/screenshots": {
+   "body": {},
+   "params": {
+    "query:include_auto": "boolean"
+   }
+  },
+  "GET /api/settings": {
+   "body": {},
+   "params": {}
+  },
+  "GET /api/shop/catalog": {
+   "body": {},
+   "params": {
+    "query:category": [
+     "string",
+     "null"
+    ],
+    "query:q": [
+     "string",
+     "null"
+    ],
+    "query:tag": [
+     "string",
+     "null"
+    ]
+   }
+  },
+  "GET /api/shop/ebay": {
+   "body": {},
+   "params": {
+    "query:max_price": [
+     "number",
+     "null"
+    ],
+    "query:q*": "string"
+   }
+  },
+  "GET /api/shop/images/{item_id}": {
+   "body": {},
+   "params": {
+    "path:item_id*": "string"
+   }
+  },
+  "GET /api/shop/suggest": {
+   "body": {},
+   "params": {
+    "query:context*": [
+     "controller",
+     "game",
+     "repair",
+     "setup"
+    ],
+    "query:game_id": [
+     "integer",
+     "null"
+    ],
+    "query:tags": [
+     "string",
+     "null"
+    ],
+    "query:using": [
+     "string",
+     "null"
+    ]
+   }
+  },
+  "GET /api/shop/watches": {
+   "body": {},
+   "params": {}
+  },
+  "GET /api/softpatch": {
+   "body": {},
+   "params": {}
+  },
+  "GET /api/sources/find": {
+   "body": {},
+   "params": {
+    "query:title*": "string"
+   }
+  },
+  "GET /api/sources/search": {
+   "body": {},
+   "params": {
+    "query:q*": "string"
+   }
+  },
+  "GET /api/streams": {
+   "body": {},
+   "params": {}
+  },
+  "GET /api/streams/video.mjpeg": {
+   "body": {},
+   "params": {
+    "query:fps": "integer"
+   }
+  },
+  "GET /api/streams/video/frame.jpg": {
+   "body": {},
+   "params": {}
+  },
+  "GET /api/system/update": {
+   "body": {},
+   "params": {}
+  },
+  "GET /api/taste/profile": {
+   "body": {},
+   "params": {}
+  },
+  "GET /api/taste/rating": {
+   "body": {},
+   "params": {
+    "query:title*": "string"
+   }
+  },
+  "GET /api/troubleshooting": {
+   "body": {},
+   "params": {}
+  },
+  "GET /api/updates": {
+   "body": {},
+   "params": {}
+  },
+  "GET /api/vision": {
+   "body": {},
+   "params": {}
+  },
+  "PATCH /api/bbs/boards/{board_id}": {
+   "body": {
+    "application/json": {
+     "ansi": [
+      [
+       "confirmed",
+       "unknown",
+       "unverified"
+      ],
+      "null"
+     ],
+     "compat_note": [
+      "string",
+      "null"
+     ],
+     "description": [
+      "string",
+      "null"
+     ],
+     "location": [
+      "string",
+      "null"
+     ],
+     "name": [
+      "string",
+      "null"
+     ],
+     "petscii": [
+      [
+       "confirmed",
+       "unknown",
+       "unverified"
+      ],
+      "null"
+     ],
+     "protocol": [
+      [
+       "raw",
+       "telnet"
+      ],
+      "null"
+     ],
+     "website": [
+      "string",
+      "null"
+     ]
+    }
+   },
+   "params": {
+    "path:board_id*": "integer"
+   }
+  },
+  "PATCH /api/collection/{item_id}": {
+   "body": {
+    "application/json": {
+     "boxed": [
+      "boolean",
+      "null"
+     ],
+     "complete": [
+      "boolean",
+      "null"
+     ],
+     "condition": [
+      "string",
+      "null"
+     ],
+     "currency": [
+      "string",
+      "null"
+     ],
+     "edition": [
+      "string",
+      "null"
+     ],
+     "game_id": [
+      "integer",
+      "null"
+     ],
+     "kind": [
+      "string",
+      "null"
+     ],
+     "location": [
+      "string",
+      "null"
+     ],
+     "notes": [
+      "string",
+      "null"
+     ],
+     "platform": [
+      "string",
+      "null"
+     ],
+     "purchase_date": [
+      "string",
+      "null"
+     ],
+     "purchase_price": [
+      "number",
+      "null"
+     ],
+     "quantity": [
+      "integer",
+      "null"
+     ],
+     "serial": [
+      "string",
+      "null"
+     ],
+     "target_price": [
+      "number",
+      "null"
+     ],
+     "title": [
+      "string",
+      "null"
+     ],
+     "value": [
+      "number",
+      "null"
+     ],
+     "wishlist": [
+      "boolean",
+      "null"
+     ]
+    }
+   },
+   "params": {
+    "path:item_id*": "integer"
+   }
+  },
+  "PATCH /api/events/{event_id}": {
+   "body": {
+    "application/json": {
+     "city": [
+      "string",
+      "null"
+     ],
+     "country": [
+      "string",
+      "null"
+     ],
+     "end": [
+      "string",
+      "null"
+     ],
+     "hidden": [
+      "boolean",
+      "null"
+     ],
+     "name": [
+      "string",
+      "null"
+     ],
+     "notes": [
+      "string",
+      "null"
+     ],
+     "start": [
+      "string",
+      "null"
+     ],
+     "type": [
+      "string",
+      "null"
+     ],
+     "url": [
+      "string",
+      "null"
+     ]
+    }
+   },
+   "params": {
+    "path:event_id*": "integer"
+   }
+  },
+  "PATCH /api/games/{game_id}": {
+   "body": {
+    "application/json": "object"
+   },
+   "params": {
+    "path:game_id*": "integer"
+   }
+  },
+  "PATCH /api/issues/{issue_id}": {
+   "body": {
+    "application/json": {
+     "note": [
+      "string",
+      "null"
+     ],
+     "resolution": [
+      "string",
+      "null"
+     ],
+     "status": [
+      "string",
+      "null"
+     ]
+    }
+   },
+   "params": {
+    "path:issue_id*": "integer"
+   }
+  },
+  "PATCH /api/playlists/{pid}/items/{index}": {
+   "body": {
+    "application/json": {
+     "done": [
+      "boolean",
+      "null"
+     ],
+     "remove": "boolean"
+    }
+   },
+   "params": {
+    "path:index*": "integer",
+    "path:pid*": "integer"
+   }
+  },
+  "PATCH /api/profiles/{pid}": {
+   "body": {
+    "application/json": {
+     "color": [
+      "string",
+      "null"
+     ],
+     "emoji": [
+      "string",
+      "null"
+     ],
+     "kids": [
+      "boolean",
+      "null"
+     ],
+     "name": [
+      "string",
+      "null"
+     ]
+    }
+   },
+   "params": {
+    "path:pid*": "integer"
+   }
+  },
+  "PATCH /api/updates/{key}": {
+   "body": {
+    "application/json": {
+     "enabled": [
+      "boolean",
+      "null"
+     ],
+     "every": [
+      "integer",
+      "null"
+     ]
+    }
+   },
+   "params": {
+    "path:key*": "string"
+   }
+  },
+  "POST /api/ai/test": {
+   "body": {
+    "application/json": [
+     {
+      "AI_API_KEY": [
+       "string",
+       "null"
+      ],
+      "AI_BASE_URL": [
+       "string",
+       "null"
+      ],
+      "AI_MODEL": [
+       "string",
+       "null"
+      ],
+      "AI_PROVIDER": [
+       "string",
+       "null"
+      ]
+     },
+     "null"
+    ]
+   },
+   "params": {}
+  },
+  "POST /api/ask": {
+   "body": {
+    "application/json": {
+     "question*": "string"
+    }
+   },
+   "params": {
+    "header:x-c64-source": [
+     "string",
+     "null"
+    ]
+   }
+  },
+  "POST /api/ask/test-search": {
+   "body": {
+    "application/json": [
+     {
+      "BRAVE_API_KEY": "string"
+     },
+     "null"
+    ]
+   },
+   "params": {}
+  },
+  "POST /api/assembly64/generate": {
+   "body": {
+    "application/json": {
+     "client_id": "string",
+     "host*": "string",
+     "merge_with_device": "boolean",
+     "name": "string",
+     "port": "integer"
+    }
+   },
+   "params": {}
+  },
+  "POST /api/assembly64/import": {
+   "body": {
+    "application/json": {
+     "category*": "string",
+     "content_id*": "string",
+     "entry_id*": "string",
+     "filename*": "string",
+     "server*": "string"
+    }
+   },
+   "params": {}
+  },
+  "POST /api/assembly64/search": {
+   "body": {
+    "application/json": {
+     "category": [
+      "string",
+      "null"
+     ],
+     "query*": "string",
+     "server*": "string"
+    }
+   },
+   "params": {}
+  },
+  "POST /api/auth/login": {
+   "body": {
+    "application/json": {
+     "password*": "string"
+    }
+   },
+   "params": {}
+  },
+  "POST /api/auth/logout": {
+   "body": {},
+   "params": {}
+  },
+  "POST /api/backups": {
+   "body": {},
+   "params": {}
+  },
+  "POST /api/bbs/approve-reachable": {
+   "body": {},
+   "params": {}
+  },
+  "POST /api/bbs/art/refresh": {
+   "body": {},
+   "params": {
+    "query:force": "boolean",
+    "query:limit": "integer"
+   }
+  },
+  "POST /api/bbs/boards": {
+   "body": {
+    "application/json": {
+     "description": [
+      "string",
+      "null"
+     ],
+     "host*": "string",
+     "name*": "string",
+     "port": "integer",
+     "protocol": [
+      "raw",
+      "telnet"
+     ],
+     "source_url": [
+      "string",
+      "null"
+     ],
+     "website": [
+      "string",
+      "null"
+     ]
+    }
+   },
+   "params": {}
+  },
+  "POST /api/bbs/boards/{board_id}/check": {
+   "body": {},
+   "params": {
+    "path:board_id*": "integer"
+   }
+  },
+  "POST /api/bbs/boards/{board_id}/dial-c64": {
+   "body": {},
+   "params": {
+    "path:board_id*": "integer"
+   }
+  },
+  "POST /api/bbs/boards/{board_id}/{decision}": {
+   "body": {},
+   "params": {
+    "path:board_id*": "integer",
+    "path:decision*": [
+     "approve",
+     "pending",
+     "reject"
+    ]
+   }
+  },
+  "POST /api/bbs/c64/hang-up": {
+   "body": {},
+   "params": {}
+  },
+  "POST /api/bbs/c64/install-terminal": {
+   "body": {},
+   "params": {}
+  },
+  "POST /api/bbs/refresh": {
+   "body": {},
+   "params": {
+    "query:source": [
+     "string",
+     "null"
+    ]
+   }
+  },
+  "POST /api/catalog/fetch": {
+   "body": {
+    "application/json": {
+     "category*": "integer",
+     "disk": [
+      "integer",
+      "null"
+     ],
+     "group": [
+      "string",
+      "null"
+     ],
+     "id*": "string",
+     "name": [
+      "string",
+      "null"
+     ],
+     "source": [
+      "string",
+      "null"
+     ],
+     "year": [
+      "integer",
+      "null"
+     ]
+    }
+   },
+   "params": {
+    "header:x-c64-source": [
+     "string",
+     "null"
+    ]
+   }
+  },
+  "POST /api/catalog/play": {
+   "body": {
+    "application/json": {
+     "category*": "integer",
+     "disk": [
+      "integer",
+      "null"
+     ],
+     "group": [
+      "string",
+      "null"
+     ],
+     "id*": "string",
+     "name": [
+      "string",
+      "null"
+     ],
+     "source": [
+      "string",
+      "null"
+     ],
+     "year": [
+      "integer",
+      "null"
+     ]
+    }
+   },
+   "params": {
+    "header:x-c64-source": [
+     "string",
+     "null"
+    ]
+   }
+  },
+  "POST /api/collection": {
+   "body": {
+    "application/json": {
+     "boxed": [
+      "boolean",
+      "null"
+     ],
+     "complete": [
+      "boolean",
+      "null"
+     ],
+     "condition": [
+      "string",
+      "null"
+     ],
+     "currency": [
+      "string",
+      "null"
+     ],
+     "edition": [
+      "string",
+      "null"
+     ],
+     "game_id": [
+      "integer",
+      "null"
+     ],
+     "kind": [
+      "string",
+      "null"
+     ],
+     "location": [
+      "string",
+      "null"
+     ],
+     "notes": [
+      "string",
+      "null"
+     ],
+     "platform": [
+      "string",
+      "null"
+     ],
+     "purchase_date": [
+      "string",
+      "null"
+     ],
+     "purchase_price": [
+      "number",
+      "null"
+     ],
+     "quantity": [
+      "integer",
+      "null"
+     ],
+     "serial": [
+      "string",
+      "null"
+     ],
+     "target_price": [
+      "number",
+      "null"
+     ],
+     "title": [
+      "string",
+      "null"
+     ],
+     "value": [
+      "number",
+      "null"
+     ],
+     "wishlist": [
+      "boolean",
+      "null"
+     ]
+    }
+   },
+   "params": {}
+  },
+  "POST /api/collection/from-library/{game_id}": {
+   "body": {
+    "application/json": {
+     "boxed": [
+      "boolean",
+      "null"
+     ],
+     "complete": [
+      "boolean",
+      "null"
+     ],
+     "condition": [
+      "string",
+      "null"
+     ],
+     "currency": [
+      "string",
+      "null"
+     ],
+     "edition": [
+      "string",
+      "null"
+     ],
+     "game_id": [
+      "integer",
+      "null"
+     ],
+     "kind": [
+      "string",
+      "null"
+     ],
+     "location": [
+      "string",
+      "null"
+     ],
+     "notes": [
+      "string",
+      "null"
+     ],
+     "platform": [
+      "string",
+      "null"
+     ],
+     "purchase_date": [
+      "string",
+      "null"
+     ],
+     "purchase_price": [
+      "number",
+      "null"
+     ],
+     "quantity": [
+      "integer",
+      "null"
+     ],
+     "serial": [
+      "string",
+      "null"
+     ],
+     "target_price": [
+      "number",
+      "null"
+     ],
+     "title": [
+      "string",
+      "null"
+     ],
+     "value": [
+      "number",
+      "null"
+     ],
+     "wishlist": [
+      "boolean",
+      "null"
+     ]
+    }
+   },
+   "params": {
+    "path:game_id*": "integer"
+   }
+  },
+  "POST /api/collection/{item_id}/estimate": {
+   "body": {},
+   "params": {
+    "path:item_id*": "integer"
+   }
+  },
+  "POST /api/command": {
+   "body": {
+    "application/json": {
+     "confirm": "boolean",
+     "context": "object",
+     "text*": "string",
+     "use_ai": "boolean"
+    }
+   },
+   "params": {
+    "header:x-c64-source": [
+     "string",
+     "null"
+    ]
+   }
+  },
+  "POST /api/command/interpret": {
+   "body": {
+    "application/json": {
+     "confirm": "boolean",
+     "context": "object",
+     "text*": "string",
+     "use_ai": "boolean"
+    }
+   },
+   "params": {}
+  },
+  "POST /api/device/connect": {
+   "body": {},
+   "params": {}
+  },
+  "POST /api/device/drives/{drive}/mode": {
+   "body": {
+    "application/json": {
+     "mode*": [
+      "1541",
+      "1571",
+      "1581"
+     ]
+    }
+   },
+   "params": {
+    "header:x-c64-source": [
+     "string",
+     "null"
+    ],
+    "path:drive*": "string"
+   }
+  },
+  "POST /api/device/drives/{drive}/mount": {
+   "body": {
+    "application/json": {
+     "mode": [
+      [
+       "readonly",
+       "readwrite",
+       "unlinked"
+      ],
+      "null"
+     ],
+     "path*": "string",
+     "storage": [
+      "device",
+      "local"
+     ]
+    }
+   },
+   "params": {
+    "header:x-c64-source": [
+     "string",
+     "null"
+    ],
+    "path:drive*": "string"
+   }
+  },
+  "POST /api/device/drives/{drive}/{action}": {
+   "body": {},
+   "params": {
+    "header:x-c64-source": [
+     "string",
+     "null"
+    ],
+    "path:action*": [
+     "off",
+     "on",
+     "remove",
+     "reset"
+    ],
+    "path:drive*": "string"
+   }
+  },
+  "POST /api/device/handoff-to-browser": {
+   "body": {},
+   "params": {
+    "header:x-c64-source": [
+     "string",
+     "null"
+    ]
+   }
+  },
+  "POST /api/device/input": {
+   "body": {
+    "application/json": {
+     "key*": "string",
+     "transition": [
+      "press",
+      "release",
+      "tap"
+     ]
+    }
+   },
+   "params": {
+    "header:x-c64-source": [
+     "string",
+     "null"
+    ]
+   }
+  },
+  "POST /api/device/joystick": {
+   "body": {
+    "application/json": {
+     "inputs*": [
+      "string"
+     ],
+     "port": [
+      "integer",
+      "null"
+     ],
+     "transition": [
+      "press",
+      "release",
+      "tap"
+     ]
+    }
+   },
+   "params": {
+    "header:x-c64-source": [
+     "string",
+     "null"
+    ]
+   }
+  },
+  "POST /api/device/joystick/port": {
+   "body": {
+    "application/json": {
+     "port*": "integer"
+    }
+   },
+   "params": {}
+  },
+  "POST /api/device/menu": {
+   "body": {
+    "application/json": {
+     "action*": "string"
+    }
+   },
+   "params": {
+    "header:x-c64-source": [
+     "string",
+     "null"
+    ]
+   }
+  },
+  "POST /api/device/mouse": {
+   "body": {
+    "application/json": {
+     "button": [
+      [
+       "left",
+       "middle",
+       "right"
+      ],
+      "null"
+     ],
+     "dx": "integer",
+     "dy": "integer",
+     "transition": [
+      "press",
+      "release",
+      "tap"
+     ],
+     "wheel": "integer"
+    }
+   },
+   "params": {
+    "header:x-c64-source": [
+     "string",
+     "null"
+    ]
+   }
+  },
+  "POST /api/device/pause": {
+   "body": {},
+   "params": {
+    "header:x-c64-source": [
+     "string",
+     "null"
+    ]
+   }
+  },
+  "POST /api/device/power-off": {
+   "body": {
+    "application/json": {
+     "confirm": "boolean"
+    }
+   },
+   "params": {
+    "header:x-c64-source": [
+     "string",
+     "null"
+    ]
+   }
+  },
+  "POST /api/device/power-on": {
+   "body": {},
+   "params": {
+    "header:x-c64-source": [
+     "string",
+     "null"
+    ]
+   }
+  },
+  "POST /api/device/progress": {
+   "body": {
+    "application/json": [
+     {
+      "force": "boolean"
+     },
+     "null"
+    ]
+   },
+   "params": {}
+  },
+  "POST /api/device/reboot": {
+   "body": {},
+   "params": {
+    "header:x-c64-source": [
+     "string",
+     "null"
+    ]
+   }
+  },
+  "POST /api/device/release-all": {
+   "body": {},
+   "params": {
+    "header:x-c64-source": [
+     "string",
+     "null"
+    ]
+   }
+  },
+  "POST /api/device/reset": {
+   "body": {},
+   "params": {
+    "header:x-c64-source": [
+     "string",
+     "null"
+    ]
+   }
+  },
+  "POST /api/device/resume": {
+   "body": {},
+   "params": {
+    "header:x-c64-source": [
+     "string",
+     "null"
+    ]
+   }
+  },
+  "POST /api/device/run": {
+   "body": {
+    "application/json": {
+     "kind*": [
+      "load_prg",
+      "mod",
+      "run_crt",
+      "run_prg",
+      "sid"
+     ],
+     "path*": "string",
+     "songnr": [
+      "integer",
+      "null"
+     ]
+    }
+   },
+   "params": {
+    "header:x-c64-source": [
+     "string",
+     "null"
+    ]
+   }
+  },
+  "POST /api/device/type": {
+   "body": {
+    "application/json": {
+     "press_return": "boolean",
+     "text*": "string"
+    }
+   },
+   "params": {
+    "header:x-c64-source": [
+     "string",
+     "null"
+    ]
+   }
+  },
+  "POST /api/events": {
+   "body": {
+    "application/json": {
+     "city": [
+      "string",
+      "null"
+     ],
+     "country": [
+      "string",
+      "null"
+     ],
+     "end": [
+      "string",
+      "null"
+     ],
+     "name*": "string",
+     "notes": [
+      "string",
+      "null"
+     ],
+     "start*": "string",
+     "type": [
+      "string",
+      "null"
+     ],
+     "url": [
+      "string",
+      "null"
+     ]
+    }
+   },
+   "params": {}
+  },
+  "POST /api/events/refresh": {
+   "body": {},
+   "params": {}
+  },
+  "POST /api/events/research": {
+   "body": {},
+   "params": {}
+  },
+  "POST /api/firmware/check": {
+   "body": {},
+   "params": {}
+  },
+  "POST /api/games/{game_id}/achievements/generate": {
+   "body": {
+    "application/json": [
+     {
+      "metrics": [
+       [
+        "string"
+       ],
+       "null"
+      ]
+     },
+     "null"
+    ]
+   },
+   "params": {
+    "path:game_id*": "integer"
+   }
+  },
+  "POST /api/games/{game_id}/copilot": {
+   "body": {
+    "application/json": {
+     "notes": "object",
+     "transcript*": "string"
+    }
+   },
+   "params": {
+    "path:game_id*": "integer"
+   }
+  },
+  "POST /api/games/{game_id}/cover": {
+   "body": {
+    "application/json": {
+     "screenshot*": "string"
+    }
+   },
+   "params": {
+    "path:game_id*": "integer"
+   }
+  },
+  "POST /api/games/{game_id}/cover/find": {
+   "body": {},
+   "params": {
+    "path:game_id*": "integer",
+    "query:force": "boolean"
+   }
+  },
+  "POST /api/games/{game_id}/details": {
+   "body": {},
+   "params": {
+    "path:game_id*": "integer"
+   }
+  },
+  "POST /api/games/{game_id}/favorite": {
+   "body": {},
+   "params": {
+    "path:game_id*": "integer"
+   }
+  },
+  "POST /api/games/{game_id}/guide": {
+   "body": {},
+   "params": {
+    "header:x-c64-source": [
+     "string",
+     "null"
+    ],
+    "path:game_id*": "integer"
+   }
+  },
+  "POST /api/games/{game_id}/hang": {
+   "body": {},
+   "params": {
+    "path:game_id*": "integer"
+   }
+  },
+  "POST /api/games/{game_id}/hint": {
+   "body": {
+    "application/json": {
+     "level": "integer",
+     "previous": [
+      "string"
+     ],
+     "question": "string",
+     "screen": "string"
+    }
+   },
+   "params": {
+    "path:game_id*": "integer"
+   }
+  },
+  "POST /api/games/{game_id}/magazine-reviews": {
+   "body": {},
+   "params": {
+    "path:game_id*": "integer"
+   }
+  },
+  "POST /api/games/{game_id}/mount": {
+   "body": {
+    "application/json": {
+     "disk": "integer"
+    }
+   },
+   "params": {
+    "header:x-c64-source": [
+     "string",
+     "null"
+    ],
+    "path:game_id*": "integer"
+   }
+  },
+  "POST /api/games/{game_id}/play": {
+   "body": {
+    "application/json": [
+     {
+      "disk": [
+       "integer",
+       "null"
+      ],
+      "method": [
+       "string",
+       "null"
+      ],
+      "wait": "boolean"
+     },
+     "null"
+    ]
+   },
+   "params": {
+    "header:x-c64-source": [
+     "string",
+     "null"
+    ],
+    "path:game_id*": "integer"
+   }
+  },
+  "POST /api/games/{game_id}/progress": {
+   "body": {
+    "application/json": {
+     "playing": "boolean",
+     "sample": "object"
+    }
+   },
+   "params": {
+    "path:game_id*": "integer"
+   }
+  },
+  "POST /api/games/{game_id}/worked": {
+   "body": {},
+   "params": {
+    "path:game_id*": "integer"
+   }
+  },
+  "POST /api/intent": {
+   "body": {
+    "application/json": {
+     "confirm": "boolean",
+     "context": "object",
+     "intent*": {
+      "confidence": "number",
+      "disk": [
+       "integer",
+       "null"
+      ],
+      "game": [
+       "string",
+       "null"
+      ],
+      "intent*": [
+       "ASK",
+       "CLOSE_MENU",
+       "JOYSTICK_INPUT",
+       "MENU_NAVIGATE",
+       "MOUNT_DISK",
+       "NEXT_DISK",
+       "OPEN_MENU",
+       "PAUSE",
+       "PLAY_GAME",
+       "PLAY_MOD",
+       "PLAY_SID",
+       "POWER_OFF",
+       "PRESS_KEY",
+       "PREVIOUS_DISK",
+       "READ_MENU",
+       "REBOOT",
+       "RELEASE_ALL",
+       "RESET",
+       "RESUME",
+       "SEARCH_GAME",
+       "SET_JOYSTICK_PORT",
+       "SHOW_CURRENT_GAME",
+       "SHOW_DEVICE_INFO",
+       "SHOW_DRIVE_STATUS",
+       "TYPE_TEXT",
+       "UNKNOWN"
+      ],
+      "joystick": [
+       [
+        "string"
+       ],
+       "null"
+      ],
+      "key": [
+       "string",
+       "null"
+      ],
+      "menu_action": [
+       "string",
+       "null"
+      ],
+      "port": [
+       "integer",
+       "null"
+      ],
+      "press_return": "boolean",
+      "reason": [
+       "string",
+       "null"
+      ],
+      "source": [
+       "llm",
+       "rules"
+      ],
+      "target": [
+       "browser",
+       "c64"
+      ],
+      "text": [
+       "string",
+       "null"
+      ],
+      "transition": [
+       "press",
+       "release",
+       "tap"
+      ],
+      "use_selected": "boolean",
+      "variant": [
+       "string",
+       "null"
+      ]
+     }
+    }
+   },
+   "params": {
+    "header:x-c64-source": [
+     "string",
+     "null"
+    ]
+   }
+  },
+  "POST /api/issues": {
+   "body": {
+    "application/json": {
+     "category*": "string",
+     "diagnostics": "object",
+     "gameId": [
+      "integer",
+      "null"
+     ],
+     "note": [
+      "string",
+      "null"
+     ],
+     "screenshot": [
+      "string",
+      "null"
+     ],
+     "source": "string",
+     "title": [
+      "string",
+      "null"
+     ]
+    }
+   },
+   "params": {}
+  },
+  "POST /api/issues/{issue_id}/investigate": {
+   "body": {},
+   "params": {
+    "path:issue_id*": "integer"
+   }
+  },
+  "POST /api/joybridge/discover": {
+   "body": {},
+   "params": {}
+  },
+  "POST /api/joybridge/test": {
+   "body": {
+    "application/json": [
+     {
+      "port": [
+       "integer",
+       "null"
+      ]
+     },
+     "null"
+    ]
+   },
+   "params": {
+    "header:x-c64-source": [
+     "string",
+     "null"
+    ]
+   }
+  },
+  "POST /api/jukebox/play": {
+   "body": {
+    "application/json": {
+     "category*": "integer",
+     "composer": [
+      "string",
+      "null"
+     ],
+     "id*": "string",
+     "song": [
+      "integer",
+      "null"
+     ],
+     "stationId": [
+      "integer",
+      "null"
+     ],
+     "title": [
+      "string",
+      "null"
+     ]
+    }
+   },
+   "params": {
+    "header:x-c64-source": [
+     "string",
+     "null"
+    ]
+   }
+  },
+  "POST /api/jukebox/stations": {
+   "body": {
+    "application/json": {
+     "prompt*": "string"
+    }
+   },
+   "params": {}
+  },
+  "POST /api/jukebox/stop": {
+   "body": {},
+   "params": {
+    "header:x-c64-source": [
+     "string",
+     "null"
+    ]
+   }
+  },
+  "POST /api/library/covers": {
+   "body": {
+    "application/json": [
+     {
+      "force": "boolean",
+      "game_ids": [
+       [
+        "integer"
+       ],
+       "null"
+      ]
+     },
+     "null"
+    ]
+   },
+   "params": {}
+  },
+  "POST /api/library/details": {
+   "body": {
+    "application/json": [
+     {
+      "onlyMissing": "boolean"
+     },
+     "null"
+    ]
+   },
+   "params": {}
+  },
+  "POST /api/library/import": {
+   "body": {},
+   "params": {
+    "header:x-c64-source": [
+     "string",
+     "null"
+    ],
+    "query:filename*": "string",
+    "query:title": [
+     "string",
+     "null"
+    ]
+   }
+  },
+  "POST /api/library/import-source": {
+   "body": {
+    "application/json": {
+     "id*": "string",
+     "source*": "string",
+     "title": [
+      "string",
+      "null"
+     ]
+    }
+   },
+   "params": {
+    "header:x-c64-source": [
+     "string",
+     "null"
+    ]
+   }
+  },
+  "POST /api/library/import-url": {
+   "body": {
+    "application/json": {
+     "title": [
+      "string",
+      "null"
+     ],
+     "url*": "string"
+    }
+   },
+   "params": {
+    "header:x-c64-source": [
+     "string",
+     "null"
+    ]
+   }
+  },
+  "POST /api/library/scan": {
+   "body": {
+    "application/json": {
+     "paths": [
+      "string"
+     ],
+     "save": "boolean"
+    }
+   },
+   "params": {}
+  },
+  "POST /api/live/stop": {
+   "body": {},
+   "params": {
+    "header:x-c64-source": [
+     "string",
+     "null"
+    ]
+   }
+  },
+  "POST /api/live/{mode}/start": {
+   "body": {},
+   "params": {
+    "header:x-c64-source": [
+     "string",
+     "null"
+    ],
+    "path:mode*": [
+     "live",
+     "record"
+    ]
+   }
+  },
+  "POST /api/magazines/ask": {
+   "body": {
+    "application/json": {
+     "question*": "string"
+    }
+   },
+   "params": {}
+  },
+  "POST /api/magazines/{series}/index": {
+   "body": {},
+   "params": {
+    "path:series*": "string"
+   }
+  },
+  "POST /api/netplay/rooms": {
+   "body": {
+    "application/json": {
+     "gameId*": "integer"
+    }
+   },
+   "params": {}
+  },
+  "POST /api/news/digest": {
+   "body": {},
+   "params": {}
+  },
+  "POST /api/news/refresh": {
+   "body": {},
+   "params": {}
+  },
+  "POST /api/news/{item_id}/add": {
+   "body": {},
+   "params": {
+    "header:x-c64-source": [
+     "string",
+     "null"
+    ],
+    "path:item_id*": "integer"
+   }
+  },
+  "POST /api/playlists": {
+   "body": {
+    "application/json": {
+     "prompt*": "string"
+    }
+   },
+   "params": {}
+  },
+  "POST /api/profiles": {
+   "body": {
+    "application/json": {
+     "color": [
+      "string",
+      "null"
+     ],
+     "emoji": [
+      "string",
+      "null"
+     ],
+     "kids": [
+      "boolean",
+      "null"
+     ],
+     "name": [
+      "string",
+      "null"
+     ]
+    }
+   },
+   "params": {}
+  },
+  "POST /api/recap/challenges/{index}": {
+   "body": {
+    "application/json": {
+     "done*": "boolean"
+    }
+   },
+   "params": {
+    "path:index*": "integer"
+   }
+  },
+  "POST /api/recap/refresh": {
+   "body": {},
+   "params": {}
+  },
+  "POST /api/recommendations/refresh": {
+   "body": {},
+   "params": {}
+  },
+  "POST /api/repair/diagnose": {
+   "body": {
+    "application/json": {
+     "machine*": "string",
+     "symptom": [
+      "string",
+      "null"
+     ],
+     "text": "string"
+    }
+   },
+   "params": {}
+  },
+  "POST /api/screenshots": {
+   "body": {
+    "application/json": [
+     {
+      "game_id": [
+       "integer",
+       "null"
+      ],
+      "title": [
+       "string",
+       "null"
+      ]
+     },
+     "null"
+    ]
+   },
+   "params": {
+    "header:x-c64-source": [
+     "string",
+     "null"
+    ]
+   }
+  },
+  "POST /api/session/disk/{number}": {
+   "body": {},
+   "params": {
+    "header:x-c64-source": [
+     "string",
+     "null"
+    ],
+    "path:number*": "integer"
+   }
+  },
+  "POST /api/session/next-disk": {
+   "body": {},
+   "params": {
+    "header:x-c64-source": [
+     "string",
+     "null"
+    ]
+   }
+  },
+  "POST /api/session/previous-disk": {
+   "body": {},
+   "params": {
+    "header:x-c64-source": [
+     "string",
+     "null"
+    ]
+   }
+  },
+  "POST /api/setup/find": {
+   "body": {},
+   "params": {}
+  },
+  "POST /api/setup/test-connection": {
+   "body": {
+    "application/json": {
+     "host*": "string",
+     "password": "string",
+     "port": "integer",
+     "protocol": [
+      "http",
+      "https"
+     ]
+    }
+   },
+   "params": {}
+  },
+  "POST /api/shop/advisor": {
+   "body": {
+    "application/json": {
+     "budget": [
+      "number",
+      "null"
+     ],
+     "prompt": "string"
+    }
+   },
+   "params": {}
+  },
+  "POST /api/shop/catalog/refresh": {
+   "body": {},
+   "params": {}
+  },
+  "POST /api/shop/images/refresh": {
+   "body": {},
+   "params": {
+    "query:force": "boolean"
+   }
+  },
+  "POST /api/shop/watches": {
+   "body": {
+    "application/json": {
+     "max_price": [
+      "number",
+      "null"
+     ],
+     "query*": "string"
+    }
+   },
+   "params": {}
+  },
+  "POST /api/shop/watches/check": {
+   "body": {},
+   "params": {}
+  },
+  "POST /api/softpatch/copy": {
+   "body": {
+    "application/json": {
+     "confirm": "boolean"
+    }
+   },
+   "params": {
+    "header:x-c64-source": [
+     "string",
+     "null"
+    ]
+   }
+  },
+  "POST /api/streams/{kind}/{action}": {
+   "body": {},
+   "params": {
+    "header:x-c64-source": [
+     "string",
+     "null"
+    ],
+    "path:action*": [
+     "start",
+     "stop"
+    ],
+    "path:kind*": [
+     "audio",
+     "video"
+    ]
+   }
+  },
+  "POST /api/system/update/apply": {
+   "body": {},
+   "params": {}
+  },
+  "POST /api/system/update/check": {
+   "body": {},
+   "params": {}
+  },
+  "POST /api/taste/event": {
+   "body": {
+    "application/json": {
+     "gameId*": "integer",
+     "kind*": [
+      "play_browser",
+      "session"
+     ],
+     "minutes": "number"
+    }
+   },
+   "params": {}
+  },
+  "POST /api/taste/rate": {
+   "body": {
+    "application/json": {
+     "gameId": [
+      "integer",
+      "null"
+     ],
+     "title*": "string",
+     "value*": [
+      "-1",
+      "0",
+      "1"
+     ]
+    }
+   },
+   "params": {}
+  },
+  "POST /api/updates/{key}/run": {
+   "body": {},
+   "params": {
+    "path:key*": "string"
+   }
+  },
+  "POST /api/vision/start": {
+   "body": {
+    "application/json": {
+     "confirm": "boolean",
+     "goal*": "string",
+     "port": "integer"
+    }
+   },
+   "params": {
+    "header:x-c64-source": [
+     "string",
+     "null"
+    ]
+   }
+  },
+  "POST /api/vision/stop": {
+   "body": {},
+   "params": {}
+  },
+  "PUT /api/auth/password": {
+   "body": {
+    "application/json": {
+     "current": "string",
+     "new": "string"
+    }
+   },
+   "params": {}
+  },
+  "PUT /api/bbs/boards/{board_id}/me": {
+   "body": {
+    "application/json": {
+     "favorite": [
+      "boolean",
+      "null"
+     ],
+     "notes": [
+      "string",
+      "null"
+     ]
+    }
+   },
+   "params": {
+    "path:board_id*": "integer"
+   }
+  },
+  "PUT /api/games/{game_id}/input-profile/learned": {
+   "body": {
+    "application/json": {
+     "joystickPort": [
+      "integer",
+      "null"
+     ],
+     "sha256*": "string",
+     "startupSequence": [
+      [
+       "object"
+      ],
+      "null"
+     ]
+    }
+   },
+   "params": {
+    "path:game_id*": "integer"
+   }
+  },
+  "PUT /api/games/{game_id}/save": {
+   "body": {},
+   "params": {
+    "path:game_id*": "integer"
+   }
+  },
+  "PUT /api/games/{game_id}/smart-start": {
+   "body": {
+    "application/json": {
+     "auto": "boolean",
+     "source": "string",
+     "steps*": [
+      {
+       "at": "integer",
+       "code": "string",
+       "key*": "string",
+       "keyCode": "integer",
+       "shift": "boolean"
+      }
+     ]
+    }
+   },
+   "params": {
+    "path:game_id*": "integer"
+   }
+  },
+  "PUT /api/settings": {
+   "body": {
+    "application/json": "object"
+   },
+   "params": {}
+  }
+ },
+ "settings": {
+  "AI_API_KEY": "",
+  "AI_BASE_URL": "",
+  "AI_MAX_TOKENS": 1500,
+  "AI_MODEL": "claude-opus-5-6",
+  "AI_PROVIDER": "anthropic",
+  "AI_REASONING_EFFORT": "low",
+  "AI_TIMEOUT": 60.0,
+  "ALLOW_POWER_OFF": true,
+  "APP_PASSWORD_HASH": "",
+  "ASK_MAX_TOKENS": 2500,
+  "ASK_WEB_SEARCH": true,
+  "ASSEMBLY64_CLIENT_ID": "",
+  "ASSEMBLY64_URL": "https://hackerswithstyle.se",
+  "AUTO_COVER_ART": true,
+  "AUTO_COVER_DELAY_SECONDS": 10.0,
+  "AUTO_COVER_WINDOW_SECONDS": 50.0,
+  "BACKUP_DIR": "",
+  "BACKUP_KEEP": 14,
+  "BBS_AUTO_APPROVE": false,
+  "BBS_DIAL_ON_C64": false,
+  "BBS_IDLE_MINUTES": 20,
+  "BBS_MAX_SESSIONS": 4,
+  "BBS_SOURCE_OASIS": false,
+  "BBS_SOURCE_SYNCTERM": true,
+  "BBS_SOURCE_TBG": false,
+  "BRAVE_API_KEY": "",
+  "C64_REQUEST_TIMEOUT": 8.0,
+  "C64_TYPE_DELAY_MS": 60,
+  "C64_ULTIMATE_HOST": "",
+  "C64_ULTIMATE_PASSWORD": "",
+  "C64_ULTIMATE_PORT": 80,
+  "C64_ULTIMATE_PROTOCOL": "http",
+  "C64_UPLOAD_MODE": "raw",
+  "CORS_ORIGINS": "http://localhost:5173",
+  "COVER_ART_ONLINE": true,
+  "DATABASE_URL": "",
+  "EBAY_CAMPAIGN_ID": "",
+  "EBAY_CLIENT_ID": "",
+  "EBAY_CLIENT_SECRET": "",
+  "EBAY_MARKETPLACE": "EBAY_US",
+  "EVENTS_HOME_COUNTRY": "United States",
+  "FFMPEG_PATH": "",
+  "FRONTEND_DIST": "",
+  "JOYBRIDGE_HOST": "",
+  "JOYBRIDGE_PORT": 6464,
+  "LIBRARY_PATHS": "",
+  "LIVE_RTMP_URL": "",
+  "LIVE_STREAM_KEY": "",
+  "LIVE_VIDEO_BITRATE_KBPS": 2500,
+  "LOG_LEVEL": "INFO",
+  "MCP_ALLOWED_HOSTS": "",
+  "MCP_API_BASE": "http://127.0.0.1:8064",
+  "MCP_ENABLED": true,
+  "MCP_TOKEN": "",
+  "NETPLAY_STUN": "stun:stun.l.google.com:19302",
+  "NEWS_MONITOR": true,
+  "POWER_PLUG_HOST": "",
+  "POWER_PLUG_TYPE": "",
+  "PUBLIC_URL": "",
+  "RECOMMEND_TIMEOUT": 180.0,
+  "SETUP_COMPLETE": false,
+  "SHOP_CATALOG_URL": "",
+  "SIMULATE_C64": false,
+  "SIMULATE_PROFILE": "modern",
+  "STREAM_AUDIO_PORT": 11001,
+  "STREAM_TARGET_HOST": "",
+  "STREAM_VIDEO_PORT": 11000,
+  "UPDATE_REPO": "crmexpertsnyc/c64-ultimate-ai-console",
+  "VISION_ENABLED": false,
+  "VISION_MAX_ACTIONS_PER_SECOND": 2.0,
+  "VISION_MAX_ACTIONS_PER_SESSION": 200,
+  "VISION_MAX_SESSION_SECONDS": 120,
+  "WEB_HOST": "0.0.0.0",
+  "WEB_PORT": 8064
+ },
+ "tables": {
+  "achievement_unlocks": [
+   "achievement_id",
+   "game_id",
+   "id",
+   "profile_id",
+   "source",
+   "unlocked_at",
+   "value"
+  ],
+  "achievements": [
+   "created_at",
+   "description",
+   "game_id",
+   "icon",
+   "id",
+   "key",
+   "metric",
+   "source",
+   "target",
+   "title"
+  ],
+  "audit_log": [
+   "api_calls",
+   "device_response",
+   "duration_ms",
+   "error",
+   "id",
+   "intent",
+   "operation",
+   "source",
+   "success",
+   "timestamp",
+   "user_command"
+  ],
+  "bbs_boards": [
+   "ansi",
+   "art_checked_at",
+   "art_page",
+   "art_url",
+   "compat_note",
+   "created_at",
+   "description",
+   "fail_count",
+   "host",
+   "id",
+   "last_check_at",
+   "last_error",
+   "last_ok_at",
+   "listed",
+   "location",
+   "name",
+   "next_check_at",
+   "petscii",
+   "port",
+   "protocol",
+   "review",
+   "reviewed_at",
+   "software",
+   "sources",
+   "status",
+   "updated_at",
+   "website"
+  ],
+  "bbs_import_runs": [
+   "at",
+   "id",
+   "results"
+  ],
+  "bbs_user_data": [
+   "board_id",
+   "favorite",
+   "id",
+   "last_connected_at",
+   "notes",
+   "profile_id",
+   "updated_at"
+  ],
+  "collection_items": [
+   "boxed",
+   "complete",
+   "condition",
+   "created_at",
+   "currency",
+   "edition",
+   "game_id",
+   "id",
+   "kind",
+   "location",
+   "notes",
+   "platform",
+   "profile_id",
+   "purchase_date",
+   "purchase_price",
+   "quantity",
+   "serial",
+   "target_price",
+   "title",
+   "updated_at",
+   "value",
+   "value_at",
+   "value_source",
+   "wishlist"
+  ],
+  "crawl_jobs": [
+   "enabled",
+   "every",
+   "key",
+   "last_at",
+   "last_error",
+   "last_ok",
+   "last_seconds",
+   "last_summary",
+   "runs"
+  ],
+  "game_issues": [
+   "analysis",
+   "category",
+   "created_at",
+   "diagnostics",
+   "file_name",
+   "game_id",
+   "id",
+   "last_seen_at",
+   "note",
+   "occurrences",
+   "resolution",
+   "sha256",
+   "source",
+   "status",
+   "title",
+   "worked_at"
+  ],
+  "games": [
+   "alternate_names",
+   "category",
+   "cover_url",
+   "created_at",
+   "extra",
+   "favorite",
+   "format",
+   "genre",
+   "group_key",
+   "id",
+   "joystick_port",
+   "last_played",
+   "load_command",
+   "load_timeout",
+   "needs_fire",
+   "normalized_title",
+   "notes",
+   "num_disks",
+   "play_count",
+   "players",
+   "preferred_launch",
+   "publisher",
+   "reset_before_load",
+   "run_after_load",
+   "source_root",
+   "startup_delay",
+   "tags",
+   "title",
+   "updated_at",
+   "year"
+  ],
+  "high_scores": [
+   "achieved_at",
+   "game_id",
+   "id",
+   "level",
+   "profile_id",
+   "score",
+   "source"
+  ],
+  "jukebox_plays": [
+   "category",
+   "composer",
+   "entry_id",
+   "id",
+   "played_at",
+   "released",
+   "song",
+   "songs",
+   "station_id",
+   "title"
+  ],
+  "jukebox_stations": [
+   "created_at",
+   "description",
+   "id",
+   "name",
+   "prompt",
+   "tracks"
+  ],
+  "library_roots": [
+   "file_count",
+   "id",
+   "last_error",
+   "last_scan",
+   "path",
+   "storage"
+  ],
+  "magazine_issues": [
+   "date",
+   "fetched_at",
+   "id",
+   "identifier",
+   "key",
+   "number",
+   "series",
+   "sort",
+   "stem",
+   "text_file",
+   "text_size",
+   "title"
+  ],
+  "magazine_reviews": [
+   "game_id",
+   "made_at",
+   "reviews",
+   "title"
+  ],
+  "magazine_series": [
+   "error",
+   "fetched_at",
+   "id"
+  ],
+  "media": [
+   "disk_number",
+   "format",
+   "game_id",
+   "id",
+   "info",
+   "label",
+   "missing",
+   "mtime",
+   "path",
+   "size",
+   "storage"
+  ],
+  "news_items": [
+   "author",
+   "category",
+   "csdb_id",
+   "download_url",
+   "fetched_at",
+   "game_id",
+   "guid",
+   "id",
+   "image",
+   "kind",
+   "playable",
+   "popularity",
+   "published_at",
+   "release_type",
+   "source",
+   "stats",
+   "stats_at",
+   "summary",
+   "title",
+   "trend",
+   "url",
+   "video_id"
+  ],
+  "playlists": [
+   "created_at",
+   "description",
+   "id",
+   "items",
+   "name",
+   "prompt"
+  ],
+  "price_watches": [
+   "active",
+   "alerted",
+   "checked_at",
+   "collection_item_id",
+   "created_at",
+   "currency",
+   "extra",
+   "id",
+   "lowest",
+   "max_price",
+   "query"
+  ],
+  "profiles": [
+   "color",
+   "created_at",
+   "emoji",
+   "id",
+   "kids",
+   "name"
+  ],
+  "ratings": [
+   "game_id",
+   "id",
+   "profile_id",
+   "title",
+   "title_key",
+   "updated_at",
+   "value"
+  ],
+  "retro_event_state": [
+   "key",
+   "updated_at",
+   "value"
+  ],
+  "retro_events": [
+   "city",
+   "country",
+   "created_at",
+   "details_at",
+   "end",
+   "ext_id",
+   "hidden",
+   "id",
+   "image",
+   "name",
+   "notes",
+   "page_url",
+   "region",
+   "scope",
+   "source",
+   "start",
+   "stream_url",
+   "tagline",
+   "type",
+   "updated_at",
+   "url"
+  ],
+  "taste_events": [
+   "game_id",
+   "id",
+   "kind",
+   "profile_id",
+   "text",
+   "timestamp",
+   "title",
+   "title_key",
+   "value"
+  ]
+ },
+ "ui": [
+  "*",
+  "/desktop",
+  "/netplay/:code",
+  "/setup",
+  "/stream-view",
+  "/tv",
+  "assembly64",
+  "bbs",
+  "bbs/:id/terminal",
+  "catalog",
+  "collection",
+  "compatibility",
+  "controller",
+  "emulate",
+  "emulate/:id",
+  "events",
+  "gallery",
+  "games/:id",
+  "jukebox",
+  "library",
+  "magazines",
+  "menu",
+  "news",
+  "playlists",
+  "playlists/:id",
+  "repair",
+  "settings",
+  "shop",
+  "stream",
+  "troubleshooting"
+ ]
+}

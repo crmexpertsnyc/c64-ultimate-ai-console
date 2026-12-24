@@ -44,6 +44,9 @@ AUTH_FIELDS = {"APP_PASSWORD_HASH", "CLEAR_APP_PASSWORD_HASH"}
 
 # Fields the settings UI / setup wizard may change at runtime.
 EDITABLE_FIELDS = {
+    "HARDWARE_WRITES",
+    "HARDWARE_FOLDERS",
+    "TEENSYROM_URL",
     "C64_ULTIMATE_HOST",
     "C64_ULTIMATE_PORT",
     "C64_ULTIMATE_PASSWORD",
@@ -154,6 +157,12 @@ class Settings(BaseSettings):
     # --- Joystick bridge (ESP32 wired into the joystick port; docs/joystick-bridge.md) ---
     JOYBRIDGE_HOST: str = ""   # IP or name of the bridge; empty = not used
     JOYBRIDGE_PORT: int = 6464
+
+    # --- Files on the C64's own storage (docs/unified-platform) ---
+    # Off: the console only looks. On: it may add new files in HARDWARE_FOLDERS. It never overwrites, moves or deletes.
+    HARDWARE_WRITES: bool = False
+    HARDWARE_FOLDERS: str = "/USB/C64Console"   # comma-separated; /USB/ = any USB stick, /USB1/ or /SD/ = that one
+    TEENSYROM_URL: str = ""     # TeensyROM's own service, e.g. http://localhost:10213; empty = not used
     CORS_ORIGINS: str = "http://localhost:5173"
     LOG_LEVEL: str = "INFO"
     LIBRARY_PATHS: str = ""

@@ -25,10 +25,12 @@ import time
 from dataclasses import asdict, dataclass, field
 from typing import Any, Literal
 
-from .client import UltimateClient, UltimateConnectionError
+from .client import HANDLER_404_HINTS, ROUTE_404_HINTS, UltimateClient, UltimateConnectionError
 from .transport import UltimateResponse
 
 log = logging.getLogger("c64.capabilities")
+
+LEARNED_YES, LEARNED_NO = "verified by successful call", "call returned 404"
 
 State = Literal["supported", "unsupported", "unverified", "unknown"]
 
@@ -60,15 +62,11 @@ CAPABILITY_NAMES: dict[str, str] = {
     "audioStream": "Audio streaming",
     "configApi": "Configuration API",
     "fileApi": "File API",
+    "createDisk": "Create blank disks",
     "ftp": "FTP",
     "telnet": "Telnet",
 }
 
-# Substrings that indicate a 404 was produced by a route handler (e.g. "file not found",
-# "no menu active") rather than by the router ("route not found").
-_HANDLER_404_HINTS = ("file", "param", "argument", "missing", "menu", "drive", "image", "path",
-                      "address", "required", "invalid")
-_ROUTE_404_HINTS = ("route", "unknown", "not implemented", "no such", "unsupported")
 
 
 @dataclass
@@ -111,9 +109,17 @@ class CapabilityMatrix:
         if cap is None:
             return
         if success and cap.state != "supported":
-            self.set(name, "supported", "verified by successful call")
+            self.set(name, "supported", LEARNED_YES)
         elif not_found and cap.state in ("unverified", "unknown"):
-            self.set(name, "unsupported", "call returned 404")
+            self.set(name, "unsupported", LEARNED_NO)
+
+    def keep_learned(self, old: CapabilityMatrix) -> None:
+        """A new probe can't see what only a real call proved. Keep that, unless product or firmware changed."""
+        if (old.product, old.firmware) != (self.product, self.firmware) or not self.auth_ok:
+            return
+        for name, cap in old.details.items():
+            if cap.evidence in (LEARNED_YES, LEARNED_NO) and self.state(name) in ("unverified", "unknown"):
+                self.details[name] = cap
 
     @property
     def input_mode(self) -> str:
@@ -150,11 +156,13 @@ def classify(resp: UltimateResponse) -> tuple[State, str]:
         return "unsupported", evidence
     if resp.status == 404:
         text = (" ".join(resp.errors) or resp.text_excerpt(200)).lower()
-        if any(h in text for h in _ROUTE_404_HINTS):
+        if any(h in text for h in ROUTE_404_HINTS):
             return "unsupported", evidence
-        if any(h in text for h in _HANDLER_404_HINTS):
+        if any(h in text for h in HANDLER_404_HINTS):
             return "supported", evidence + " (handler-level 404)"
         return "unsupported", evidence
+    if resp.status > 500 or (resp.status == 500 and not resp.errors):
+        return "unknown", evidence + " (the C64 failed to answer)"      # a 500 with errors is the route's own answer
     return "supported", evidence
 
 
@@ -259,7 +267,7 @@ class CapabilityProber:
         await self._probe(m, "menuScreen", "GET", "/v1/machine:menu_screen")
         ev = m.details["menuScreen"].evidence
         if (m.state("menuScreen") == "unsupported" and "HTTP 404" in ev and IDENTICAL_TO_UNKNOWN not in ev
-                and not any(h in ev.lower() for h in _ROUTE_404_HINTS)):
+                and not any(h in ev.lower() for h in ROUTE_404_HINTS)):
             # A 404 is documented both for "no readable menu active" and for a missing route.
             # The body did not say which, so leave it undecided; the first successful read
             # while the menu is open promotes it.
@@ -291,6 +299,10 @@ class CapabilityProber:
         group = "documented v1 route; not probed because probing would change machine state"
         for name in ("machineReset", "machineReboot", "machinePause", "machineResume", "menuButton"):
             m.set(name, "unverified", group)
+        if m.supported("fileApi"):
+            m.set("createDisk", "unverified", "file API present; creating a disk writes a file, so it was not tried")
+        else:
+            m.set("createDisk", "unknown", "file API not detected")
         m.set("machinePowerOff", "unverified", group + " (documented for Ultimate 64 class hardware)")
         if drives == "supported":
             for name in ("driveControl", "driveRom", "driveMode"):

@@ -12,6 +12,7 @@ import { ControlsCard } from '../components/ControlsCard'
 import { GuideCard } from '../components/GuideCard'
 import { AchievementsCard } from '../components/AchievementsCard'
 import { MagazineReviewsCard } from '../components/MagazineReviewsCard'
+import { GameCopies } from '../components/GameCopies'
 import { GearSuggestions } from '../components/GearSuggestions'
 import { PlayChoice, canPlayInBrowser } from '../components/PlayChoice'
 
@@ -134,6 +135,10 @@ export function GameDetail() {
             {disks.length > 0 && (
               <button className="btn btn-lg" onClick={() => run(`Disk ${disk} mounted`, () => api.mountGame(game.id, disk))}>◉ Mount disk {disk}</button>
             )}
+            {current && ['prg'].includes(current.format) && (
+              <button className="btn btn-lg btn-ghost" title="Puts the program in memory and does not start it. What is running now is replaced."
+                onClick={() => run('Loaded. Type RUN on the C64 to start it.', () => api.play(game.id, disk, 'load_prg'))}>Load without running</button>
+            )}
             <button className="btn btn-lg" onClick={() => run(game.favorite ? 'Unfavorited' : 'Favorited', async () => {
               const r = await api.favorite(game.id); setGame({ ...game, favorite: r.favorite })
             })}>{game.favorite ? '★ Favorite' : '☆ Favorite'}</button>
@@ -197,6 +202,7 @@ export function GameDetail() {
         <ControlsCard game={game} />
       </div>
 
+      <GameCopies game={game} />
       <AchievementsCard gameId={game.id} />
       <MagazineReviewsCard gameId={game.id} title={game.title} />
       <GearSuggestions context="game" gameId={game.id} title="🛒 Hardware for this game" />

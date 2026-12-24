@@ -120,6 +120,7 @@ class Container:
         await self.device.connect()
         self.device.start()
         await self.device.configure_bridge()
+        self.platform.on_start()
         self.scheduler.start()                  # news, events, magazines, hardware, firmware… (follows NEWS_MONITOR)
 
     def tidy_library_titles(self) -> int:

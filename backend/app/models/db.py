@@ -315,7 +315,17 @@ def init_db(url: str) -> sessionmaker:
         from pathlib import Path
         Path(url[len("sqlite:///"):]).parent.mkdir(parents=True, exist_ok=True)
     engine = make_engine(url)
-    from app.models import ai_usage, bbs, collection, events, jukebox, magazines, scheduler, shop  # noqa: F401 - tables
+    from app.models import (  # noqa: F401 - feature tables
+        ai_usage,
+        bbs,
+        collection,
+        events,
+        jukebox,
+        magazines,
+        platform,
+        scheduler,
+        shop,
+    )
     Base.metadata.create_all(engine)
     if url.startswith("sqlite"):
         _upgrade_sqlite(engine)

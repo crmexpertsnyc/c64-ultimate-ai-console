@@ -17,6 +17,8 @@ from urllib.parse import quote
 
 import httpx
 
+from .contract import risk
+from .coordinator import MachineCoordinator
 from .transport import Transport, UltimateResponse
 
 log = logging.getLogger("c64.client")
@@ -25,10 +27,17 @@ DriveId = str  # "a", "b", or other names reported by GET /v1/drives
 DriveMode = Literal["1541", "1571", "1581"]
 MountMode = Literal["readwrite", "readonly", "unlinked"]
 ImageType = Literal["d64", "g64", "d71", "g71", "d81"]
+DiskFormat = Literal["d64", "d71", "d81", "dnp"]
 StreamName = Literal["video", "audio", "debug"]
 Transition = Literal["tap", "press", "release"]
 
 MAX_WRITEMEM_PUT = 128  # documented limit for PUT writemem hex data
+
+
+# Words in a 404 body that say who answered: the router ("unknown route") or the handler ("file not found").
+HANDLER_404_HINTS = ("file", "param", "argument", "missing", "menu", "drive", "image", "path",
+                     "address", "required", "invalid")
+ROUTE_404_HINTS = ("route", "unknown", "not implemented", "no such", "unsupported")
 
 
 class UltimateError(Exception):
@@ -51,6 +60,25 @@ class UltimateAuthError(UltimateError):
 
 class UltimateNotFound(UltimateError):
     """HTTP 404 — route unsupported by this firmware, or the addressed resource is absent."""
+
+    @property
+    def route_missing(self) -> bool:
+        """True when the firmware does not have the route; False when it answered about a file, drive or menu."""
+        text = (" ".join(self.errors) or self.detail).lower()
+        if any(h in text for h in ROUTE_404_HINTS):
+            return True
+        return not any(h in text for h in HANDLER_404_HINTS)
+
+
+class UltimatePolicyError(UltimateError):
+    """The console does not do this, whatever the device supports. Nothing was sent."""
+
+    def __init__(self, operation: str, why: str):
+        super().__init__(operation, 0, detail=f"not done by this console: it {why}")
+
+
+class UltimateIncomplete(UltimateError):
+    """A binary answer with too little (or no) data. Never padded: missing bytes are not zeroes."""
 
 
 class UltimateConnectionError(UltimateError):
@@ -150,8 +178,9 @@ def parse_drives(payload: Any) -> list[DriveInfo]:
 
 
 class UltimateClient:
-    def __init__(self, transport: Transport):
+    def __init__(self, transport: Transport, coordinator: MachineCoordinator | None = None):
         self.transport = transport
+        self.coordinator = coordinator or MachineCoordinator()
         self.listeners: list[Callable[[CallRecord], None]] = []
 
     async def aclose(self) -> None:
@@ -175,7 +204,17 @@ class UltimateClient:
         return resp
 
     async def _call(self, method: str, path: str, operation: str, **kw) -> UltimateResponse:
-        resp = await self.raw(method, path, operation=operation, **kw)
+        """One request, never repeated: after a timeout nobody knows whether a write arrived."""
+        r = risk(method, path)
+        if r.blocked:
+            raise UltimatePolicyError(operation, r.blocked)
+        if r.exclusive:
+            async with self.coordinator.use(operation):
+                return self._check(operation, await self.raw(method, path, operation=operation, **kw))
+        return self._check(operation, await self.raw(method, path, operation=operation, **kw))
+
+    @staticmethod
+    def _check(operation: str, resp: UltimateResponse) -> UltimateResponse:
         if resp.status == 403:
             raise UltimateAuthError(operation, 403, resp.errors, "network password missing or incorrect")
         if resp.status == 404:
@@ -183,9 +222,19 @@ class UltimateClient:
         if not resp.ok:
             raise UltimateError(operation, resp.status, resp.errors, resp.text_excerpt())
         # The firmware reports soft failures in an "errors" list with HTTP 200.
-        if resp.errors and "json" in resp.content_type:
+        if resp.errors:
             raise UltimateError(operation, resp.status, resp.errors)
         return resp
+
+    async def _object(self, method: str, path: str, operation: str, **kw) -> dict[str, Any]:
+        """A call whose answer must be a JSON object. Anything else (a router's login page) is not this device talking."""
+        resp = await self._call(method, path, operation, **kw)
+        data = resp.json()
+        if data is None and not resp.content.strip():
+            return {}
+        if not isinstance(data, dict):
+            raise UltimateError(operation, resp.status, detail="the answer was not the expected JSON")
+        return data
 
     def _emit(self, record: CallRecord) -> None:
         for listener in self.listeners:
@@ -196,11 +245,11 @@ class UltimateClient:
 
     # ----------------------------------------------------------------- about
     async def version(self) -> VersionInfo:
-        data = (await self._call("GET", "/v1/version", "version")).json() or {}
+        data = await self._object("GET", "/v1/version", "version")
         return VersionInfo(api_version=str(data.get("version", "")), raw=data)
 
     async def info(self) -> DeviceInfo:
-        data = (await self._call("GET", "/v1/info", "info")).json() or {}
+        data = await self._object("GET", "/v1/info", "info")
         return DeviceInfo(
             product=str(data.get("product", "")),
             firmware_version=str(data.get("firmware_version", "")),
@@ -231,7 +280,8 @@ class UltimateClient:
         await self._call("PUT", "/v1/machine:menu_button", "machine.menu_button")
 
     async def menu_screen(self) -> bytes | None:
-        """Return the 2000-byte menu screen, or None when no readable menu is active (HTTP 404)."""
+        """Return the 2000-byte menu screen, or None when no readable menu is active (HTTP 404, or the firmware's
+        203 "nothing attached")."""
         resp = await self.raw("GET", "/v1/machine:menu_screen", operation="machine.menu_screen")
         if resp.status == 404:
             return None
@@ -239,13 +289,18 @@ class UltimateClient:
             raise UltimateAuthError("machine.menu_screen", 403, resp.errors)
         if not resp.ok:
             raise UltimateError("machine.menu_screen", resp.status, resp.errors, resp.text_excerpt())
-        return resp.content
+        if resp.errors:
+            raise UltimateError("machine.menu_screen", resp.status, resp.errors)
+        return None if resp.no_attachment else resp.content
 
     async def read_memory(self, address: int, length: int = 256) -> bytes:
         if not 1 <= length <= 65536:
             raise ValueError("length must be 1..65536")
         resp = await self._call("GET", "/v1/machine:readmem", "machine.readmem",
                                 params={"address": _hex_addr(address), "length": length})
+        if resp.no_attachment or len(resp.content) != length:
+            raise UltimateIncomplete("machine.readmem", resp.status,
+                                     detail=f"asked for {length} bytes, got {len(resp.content)}")
         return resp.content
 
     async def write_memory(self, address: int, data: bytes) -> None:
@@ -262,12 +317,12 @@ class UltimateClient:
                              params={"address": _hex_addr(address)}, body=data)
 
     async def debug_register(self) -> str:
-        data = (await self._call("GET", "/v1/machine:debugreg", "machine.debugreg")).json() or {}
+        data = await self._object("GET", "/v1/machine:debugreg", "machine.debugreg")
         return str(data.get("value", ""))
 
     # ----------------------------------------------------------------- input
     async def input_state(self) -> dict[str, Any]:
-        return (await self._call("GET", "/v1/machine:input", "machine.input.get")).json() or {}
+        return await self._object("GET", "/v1/machine:input", "machine.input.get")
 
     async def send_input(self, events: list[dict[str, Any]]) -> dict[str, Any]:
         if not 1 <= len(events) <= 64:
@@ -355,22 +410,22 @@ class UltimateClient:
 
     # --------------------------------------------------------------- configs
     async def config_categories(self) -> list[str]:
-        data = (await self._call("GET", "/v1/configs", "configs.list")).json() or {}
+        data = await self._object("GET", "/v1/configs", "configs.list")
         return list(data.get("categories", []))
 
     async def config_category(self, category: str) -> dict[str, Any]:
-        return (await self._call("GET", f"/v1/configs/{quote(category, safe='*')}", "configs.category")).json() or {}
+        return await self._object("GET", f"/v1/configs/{quote(category, safe='*')}", "configs.category")
 
     async def config_item(self, category: str, item: str) -> dict[str, Any]:
         path = f"/v1/configs/{quote(category, safe='*')}/{quote(item, safe='*')}"
-        return (await self._call("GET", path, "configs.item")).json() or {}
+        return await self._object("GET", path, "configs.item")
 
     async def config_set(self, category: str, item: str, value: str) -> None:
         path = f"/v1/configs/{quote(category, safe='')}/{quote(item, safe='')}"
         await self._call("PUT", path, "configs.set", params={"value": value})
 
     async def config_save_to_flash(self) -> None:
-        """Persists the running configuration. Never called automatically."""
+        """Would persist the running configuration; blocked by policy (see contract.BLOCKED)."""
         await self._call("PUT", "/v1/configs:save_to_flash", "configs.save_to_flash")
 
     async def config_load_from_flash(self) -> None:
@@ -379,4 +434,15 @@ class UltimateClient:
     # ----------------------------------------------------------------- files
     async def file_info(self, path: str) -> dict[str, Any]:
         path = path if path.startswith("/") else "/" + path
-        return (await self._call("GET", f"/v1/files{quote(path)}:info", "files.info")).json() or {}
+        return await self._object("GET", f"/v1/files{quote(path)}:info", "files.info")
+
+    async def create_disk(self, fmt: DiskFormat, path: str, *, tracks: int | None = None,
+                          name: str | None = None) -> dict[str, Any]:
+        """Create and format an empty image. THE FIRMWARE OVERWRITES an existing file at that path: only
+        services/disks.py calls this, after checking."""
+        if not path.startswith("/"):
+            raise ValueError("an absolute device path is needed")
+        if tracks is not None and fmt not in ("d64", "dnp"):
+            raise ValueError(f"{fmt} has a fixed size")
+        return await self._object("PUT", f"/v1/files{quote(path)}:create_{fmt}", f"files.create_{fmt}",
+                                  params={"tracks": tracks, "diskname": name})

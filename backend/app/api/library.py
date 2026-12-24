@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import os
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import BaseModel, Field
@@ -165,8 +165,9 @@ async def current_session(c: Container = Depends(get_container)):
 
 
 @router.post("/api/session/disk/{number}", summary="Insert disk N of the current game")
-async def session_disk(number: int, c: Container = Depends(get_container), source: str = Depends(get_source)):
-    return await c.launcher.mount_disk(number, source)
+async def session_disk(number: int, drive: Literal["a", "b"] | None = None, c: Container = Depends(get_container),
+                       source: str = Depends(get_source)):
+    return await c.launcher.mount_disk(number, source, drive=drive)
 
 
 @router.post("/api/session/next-disk")

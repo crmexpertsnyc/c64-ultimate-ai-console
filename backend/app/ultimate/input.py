@@ -100,6 +100,9 @@ def _validate_joystick(port: int, inputs: list[str] | tuple[str, ...]) -> tuple[
         raise ValueError(f"invalid joystick inputs: {bad or 'none'}")
     return clean
 
+STOP_HOLD = 0.15    # seconds; BASIC only looks for RUN/STOP between statements and can miss a short tap
+JOY_HOLD = 0.12     # seconds; a game that looks at the joystick once per frame misses about half of the plain taps
+
 
 class InputController:
     def __init__(self, client: UltimateClient, caps: CapabilityMatrix, type_delay_ms: int = 60,
@@ -213,7 +216,14 @@ class InputController:
         if self.mode == "rest":
             keys = resolve_key(key)
             async with self._lock:
-                await self._send([{"kind": "keyboard", "inputs": list(keys), "transition": "tap"}])
+                if "run_stop" in keys and "restore" not in keys:
+                    await self._send([{"kind": "keyboard", "inputs": list(keys), "transition": "press"}])
+                    try:
+                        await asyncio.sleep(STOP_HOLD)
+                    finally:
+                        await self._send([{"kind": "keyboard", "inputs": list(keys), "transition": "release"}])
+                else:
+                    await self._send([{"kind": "keyboard", "inputs": list(keys), "transition": "tap"}])
             return
         if self.mode == "legacy":
             await self.legacy_tap(key)
@@ -275,7 +285,12 @@ class InputController:
             await self._bridge_call(self.bridge.tap(port, clean))  # type: ignore[union-attr]
             return
         async with self._lock:
-            await self._send([{"kind": "joystick", "port": port, "inputs": list(clean), "transition": "tap"}])
+            event = {"kind": "joystick", "port": port, "inputs": list(clean)}
+            await self._send([{**event, "transition": "press"}])
+            try:
+                await asyncio.sleep(JOY_HOLD)
+            finally:
+                await self._send([{**event, "transition": "release"}])
 
     async def set_joystick(self, inputs: list[str], port: int | None = None) -> None:
         """Make exactly ``inputs`` held on the port (empty = all released). Used by live gamepad/keyboard

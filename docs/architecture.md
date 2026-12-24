@@ -60,6 +60,9 @@ The rest of the application only asks the **capability abstraction** (`caps.usab
   `ALLOW_POWER_OFF=false`, and is refused for MCP clients.
 * **Source files are read‑only.** Scans never rename/move/delete; local disk images are uploaded
   read‑only (`mode=readonly`) when mounted.
+* **Storage on the C64** is only added to, in folders you allow, after `HARDWARE_WRITES` is turned on
+  ([details](unified-platform/ARCHITECTURE.md)).
+* **AI agents** ask before anything is written; only a signed-in person can approve. The source label is not proof of identity.
 * **Secrets** are registered with a logging filter and replaced by `***`; the settings API returns only
   `*_SET` flags; audit entries are redacted before storage.
 

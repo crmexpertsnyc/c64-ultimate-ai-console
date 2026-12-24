@@ -1,8 +1,8 @@
 # Roadmap
 
 Product direction: a **lightweight, browser-based way to play, capture and stream Commodore software**
-from any screen (PC, tablet, phone, TV). Engineering tools (memory/BASIC/config editors, file
-managers, debug tracing) are intentionally out of scope.
+from any screen (PC, tablet, phone, TV). Copying games to the C64, blank disks and a small BASIC studio are in scope since
+[unified-platform](unified-platform/PROGRESS.md). Memory editing, changing hardware settings and debug tracing are not.
 
 ## Shipped
 
@@ -15,6 +15,9 @@ managers, debug tracing) are intentionally out of scope.
 | Control | Telnet **remote Ultimate menu** (works on current C64U firmware), **gamepad** navigation; **ESP32 joystick bridge** (joystick from PC keyboard, gamepad, phone and AI agents on any firmware; hardware not yet built/verified); **Open on phone** QR code |
 | Setup | The setup wizard **finds the Ultimate** on the home network by itself |
 | Smart | Optional private LLM (e.g. gpt-oss on a DGX Spark) to understand descriptions; MCP server for agents |
+| Files | Copy to USB/SD or a TeensyROM with preview and read-back check, blank and save disks, sync (simulator only so far) |
+| Devices | Machines, drives, capability report, read-only hardware settings, input inspector |
+| Create | AI Studio: write, check and load Commodore BASIC |
 
 ## Business track (suggested order)
 
@@ -35,7 +38,7 @@ Grow from "C64 Ultimate console" into a hardware-agnostic front end:
 ```
                  ┌── Commodore 64 Ultimate        (REST API, UDP streams, Telnet menu)   ✅ today
                  ├── Ultimate 64 / Elite / II     (same REST API; firmware 3.15 adds input) ✅ mostly today
-Console (web) ───┼── Original C64/C128 + TeensyROM (TeensyROM-Web / serial protocol)       ⏳ planned
+Console (web) ───┼── Original C64/C128 + TeensyROM (TeensyROM-Web / serial protocol)       🧪 built, not tried on hardware
                  └── MiSTer FPGA (C64 core)        (to be investigated)                     🔎 research
 ```
 

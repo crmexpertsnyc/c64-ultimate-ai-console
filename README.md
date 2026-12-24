@@ -138,7 +138,9 @@ Rule‑based parsing handles (no AI needed): *Play/Load/Launch X*, *Search/Find 
 *Open/Close the menu*, *What's on the menu?*, *Menu down*, *Press return/F1/run stop*, *Type SYS 49152
 [and press return]*, *Press fire on joystick 2*, *Hold up and fire*, *Use joystick port 1*, *Release all*,
 *Play the SID file Commando*, *Play the MOD Space Debris*, *Launch this PRG* (the title open in the UI),
-*What's mounted?*, *What's playing?*, *Show device info*. Unknown phrasing falls through to the optional LLM.
+*What's mounted?*, *What's playing?*, *Show device info*. *Which games are only on my cartridge?*,
+*Prepare a save disk for this game*, *Why won't disk two mount?*, *Preview installing my favorites*,
+*Load my project without running it* (asks to confirm). Unknown phrasing falls through to the optional LLM.
 
 ## Developer API & MCP
 
@@ -154,8 +156,9 @@ POST /api/intent                GET  /api/current-session      WS   /ws  (live e
 
 Send `X-C64-Source: <ui|api|mcp>` to label audit entries. See [docs/api.md](docs/api.md).
 
-**AI agents (MCP):** the console serves an MCP endpoint at `http://<host>:8064/mcp` with 24 safe tools
-(play, search, see the screen, disks, record…). **Settings → Connect AI agents** gives copy‑ready setup for
+**AI agents (MCP):** the console serves an MCP endpoint at `http://<host>:8064/mcp` with 51 tools
+(play, search, see the screen, disks, record, files, BASIC projects…). Anything that writes to the C64's storage
+waits for a person to approve it. **Settings → Connect AI agents** gives copy‑ready setup for
 Claude Code, Claude Desktop, VS Code, Cursor and MCP Inspector; full guide in [docs/mcp.md](docs/mcp.md).
 
 ## Quality gates
@@ -176,6 +179,7 @@ scripts/check.sh      # ruff + pytest (backend), tsc + eslint + vite build (fron
 * [docs/ai.md](docs/ai.md) — AI providers and vision mode
 * [docs/bbs.md](docs/bbs.md) — 📟 BBS directory, browser telnet terminal (PETSCII/ANSI), relay security, sources and attribution
 * [docs/milestones.md](docs/milestones.md) — what was built per milestone, and what is not verified yet
+* [docs/unified-platform/](docs/unified-platform/PROGRESS.md) — files, devices, blank disks, AI Studio: state, API coverage, hardware test sheet, going back
 * [docs/roadmap.md](docs/roadmap.md) — product direction, TeensyROM / multi-device plans
 
 ## License
