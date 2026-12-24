@@ -383,6 +383,10 @@ class Doctor:
                 else "unknown"
             )
 
+        def said(state: str, yes: str, no: str) -> str:
+            return yes if state == "pass" else no if state == "fail" else "This can only be checked while the C64 is connected."
+
+        keys, disks = cap("directKeyboard", "directJoystick", "legacyKeyboard"), cap("mountDisk", "driveStatus")
         fresh = video.get("lastFrameAge")
         return [
             {
@@ -395,8 +399,8 @@ class Doctor:
             {
                 "id": "control",
                 "label": "Keys and joystick",
-                "state": cap("directKeyboard", "directJoystick", "legacyKeyboard"),
-                "text": "Whether the C64 takes keys from here.",
+                "state": keys,
+                "text": said(keys, "The C64 takes keys from here.", "This firmware takes no keys from here."),
                 "how": "Press SPACE on the Controller page and watch the TV",
             },
             {
@@ -424,8 +428,8 @@ class Doctor:
             {
                 "id": "files",
                 "label": "Disks and files",
-                "state": cap("mountDisk", "driveStatus"),
-                "text": "Whether the C64 takes disks from here.",
+                "state": disks,
+                "text": said(disks, "The C64 takes disks from here.", "This firmware takes no disks from here."),
                 "how": "Insert a disk from a game's page",
             },
         ]

@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import re
 import time
 import uuid
 from dataclasses import asdict, dataclass, field
@@ -63,6 +64,7 @@ class LaunchJob:
     error: str | None = None
     started_at: float = field(default_factory=time.time)
     finished_at: float | None = None
+    played: bool = True             # False: only a disk was put in
     load_seconds: float = 0.0       # estimate: the disk is still loading for this long after the launch
 
     def to_dict(self) -> dict[str, Any]:
@@ -84,11 +86,40 @@ class SessionState:
     drive: str = "a"
     joystick_port: int | None = None
     started_at: float | None = None
+    missing_disks: list[int] = field(default_factory=list)
+    inserted: str = ""               # confirmed: the C64 names this disk | sent: it only says that a disk is in
 
     def to_dict(self) -> dict[str, Any]:
-        return {"gameId": self.game_id, "title": self.title, "format": self.format, "disks": self.disks,
+        return {"missingDisks": self.missing_disks, "inserted": self.inserted,
+                "gameId": self.game_id, "title": self.title, "format": self.format, "disks": self.disks,
                 "currentDisk": self.current_disk, "drive": self.drive, "joystickPort": self.joystick_port,
-                "startedAt": self.started_at, "diskCount": len(self.disks)}
+                "startedAt": self.started_at, "diskCount": sum(d.get("role") != "save" for d in self.disks)}
+
+
+_PRINTED = re.compile(r"(?i)(?:dis[kc](?:ette)?|part|teil|tape)?\s*(\d{1,2}|[a-h])?\s*"
+                      r"(?:of\s*\d+\s*)?(?:(?:side|seite)\s*([ab12]))?$")
+SAVE_FROM = 90                      # save disks come after every game disk
+
+
+def printed(label: str | None, number: int) -> tuple[int, str | None]:
+    """The disk and side as printed on the disk. Files are numbered through (1A 1B 2A 2B are 1 to 4), games ask for "disk 2"."""
+    m = _PRINTED.search((label or "").strip())
+    if not m or not m[2]:
+        return number, None
+    disk = int(m[1]) if m[1] and m[1].isdigit() else ord(m[1].lower()) - 96 if m[1] else 1
+    return disk, {"1": "A", "2": "B"}.get(m[2], m[2].upper())
+
+
+def find_disk(disks: list[dict[str, Any]], disk: int | None, side: str | None,
+              current: int | None = None) -> dict[str, Any] | None:
+    """The file for "disk 2", "side B" or "disk 2 side B". None when it is not there: never another one instead."""
+    games = [d for d in disks if d.get("role") != "save"]
+    if not any(d["side"] for d in games):
+        n = disk if disk is not None else {"A": 1, "B": 2}.get(side or "")
+        return None if disk is not None and side == "B" else next((d for d in games if d["diskNumber"] == n), None)
+    if disk is None:
+        disk = next((d["disk"] for d in games if d["diskNumber"] == current), 1)
+    return next((d for d in games if d["disk"] == disk and d["side"] == (side or "A")), None)
 
 
 def resolve_method(game: Game, media: Media) -> str:
@@ -124,6 +155,7 @@ class Launcher:
         self._lock = asyncio.Lock()
         # Called (as background tasks) after a successful launch, e.g. automatic cover art.
         self.after_launch: list = []
+        self.save_disks = lambda game_id: []        # set by the platform: writable disks of a game on the C64's storage
 
     # ----------------------------------------------------------------- public
     def current_job(self) -> LaunchJob | None:
@@ -131,7 +163,8 @@ class Launcher:
         return running[-1] if running else None
 
     async def launch(self, game_id: int, *, disk: int | None = None, method: str | None = None,
-                     source: str = "api", user_command: str | None = None, wait: bool = False) -> LaunchJob:
+                     source: str = "api", user_command: str | None = None, wait: bool = False,
+                     played: bool = True) -> LaunchJob:
         with self.sf() as s:
             repo = LibraryRepository(s)
             game = repo.get(game_id)
@@ -140,8 +173,14 @@ class Launcher:
             media_list = [m for m in game.media if not m.missing]
             if not media_list:
                 raise LaunchError(f"{game.title} has no available media files")
-            media = next((m for m in media_list if disk and m.disk_number == disk), None) or \
-                sorted(media_list, key=lambda m: (m.disk_number, m.path))[0]
+            startable = sorted((m for m in media_list if (m.info or {}).get("role") != "save"),
+                               key=lambda m: (m.disk_number, m.path))
+            if not startable:
+                raise LaunchError(f"{game.title} has only a save disk here. The game itself is missing.")
+            media = next((m for m in startable if m.disk_number == disk), None) if disk else startable[0]
+            if media is None:
+                raise LaunchError(f"{game.title} has no disk {disk} here (available: "
+                                  f"{', '.join(str(m.disk_number) for m in startable)}).")
             chosen = method or resolve_method(game, media)
             snapshot = game_to_dict(game)
             media_snapshot = {"id": media.id, "path": media.path, "storage": media.storage, "format": media.format,
@@ -153,6 +192,7 @@ class Launcher:
         if len(self.jobs) > 50:
             for old in list(self.jobs)[:-50]:
                 self.jobs.pop(old, None)
+        job.played = played
         coro = self._run(job, snapshot, media_snapshot, source, user_command)
         if wait:
             await coro
@@ -161,36 +201,65 @@ class Launcher:
         return job
 
     async def mount_disk(self, number: int, source: str = "api", user_command: str | None = None,
-                         drive: str | None = None) -> dict[str, Any]:
-        """Insert a disk of the running game. ``drive``: for games that use two drives; the session keeps its own."""
+                         drive: str | None = None, confirm: bool = False) -> dict[str, Any]:
+        """Insert a disk of the running game: no reset, no RUN. ``drive``: for games that use two drives; the session keeps
+        its own. A disk the game may be writing to is only taken out after a yes."""
         if not self.session.game_id or not self.session.disks:
             raise LaunchError("no multi-disk game is active; start a game first")
+        if self.current_job():
+            raise LaunchError("The game is still being started. Change the disk when that is done.")
         disk = next((d for d in self.session.disks if d["diskNumber"] == number), None)
         if disk is None:
             available = ", ".join(str(d["diskNumber"]) for d in self.session.disks)
             raise LaunchError(f"{self.session.title} has no disk {number} (available: {available})")
+        target, here = drive or self.session.drive, self.session
+        inside = next((d for d in here.disks if d["diskNumber"] == here.current_disk), None) if target == here.drive else None
+        if inside and inside.get("writable") and inside is not disk and not confirm:
+            raise LaunchError("A save disk is in the drive. Wait until the drive light is off, then confirm the change.")
         async with self.audit.action(source, "session.mount_disk", user_command,
-                                     {"disk": number, "game": self.session.title}) as rec, \
+                                     {"disk": number, "game": here.title}) as rec, \
                 self.device.coordinator.use(f"inserting disk {number}", source):
-            await self._mount(disk["path"], disk["storage"], drive or self.session.drive)
-            if drive in (None, self.session.drive):
-                self.session.current_disk = number
-            rec.set_response({"mounted": disk["path"], "disk": number})
+            if self.session is not here:
+                raise LaunchError("Another game was started meanwhile. No disk was changed.")
+            await self._mount(disk["path"], disk["storage"], target, writable=bool(disk.get("writable")))
+            if target == here.drive:
+                here.current_disk = number
+            rec.set_response({"mounted": disk["path"], "disk": number, "inserted": here.inserted})
         self._publish()
-        return self.session.to_dict()
+        return here.to_dict()
 
-    async def next_disk(self, source: str = "api", user_command: str | None = None) -> dict[str, Any]:
-        return await self.mount_disk(self._relative_disk(+1), source, user_command)
+    async def mount_named(self, disk: int | None, side: str | None, source: str = "api", user_command: str | None = None,
+                          confirm: bool = False) -> dict[str, Any]:
+        """"Disk 2 side B", as printed on the disk."""
+        found = find_disk(self.session.disks, disk, side, self.session.current_disk)
+        if found is None:
+            if not self.session.disks:
+                raise LaunchError("no multi-disk game is active; start a game first")
+            what = " ".join(x for x in (f"disk {disk}" if disk else "", f"side {side}" if side else "") if x)
+            raise LaunchError(f"{self.session.title} has no {what} here.")
+        return await self.mount_disk(found["diskNumber"], source, user_command, confirm=confirm)
 
-    async def previous_disk(self, source: str = "api", user_command: str | None = None) -> dict[str, Any]:
-        return await self.mount_disk(self._relative_disk(-1), source, user_command)
+    async def insert_only(self, game_id: int, disk: int | None, source: str) -> LaunchJob | None:
+        """Put a disk in without starting anything. For the running game this is a disk change, so nothing restarts."""
+        if self.session.game_id == game_id and self.session.disks and self.session.current_disk:
+            await self.mount_disk(disk or self.session.current_disk, source)
+            return None
+        return await self.launch(game_id, disk=disk, method="mount_only", source=source, wait=True, played=False)
+
+    async def next_disk(self, source: str = "api", user_command: str | None = None, confirm: bool = False) -> dict[str, Any]:
+        return await self.mount_disk(self._relative_disk(+1), source, user_command, confirm=confirm)
+
+    async def previous_disk(self, source: str = "api", user_command: str | None = None, confirm: bool = False) -> dict[str, Any]:
+        return await self.mount_disk(self._relative_disk(-1), source, user_command, confirm=confirm)
 
     def _relative_disk(self, delta: int) -> int:
-        numbers = sorted(d["diskNumber"] for d in self.session.disks)
+        numbers = sorted(d["diskNumber"] for d in self.session.disks if d.get("role") != "save")
         if not numbers:
             raise LaunchError("no multi-disk game is active")
         cur = self.session.current_disk or numbers[0]
-        idx = numbers.index(cur) if cur in numbers else 0
+        if cur not in numbers:                                  # a save disk is in: back to a disk by its number
+            raise LaunchError("A save disk is in the drive. Choose the disk the game asks for.")
+        idx = numbers.index(cur)
         new = idx + delta
         if not 0 <= new < len(numbers):
             raise LaunchError(f"already at {'last' if delta > 0 else 'first'} disk ({cur} of {len(numbers)})")
@@ -222,18 +291,27 @@ class Launcher:
         job.steps.append(Step(name=name, status="skipped", detail=detail, at=time.time()))
         self._publish(job)
 
-    async def _mount(self, path: str, storage: str, drive: str = "a") -> None:
+    async def _mount(self, path: str, storage: str, drive: str = "a", writable: bool = False) -> None:
+        """Library disks go in read-only, so an original can't change. Save disks on the C64's storage can be written."""
         dev = self.device
         drives = {d.id: d for d in dev.drive_list}
         if drive in drives and not drives[drive].enabled and dev.caps.usable("driveControl"):
             await dev.drives.power(drive, True)
         if storage == "device":
-            await dev.drives.mount_device_path(drive, path)
+            await dev.drives.mount_device_path(drive, path, "readwrite" if writable else "readonly")
         else:
             await dev.drives.mount_local_file(drive, Path(path))
+        self.session.inserted = "sent"
         if dev.caps.usable("driveStatus"):
             await dev.refresh_drives()
             dev.publish_status()
+            got = next((d for d in dev.drive_list if d.id == drive), None)
+            name = re.split(r"[\\/]", got.image_file or "")[-1] if got else ""
+            if storage == "device" and name:                    # a disk sent from here gets a name of the C64's own
+                want = path.rpartition("/")[2]
+                if name.lower() != want.lower():
+                    raise LaunchError(f"The C64 reports {name} in drive {drive.upper()} instead of {want}.")
+                self.session.inserted = "confirmed"
 
     async def _run(self, job: LaunchJob, game: dict[str, Any], media: dict[str, Any], source: str,
                    user_command: str | None) -> None:
@@ -245,6 +323,8 @@ class Launcher:
                     await self._execute(job, game, media)
                     rec.set_response({"job": job.id, "steps": [s.name for s in job.steps]})
                 job.status = "done"
+                if not job.played:
+                    return
                 for hook in self.after_launch:
                     asyncio.create_task(hook(job))
                 with self.sf() as s:
@@ -268,10 +348,17 @@ class Launcher:
             raise LaunchError(f"file not found: {path}")
 
         disks = [d for d in game["media"] if d["format"] in DISK_FORMATS and not d["missing"]]
+        have = {d["diskNumber"] for d in disks if (d["info"] or {}).get("role") != "save"}
+        total = max([game["numDisks"] or 0, *have]) if have else 0
+        saves = [{"mediaId": None, "locationId": x["id"], "diskNumber": SAVE_FROM + 1 + n, "label": x["path"].rpartition("/")[2],
+                  "path": x["devicePath"], "storage": "device", "role": "save", "writable": True, "disk": None, "side": None}
+                 for n, x in enumerate(self.save_disks(game["id"]))]
         self.session = SessionState(
             game_id=game["id"], title=game["title"], format=fmt,
             disks=[{"mediaId": d["id"], "diskNumber": d["diskNumber"], "label": d["label"], "path": d["path"],
-                    "storage": d["storage"]} for d in disks],
+                    "storage": d["storage"], "role": (d["info"] or {}).get("role"), "writable": False,
+                    **dict(zip(("disk", "side"), printed(d["label"], d["diskNumber"]), strict=True))} for d in disks] + saves,
+            missing_disks=[n for n in range(1, total + 1) if n not in have],
             current_disk=media["diskNumber"] if fmt in DISK_FORMATS else None,
             joystick_port=game.get("joystickPort"), started_at=time.time(),
         )

@@ -180,6 +180,20 @@ def variant_of(name: str) -> tuple[str, ...]:
     return tuple(sorted(m for m in marks if m and not _DISK_RE.fullmatch(f"({m})")))
 
 
+def version_text(name: str, parsed: ParsedName) -> str:
+    """What to show next to the title: "pal, cr flt". The year and the publisher have their own places."""
+    known = {str(parsed.year or ""), (parsed.publisher or "").lower()}
+    return ", ".join(v for v in variant_of(name) if v not in known)
+
+
+_KEPT = ("restoredFrom", "mine", "role")
+
+
+def _carry(old: dict | None, info: dict) -> dict:
+    """A new reading of a file keeps what a person said about it, and that it is a save disk."""
+    return {**info, **{k: v for k, v in (old or {}).items() if k in _KEPT}}
+
+
 def _int(v: str | None) -> int | None:
     return int(v) if v and v.isdigit() else None
 
@@ -376,14 +390,14 @@ def scan_root(session: Session, root_path: str, progress=None, moves: bool = Tru
         family = "disk" if fmt in DISK_FORMATS else fmt
         group_key = f"{path.parent}|{path.name.lower() if fmt == 'p00' else parsed.normalized}|{family}"
         if media:
-            media.size, media.mtime, media.missing, media.info = st.st_size, st.st_mtime, False, info
+            media.size, media.mtime, media.missing, media.info = st.st_size, st.st_mtime, False, _carry(media.info, info)
             result.media_updated += 1
             continue
         if finder and (old := finder.find(path, st, fmt, info)):
-            keep = {k: v for k, v in (old.info or {}).items() if k in ("sha256", "restoredFrom")}
+            keep = {k: v for k, v in (old.info or {}).items() if k == "sha256"}
             if "sha256" in keep:
                 keep["sha256Stamp"] = f"{st.st_size}:{int(st.st_mtime)}"
-            old.path, old.mtime, old.missing, old.info = spath, st.st_mtime, False, {**info, **keep}
+            old.path, old.mtime, old.missing, old.info = spath, st.st_mtime, False, {**_carry(old.info, info), **keep}
             result.moved += 1
             continue
         variant = variant_of(path.name)
@@ -401,7 +415,7 @@ def scan_root(session: Session, root_path: str, progress=None, moves: bool = Tru
                 category=CATEGORY_BY_FORMAT.get(fmt, "game"), format=fmt, tags=parsed.tags,
                 source_root=str(root), num_disks=0,
                 joystick_port=2 if fmt in DISK_FORMATS | {"prg", "crt", "t64", "p00", "tap", "x64"} else None,
-                media=[], extra={"version": ", ".join(variant)} if variant else {},
+                media=[], extra={"version": shown} if (shown := version_text(path.name, parsed)) else {},
             )
             session.add(game)
             result.games_created += 1

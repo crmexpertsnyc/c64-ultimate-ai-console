@@ -10,6 +10,7 @@ import { LatencyReadout } from '../components/VideoCanvas'
 import type { VideoStats } from '../components/VideoCanvas'
 import { Joystick } from '../controllers/Joystick'
 import { SoftPatchCard } from '../components/SoftPatchCard'
+import { DiskBar } from '../components/Disks'
 import { RealAssist } from '../components/RealAssist'
 import { Keyboard } from '../controllers/Keyboard'
 import { MousePad } from '../controllers/MousePad'
@@ -195,6 +196,7 @@ export function StreamPage() {
       {showPatch && <SoftPatchCard onClose={() => setShowPatch(false)} />}
       {recentJob && <LaunchProgress job={recentJob} />}
       {canVideo && <LivePanel />}
+      <DiskBar />
       <RealAssist connected={!!status?.connected} readsCloseMenu={!simulated && !caps?.usable.menuScreen} />
       {showLatency && videoOn && !mjpegFallback && <Card title="Display latency"><LatencyReadout stats={stats} /></Card>}
 

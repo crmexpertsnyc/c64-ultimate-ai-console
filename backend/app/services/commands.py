@@ -6,6 +6,7 @@ This is the only place natural-language commands turn into device actions.
 from __future__ import annotations
 
 import logging
+import re
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -28,6 +29,24 @@ from .device import DeviceService
 from .launcher import Launcher, LaunchError
 
 log = logging.getLogger("c64.commands")
+
+
+_NUMBERS = {w: n for n, w in enumerate(("one", "two", "three", "four", "five", "six", "seven", "eight", "nine"), 1)}
+
+
+def spoken_disk(text: str, disk: int | None) -> tuple[int | None, str | None, bool]:
+    """"Disk 2 side B, done saving" → (2, "B", True). ``disk`` is what the sentence reader made of it."""
+    t = text.lower()
+    side = re.search(r"\b(?:side|seite)\s+([ab12]|one|two)\b", t)
+    m = re.search(rf"\bdis[kc](?:ette)?\s+(?:number\s+)?(\d{{1,2}}|{'|'.join(_NUMBERS)}|[a-d])\b", t)
+    done = bool(re.search(r"\b(?:done|finished) saving\b|\blight is off\b", t))
+    if side:
+        letter = {"1": "A", "one": "A", "2": "B", "two": "B"}.get(side[1], side[1].upper())
+        n = m and (int(m[1]) if m[1].isdigit() else _NUMBERS.get(m[1]) or ord(m[1]) - 96)
+        return n or None, letter, done
+    if m and m[1].isdigit():
+        return int(m[1]), None, done
+    return (disk or 1), None, done
 
 
 @dataclass
@@ -139,13 +158,15 @@ class CommandRouter:
                                          online_candidates=[_online_dict(r) for r in found[:8]])
             return CommandResult(True, f"Found {total} match{'es' if total != 1 else ''} for “{i.game}”.", data=data)
         if t == IntentType.MOUNT_DISK:
-            session = await self.launcher.mount_disk(i.disk or 1, source, cmd)
-            return CommandResult(True, f"Disk {i.disk} of {session['title']} inserted in drive A.", data=session)
+            disk, side, done = spoken_disk(cmd or "", i.disk)
+            session = await self.launcher.mount_named(disk, side, source, cmd, confirm=done)
+            what = " ".join(x for x in (f"Disk {disk}" if disk else "", f"side {side}" if side else "") if x)
+            return CommandResult(True, f"{what[:1].upper()}{what[1:]} of {session['title']} is in drive A.", data=session)
         if t == IntentType.NEXT_DISK:
-            session = await self.launcher.next_disk(source, cmd)
+            session = await self.launcher.next_disk(source, cmd, confirm=spoken_disk(cmd or "", None)[2])
             return CommandResult(True, f"Disk {session['currentDisk']} of {session['title']} inserted.", data=session)
         if t == IntentType.PREVIOUS_DISK:
-            session = await self.launcher.previous_disk(source, cmd)
+            session = await self.launcher.previous_disk(source, cmd, confirm=spoken_disk(cmd or "", None)[2])
             return CommandResult(True, f"Disk {session['currentDisk']} of {session['title']} inserted.", data=session)
         if t == IntentType.RESET:
             await dev.release_all_inputs("reset")

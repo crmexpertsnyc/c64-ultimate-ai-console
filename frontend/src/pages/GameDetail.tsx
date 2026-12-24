@@ -16,6 +16,7 @@ import { MagazineReviewsCard } from '../components/MagazineReviewsCard'
 import { GameCopies } from '../components/GameCopies'
 import { GearSuggestions } from '../components/GearSuggestions'
 import { VersionsCard } from '../components/VersionsCard'
+import { DiskEditor } from '../components/Disks'
 import { CompatCard } from '../components/CompatCard'
 import { Places } from '../components/Places'
 import { PlayChoice, canPlayInBrowser } from '../components/PlayChoice'
@@ -208,6 +209,7 @@ export function GameDetail() {
       </div>
 
       <CompatCard game={game} />
+      <DiskEditor game={game} onSaved={setGame} />
       <VersionsCard game={game} onChange={() => api.game(gameId).then(setGame).catch(() => {})} />
       <GameCopies game={game} onChange={() => api.game(gameId).then((g) => setGame((now) => now && { ...now, places: g.places, media: g.media })).catch(() => {})} />
       <AchievementsCard gameId={game.id} />

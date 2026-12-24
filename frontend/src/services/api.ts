@@ -53,6 +53,7 @@ export interface SoftPatchStatus {
 }
 export interface SoftPatchCopy { version: string; file: string; folder: string; date: string; notesUrl: string; sha256: string }
 
+export const patch = <T,>(p: string, b?: unknown) => request<T>('PATCH', p, b ?? {})
 export const post = <T,>(p: string, b?: unknown) => request<T>('POST', p, b ?? {})
 
 export interface DetailsJob { running: boolean; done: number; total: number; filled: number; errors: number; current: string | null; lastError?: string | null }
@@ -133,7 +134,7 @@ export const api = {
   mountGame: (id: number, disk: number) => post<{ session: Session }>(`/api/games/${id}/mount`, { disk }),
 
   currentSession: () => get<{ session: Session; job: LaunchJob | null }>('/api/current-session'),
-  sessionDisk: (n: number) => post<Session>(`/api/session/disk/${n}`),
+  sessionDisk: (n: number, confirm = false) => post<Session>(`/api/session/disk/${n}${confirm ? '?confirm=true' : ''}`),
   nextDisk: () => post<Session>('/api/session/next-disk'),
   previousDisk: () => post<Session>('/api/session/previous-disk'),
 

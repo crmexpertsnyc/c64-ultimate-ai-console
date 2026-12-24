@@ -106,6 +106,7 @@ def update_guide(source: str, installed: str | None, latest: str | None) -> dict
                           if have[:2] == (major, minor) and want == version_key(upto)), None)
     between = [v for v in RELEASE_NOTES if source == "commodore" and have and have < version_key(v) <= want]
     reason = (f"The maker names the {file_type} file for going from {installed} to {latest}." if file_type else
+              "The newest version was not looked up yet." if not want else
               "You have the newest known version." if have and want and have >= want else
               "The maker names no file for this version, so this app does not guess. Ask the maker.")
     return {"fileType": file_type, "reason": reason,

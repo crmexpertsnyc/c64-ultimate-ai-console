@@ -1,3 +1,4 @@
+import { DiskBar } from '../components/Disks'
 import { useEffect, useRef, useState } from 'react'
 import { GearSuggestions } from '../components/GearSuggestions'
 import { useLocation } from 'react-router-dom'
@@ -60,6 +61,7 @@ export function ControllerPage() {
         <div className="banner banner-bad">No input method is available on this device.</div>
       )}
 
+      <DiskBar big />
       <div className="grid-2">
         <Card title="Joystick" actions={status?.input?.held.length ? <span className="badge badge-unverified">{status.input.held.length} held</span> : null}>
           {joystickOk ? (

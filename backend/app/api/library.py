@@ -166,10 +166,31 @@ async def mount_game(game_id: int, body: MountGameBody, c: Container = Depends(g
                      source: str = Depends(get_source)):
     if not c.device.connected:
         raise HTTPException(503, "C64 Ultimate not connected")
-    job = await c.launcher.launch(game_id, disk=body.disk, method="mount_only", source=source, wait=True)
-    if job.status == "failed":
+    job = await c.launcher.insert_only(game_id, body.disk, source)
+    if job and job.status == "failed":
         raise HTTPException(409, job.error or "mount failed")
-    return {"job": job.to_dict(), "session": c.launcher.session.to_dict()}
+    return {"job": job.to_dict() if job else None, "session": c.launcher.session.to_dict()}
+
+
+class DiskBody(BaseModel):
+    number: int = Field(..., ge=1, le=60)
+    label: str | None = Field(None, max_length=100)
+    save: bool = Field(False, description="This is a save disk: the game never starts from it")
+
+
+@router.patch("/api/games/{game_id}/disks/{media_id}", summary="Correct a disk's number, label or kind (kept after a scan)")
+async def correct_disk(game_id: int, media_id: int, body: DiskBody, c: Container = Depends(get_container),
+                       _: str = Depends(get_source)):
+    from app.library.repository import correct_disk as fix
+    with c.sf() as s:
+        g = LibraryRepository(s).get(game_id)
+        m = next((x for x in g.media if x.id == media_id), None) if g else None
+        if m is None:
+            raise HTTPException(404, "There is no such disk in this game.")
+        if problem := fix(g, m, body.number, body.label, body.save):
+            raise HTTPException(409, problem)
+        s.commit()
+        return game_to_dict(g)
 
 
 # ------------------------------------------------------------------- session
@@ -180,19 +201,32 @@ async def current_session(c: Container = Depends(get_container)):
 
 
 @router.post("/api/session/disk/{number}", summary="Insert disk N of the current game")
-async def session_disk(number: int, drive: Literal["a", "b"] | None = None, c: Container = Depends(get_container),
-                       source: str = Depends(get_source)):
-    return await c.launcher.mount_disk(number, source, drive=drive)
+async def session_disk(number: int, drive: Literal["a", "b"] | None = None, confirm: bool = False,
+                       c: Container = Depends(get_container), source: str = Depends(get_source)):
+    return await c.launcher.mount_disk(number, source, drive=drive, confirm=confirm)
+
+
+class PrintedDisk(BaseModel):
+    disk: int | None = Field(None, ge=1, le=60)
+    side: Literal["A", "B"] | None = None
+    confirm: bool = Field(False, description="The drive light is off, so a save disk may be taken out")
+
+
+@router.post("/api/session/disk", summary="Insert a disk by what is printed on it (disk 2, side B)")
+async def session_printed(body: PrintedDisk, c: Container = Depends(get_container), source: str = Depends(get_source)):
+    if body.disk is None and body.side is None:
+        raise HTTPException(422, "Say which disk or side.")
+    return await c.launcher.mount_named(body.disk, body.side, source, confirm=body.confirm)
 
 
 @router.post("/api/session/next-disk")
-async def session_next(c: Container = Depends(get_container), source: str = Depends(get_source)):
-    return await c.launcher.next_disk(source)
+async def session_next(confirm: bool = False, c: Container = Depends(get_container), source: str = Depends(get_source)):
+    return await c.launcher.next_disk(source, confirm=confirm)
 
 
 @router.post("/api/session/previous-disk")
-async def session_prev(c: Container = Depends(get_container), source: str = Depends(get_source)):
-    return await c.launcher.previous_disk(source)
+async def session_prev(confirm: bool = False, c: Container = Depends(get_container), source: str = Depends(get_source)):
+    return await c.launcher.previous_disk(source, confirm=confirm)
 
 
 @router.get("/api/jobs")
@@ -214,6 +248,7 @@ async def job(job_id: str, c: Container = Depends(get_container)):
 @router.get("/api/games/{game_id}/emulator", summary="Files for playing a title in the browser emulator")
 async def emulator_files(game_id: int, c: Container = Depends(get_container)):
     from app.models.db import Game
+    from app.services.launcher import printed
 
     with c.sf() as s:
         g = s.get(Game, game_id)
@@ -223,6 +258,8 @@ async def emulator_files(game_id: int, c: Container = Depends(get_container)):
             return Path(m.path).stem + ".prg" if m.format.lower() == "p00" else Path(m.path).name
 
         files = [{"mediaId": m.id, "name": name(m), "format": m.format.lower(), "disk": m.disk_number,
+                  "label": m.label, "role": (m.info or {}).get("role"),
+                  **dict(zip(("printedDisk", "side"), printed(m.label, m.disk_number), strict=True)),
                   "url": f"/api/media/{m.id}/file/{name(m)}"}
                  for m in g.media
                  if m.storage == "local" and not m.missing and m.format.lower() in EMULATOR_FORMATS]

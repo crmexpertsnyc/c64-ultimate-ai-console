@@ -1,3 +1,7 @@
+import { DiskQuestion, diskName } from '../components/Disks'
+import type { AutoDisks } from '../components/Disks'
+import { DiskPromptWatch, bundleIndex, fileOfBundle, mayChange } from '../services/diskPrompt'
+import type { Seen } from '../services/diskPrompt'
 import { useEffect, useRef, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { useLive } from '../hooks/useLive'
@@ -17,7 +21,7 @@ import type { GameProfile, InputMode, InputPref, InputSignals, Signal } from '..
 import { StartLearner, analyze, keyLabel, pcKey } from '../services/startAnalyzer'
 import type { Analysis, InputProfileInfo, Keymap, ScreenSample } from '../services/startAnalyzer'
 
-interface EmuFile { mediaId: number; name: string; format: string; disk: number; url: string }
+interface EmuFile { mediaId: number; name: string; format: string; disk: number; url: string; label?: string | null; role?: string | null; printedDisk?: number; side?: string | null }
 interface EmuInfo {
   id: number; title: string; files: EmuFile[]; bundleUrl?: string | null; joystickPort?: number | null
   smartStart?: { steps: SmartStep[]; auto: boolean; source: 'recorded' | 'guide' } | null
@@ -74,6 +78,10 @@ export function EmulatorPage() {
   const [info, setInfo] = useState<EmuInfo | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [file, setFile] = useState(0)
+  const diskWatch = useRef(new DiskPromptWatch())
+  const [diskAsk, setDiskAsk] = useState<Seen | null>(null)
+  const [autoDisks, setAutoDisks] = useState<AutoDisks>({ change: false, key: false })
+  const [diskTested, setDiskTested] = useState(false)      // a change in this session worked
   const fileRef = useRef(0)
   fileRef.current = file
   const [nonce, setNonce] = useState(0)
@@ -194,7 +202,7 @@ export function EmulatorPage() {
       setFps(player()?.fps() ?? 0)
       // Keep the disk picker in step with swaps made from the emulator's own Disks menu.
       const d = player()?.currentDisk() ?? -1
-      if (d >= 0) setFile(d)
+      if (d >= 0 && info) setFile(fileOfBundle(info.files, d))
     }, 1000)
     return () => window.clearInterval(t)
   })
@@ -267,7 +275,7 @@ export function EmulatorPage() {
       audio = ((frame.current?.contentWindow as unknown as { __audioState?: () => string[] })?.__audioState?.() ?? [])
       if (withShot) shot = (await p?.screenshot()) ?? null
     } catch { /* player not running */ }
-    const file = info?.files[info?.bundleUrl ? (player()?.currentDisk() ?? 0) : fileRef.current] ?? info?.files[0]
+    const file = info?.files[info?.bundleUrl ? fileOfBundle(info.files, Math.max(player()?.currentDisk() ?? 0, 0)) : fileRef.current] ?? info?.files[0]
     const diagnostics: Record<string, unknown> = {
       fileName: file?.name, disk: file?.disk, format: file?.format, bundle: !!info?.bundleUrl,
       started: !!sig?.started, secondsSinceStart: sig?.startedAt ? Math.round((Date.now() - sig.startedAt) / 1000) : null,
@@ -495,6 +503,15 @@ export function EmulatorPage() {
       })
       setScreen(sc)
       setAnalysis(a)
+      if (sc && info?.bundleUrl) {
+        const here = bundleIndex(info.files, file)
+        const disks = info.files.flatMap((f, n) => (bundleIndex(info.files, n) < 0 ? [] : [{ number: n, disk: f.side ? f.printedDisk ?? null : f.disk, side: f.side ?? null, role: f.role }]))
+        // the emulator counts files; a game without sides asks for the number in the name
+        const seen = diskWatch.current.update({ at: sc.at, text: sc.mode === 'text' ? sc.staticText : '' },
+          disks, here < 0 ? null : file, now, now - sig.lastKeyAt < 1000)
+        setDiskAsk(seen)
+        if (mayChange(seen, { allowed: autoDisks.change, tested: diskTested, writable: false, loading: a.state === 'loading' }) && seen?.answer.ok) changeDisk(seen.answer.number, seen.prompt.key, true)
+      }
       setRecentKeys(inputs.slice(-8))
       if (a.signature !== sigSince.current.sig) sigSince.current = { sig: a.signature, t: now }
       if (a.state === 'gameplay' && info?.issues?.length && !workedSent.current) {
@@ -602,6 +619,10 @@ export function EmulatorPage() {
     setRescue(null)
     autoReported.current = new Set()
     workedSent.current = false
+    diskWatch.current = new DiskPromptWatch()
+    setDiskAsk(null)
+    setAutoDisks({ change: false, key: false })
+    setDiskTested(false)
     staticSince.current = 0
     rescueShown.current = false
     // A new game: back to the safe default and Auto; load what we learned about this game.
@@ -612,10 +633,28 @@ export function EmulatorPage() {
     setProfile(loadProfile(Number(id)))
   }, [id]) // eslint-disable-line react-hooks/exhaustive-deps
 
+  const changeDisk = (n: number, key: string | null, self: boolean) => {
+    if (!info) return
+    diskWatch.current.handled()
+    setDiskAsk(null)
+    const at = bundleIndex(info.files, n)
+    if (at < 0 || !player()?.disk(at) || player()?.currentDisk() !== at) {
+      setAutoDisks({ change: false, key: false })
+      toast('The disk could not be changed. Choose it from the list at the top.', 'error')
+      return
+    }
+    setFile(n)
+    setDiskTested(true)
+    toast(`${diskName({ diskNumber: info.files[n].disk, disk: info.files[n].printedDisk, side: info.files[n].side })} is in the drive`, 'ok')
+    if (self && autoDisks.key && key) player()?.playStep(guideStep(key))
+    focusGame()
+  }
+
   const pick = (n: number) => {
     if (n === file) return
     // Multi-disk bundle: swap the disk in the running game, like inserting the next disk.
-    if (info?.bundleUrl && (player()?.disk(n) ?? 0) > 0) {
+    const inBundle = info ? bundleIndex(info.files, n) : -1
+    if (info?.bundleUrl && inBundle >= 0 && (player()?.disk(inBundle) ?? 0) > 0) {
       setFile(n)
       focusGame()
       return
@@ -681,7 +720,7 @@ export function EmulatorPage() {
         {info && info.files.length > 1 && (
           <select value={file} onChange={(e) => pick(Number(e.target.value))} aria-label="Disk or file"
             title={info.bundleUrl ? 'Insert another disk (the game keeps running) — when the game asks for disk 2 / side B, pick it here' : 'Start another file'}>
-            {info.files.map((f, n) => <option key={f.mediaId} value={n}>Disk {f.disk} · {f.name}</option>)}
+            {info.files.map((f, n) => <option key={f.mediaId} value={n}>{bundleIndex(info.files, n) < 0 ? 'Program' : diskName({ diskNumber: f.disk, disk: f.printedDisk, side: f.side, role: f.role })} · {f.name}</option>)}
           </select>
         )}
         <div className="seg" role="group" aria-label="Input mode">
@@ -751,6 +790,9 @@ export function EmulatorPage() {
             title="Restart with lighter sound emulation (FastSID) so slower devices keep up">⚡ Fast mode</button>
         )}
       </header>
+      <DiskQuestion seen={diskAsk} auto={autoDisks} setAuto={setAutoDisks} canAuto={diskTested}
+        names={(n) => { const f = info?.files[n]; return f ? diskName({ diskNumber: f.disk, disk: f.printedDisk, side: f.side }) : `disk ${n}` }}
+        onInsert={(n) => changeDisk(n, null, false)} onClose={() => { diskWatch.current.handled(); setDiskAsk(null) }} />
       {showKeys && (
         <div className="emu-keys" role="dialog" aria-label="Keyboard guide">
           <table>

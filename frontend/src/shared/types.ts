@@ -62,14 +62,23 @@ export interface InputStatus {
 }
 
 export interface SessionDisk {
-  mediaId: number
+  mediaId: number | null
   diskNumber: number
   label: string | null
   path: string
   storage: string
+  /** As printed: disk 2, side B. */
+  disk?: number | null
+  side?: string | null
+  role?: string | null
+  writable?: boolean
+  locationId?: number
 }
 
 export interface Session {
+  missingDisks?: number[]
+  /** confirmed: the C64 names this disk; sent: it only says that a disk is in. */
+  inserted?: string
   gameId: number | null
   title: string | null
   format: string | null

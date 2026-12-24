@@ -13,7 +13,7 @@ from app.models.db import Game, LibraryRoot, Media
 
 from .places import PlaceFilter
 from .places import condition as place_condition
-from .scanner import normalize_key
+from .scanner import SAVE_DISK, normalize_key
 from .titles import loose_key
 
 EDITABLE_GAME_FIELDS = {
@@ -55,6 +55,26 @@ _API_TO_FIELD = {
     "resetBeforeLoad": "reset_before_load", "startupDelay": "startup_delay", "loadTimeout": "load_timeout",
     "needsFire": "needs_fire", "notes": "notes", "tags": "tags", "coverUrl": "cover_url", "favorite": "favorite",
 }
+
+
+def correct_disk(g: Game, m: Media, number: int, label: str | None, save: bool) -> str | None:
+    """A person's own numbering. Two disks that trade places swap their numbers; every correction survives a scan."""
+    role = "save" if save else None
+    if save and not any(x.id != m.id and (x.info or {}).get("role") != "save" and not x.missing for x in g.media):
+        return "This is the only disk of the game, so it can't be a save disk."
+    if save:
+        number = SAVE_DISK + sum(x.id != m.id and (x.info or {}).get("role") == "save" for x in g.media)
+    for other in g.media if not save else ():
+        if other.id != m.id and other.disk_number == number and not other.missing and (other.info or {}).get("role") != "save":
+            other.disk_number = m.disk_number if m.disk_number < SAVE_DISK else max(x.disk_number for x in g.media
+                                                                                    if x.disk_number < SAVE_DISK) + 1
+            other.info = {**(other.info or {}), "mine": {"number": other.disk_number, "label": other.label}}
+            break
+    m.disk_number, m.label = number, (label or "").strip() or None
+    m.info = {**(m.info or {}), "role": role, "mine": {"number": number, "label": m.label}}
+    playable = [x for x in g.media if (x.info or {}).get("role") != "save"]
+    g.num_disks = max(len(playable), max((x.disk_number for x in playable), default=1), 1)
+    return None
 
 
 class LibraryRepository:

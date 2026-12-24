@@ -76,9 +76,10 @@ async def c64_reset() -> dict[str, Any]:
     return await _call("POST", "/api/device/reset")
 
 
-@mcp.tool(description="Insert disk N of the currently running multi-disk game into drive A.")
-async def c64_mount_disk(disk: int) -> dict[str, Any]:
-    return await _call("POST", f"/api/session/disk/{int(disk)}")
+@mcp.tool(description="Insert a disk of the currently running multi-disk game into drive A, by its number and, when the game "
+                      "asks for one, its side. The game keeps running.")
+async def c64_mount_disk(disk: int, side: Literal["A", "B"] | None = None) -> dict[str, Any]:
+    return await _call("POST", "/api/session/disk", json={"disk": int(disk), "side": side})
 
 
 @mcp.tool(description="Insert the next disk of the current multi-disk game.")

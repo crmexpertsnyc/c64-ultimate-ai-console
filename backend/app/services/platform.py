@@ -21,6 +21,7 @@ from sqlalchemy import func, or_, select
 
 from app.library.media import DiskImage
 from app.library.places import PLACE_OF
+from app.library.scanner import DISK_FORMATS
 from app.models.collect import CollectItem
 from app.models.db import Game, Media
 from app.models.platform import (
@@ -76,6 +77,7 @@ class Platform:
     def __init__(self, container):  # noqa: ANN001
         self.c = container
         self.sf = container.sf
+        container.launcher.save_disks = self.save_disks
         self.ftp_port = 21
         self.teensy_transport = None            # tests inject a mock
         self._volumes: dict[int, Volume] = {}
@@ -669,9 +671,15 @@ class Platform:
                 if loc.profile_id not in (None, profile_id()) or (only_kind and kind != only_kind):
                     continue
                 out.append({"id": loc.id, "gameId": loc.game_id, "mediaId": loc.media_id, "role": loc.role, "path": loc.path,
-                            "volumeId": v.id, "volume": v.label, "kind": kind, "available": self._there(v, kind),
+                            "volumeId": v.id, "volume": v.label, "devicePath": f"/{v.root}/{loc.path}", "kind": kind,
+                            "available": self._there(v, kind),
                             "size": loc.size, "verified": loc.verified, "lastSeen": _iso(loc.last_seen)})
             return out
+
+    def save_disks(self, game_id: int) -> list[dict[str, Any]]:
+        """This person's writable disks of a game that can go in a drive now."""
+        return [x for x in self.locations(game_id) if x["role"] == "save" and x["available"]
+                and x["kind"] in ("ultimate", "simulator") and x["path"].rpartition(".")[2].lower() in DISK_FORMATS]
 
     def only_on(self, kind: str) -> list[dict[str, Any]]:
         """Games whose only copy is on one kind of storage (their files on this PC are gone)."""
