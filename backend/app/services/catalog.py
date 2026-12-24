@@ -8,6 +8,7 @@ library folder. Multi-disk releases are downloaded together so disk swapping wor
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import json
 import logging
 import re
@@ -230,7 +231,7 @@ class CatalogService:
 
     def _index(self, folder: Path, entry_id: str, category: int, meta: dict[str, Any]) -> int:
         with self.sf() as s:
-            scan_root(s, str(self.cache_root))
+            scan_root(s, str(self.cache_root), moves=False)
             media = list(s.scalars(select(Media).where(Media.path.like(f"{folder}%"))))
             if not media:
                 raise Assembly64Error("downloaded files could not be indexed")
@@ -318,7 +319,10 @@ def extract_playable(data: bytes, folder: Path, max_files: int = MAX_FILES,
         zf = zipfile.ZipFile(io.BytesIO(data))
     except zipfile.BadZipFile as exc:
         raise Assembly64Error("download is not a valid ZIP archive") from exc
-    members = sorted((i for i in zf.infolist() if not i.is_dir()), key=lambda i: i.filename.lower())
+    # number order, so disk 10 comes after disk 2; archives inside the archive are never opened
+    members = sorted((i for i in zf.infolist() if not i.is_dir()),
+                     key=lambda i: [int(p) if p.isdigit() else p for p in re.split(r"(\d+)", i.filename.lower())])
+    used: dict[str, str] = {}
     for info in members:
         ext = Path(info.filename).suffix.lower().lstrip(".")
         if ext not in PLAYABLE_ORDER:
@@ -328,11 +332,20 @@ def extract_playable(data: bytes, folder: Path, max_files: int = MAX_FILES,
         total += info.file_size
         if total > max_bytes:
             raise Assembly64Error("archive contents are too large")
-        target = safe_cache_path(folder, Path(info.filename).name)
         with zf.open(info) as src:
             content = src.read(info.file_size + 1)
         if len(content) > info.file_size:  # size header lied
             raise Assembly64Error("archive entry larger than declared")
+        name, digest = Path(info.filename).name, hashlib.sha256(content).hexdigest()
+        if used.get(name.lower()) == digest:
+            continue
+        if name.lower() in used:            # side1/game.d64 and side2/game.d64 are two files: the folder tells them apart
+            up = Path(info.filename).parent.name.strip(". ")
+            name = f"{Path(name).stem} ({up or len(out) + 1}){Path(name).suffix}"
+            if name.lower() in used:
+                name = f"{Path(name).stem} {len(out) + 1}{Path(name).suffix}"
+        used[name.lower()] = digest
+        target = safe_cache_path(folder, name)
         target.write_bytes(content)
         out.append(target.name)
     return out

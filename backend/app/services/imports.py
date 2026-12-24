@@ -163,7 +163,7 @@ class ImportService:
 
     def _index(self, folder: Path, title: str, source: str, url: str | None) -> int:
         with self.sf() as s:
-            scan_root(s, str(self.root))
+            scan_root(s, str(self.root), moves=False)
             media = list(s.scalars(select(Media).where(Media.path.like(f"{folder}%"))))
             if not media:
                 raise ImportError_("the file could not be added to the library")

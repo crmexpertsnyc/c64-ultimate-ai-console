@@ -66,7 +66,7 @@ class StorageCommands:
             hits = LibraryRepository(s).find_best(name)
             if not hits:
                 raise StorageError(f"“{name}” is not in your library.")
-            if len(hits) > 1 and hits[0][1] - hits[1][1] < 5 and hits[0][0].title.lower() != name.lower():
+            if len(hits) > 1 and hits[0][1] - hits[1][1] < 0.05 and hits[0][0].title.lower() != name.lower():
                 raise StorageError("Which one: " + ", ".join(g.title for g, _ in hits[:4]) + "?")
             return {"id": hits[0][0].id, "title": hits[0][0].title}
 

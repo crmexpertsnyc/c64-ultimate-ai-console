@@ -1,5 +1,6 @@
 import { Fragment, useCallback, useEffect, useState } from 'react'
 import { Card, Empty } from '../components/common'
+import { DoctorCard, FirmwareCard } from '../components/DoctorCard'
 import { useToast } from '../components/Toasts'
 import { useLive } from '../hooks/useLive'
 import { api, errorMessage } from '../services/api'
@@ -33,10 +34,13 @@ export function Troubleshooting() {
   return (
     <div className="page">
       <div className="page-head">
-        <h1>Logs & troubleshooting</h1>
+        <h1>Troubleshooting</h1>
         <button className="btn" onClick={load}>Refresh</button>
         <button className="btn btn-ghost" onClick={download} disabled={!diag}>Download diagnostics</button>
       </div>
+
+      <DoctorCard />
+      <FirmwareCard />
 
       <Card title="🐞 Browser Play problems">
         <p className="muted small">Games that did not work in the browser emulator — detected automatically or reported with ⚑ Report — with diagnostics for investigating.</p>

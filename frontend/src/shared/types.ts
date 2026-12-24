@@ -167,6 +167,8 @@ export interface Game {
   lastPlayed: string | null
   playCount: number
   sourceRoot: string | null
+  /** What the file name says about the version: "pal, german". */
+  version?: string | null
   media?: Media[]
 }
 

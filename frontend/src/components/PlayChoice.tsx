@@ -18,17 +18,19 @@ const NO_FILE = "The app's own file of this game is gone. Its page shows where c
  *   💻 Play in browser  — an emulator on this phone/tablet/computer (works anywhere)
  * Whichever is available becomes the highlighted choice.
  */
-export function PlayChoice({ onC64, onBrowser, browserOk = true, busy = false, noFile = false, size = 'sm' }: {
+export function PlayChoice({ onC64, onBrowser, browserOk = true, busy = false, noFile = false, format, size = 'sm' }: {
   onC64: () => void
   onBrowser: () => void
   browserOk?: boolean
   busy?: boolean
   /** The app has no file of this game, so it can't start it anywhere. */
   noFile?: boolean
+  format?: string
   size?: 'sm' | 'lg'
 }) {
   const { status } = useLive()
-  const c64Ok = !!status?.connected && !noFile
+  const noStart = format === 'tap' || format === 'x64'      // the C64 Ultimate has no start command for these
+  const c64Ok = !!status?.connected && !noFile && !noStart
   if (noFile) browserOk = false
   const cls = size === 'lg' ? 'btn-lg' : 'btn-sm'
   const c64Primary = c64Ok
@@ -36,7 +38,7 @@ export function PlayChoice({ onC64, onBrowser, browserOk = true, busy = false, n
   return (
     <div className={`play-choice ${size}`} role="group" aria-label="How to play">
       <button className={`btn ${cls} ${c64Primary ? 'btn-primary' : ''}`} disabled={busy || !c64Ok} onClick={onC64}
-        title={noFile ? NO_FILE : c64Ok ? C64_TIP : `Your C64 Ultimate is not connected — ${BROWSER_PLAY ? 'use 💻 Play in browser, or ' : ''}turn the C64 on`}>
+        title={noFile ? NO_FILE : noStart ? `This app can't start ${format!.toUpperCase()} files on the C64.` : c64Ok ? C64_TIP : `Your C64 Ultimate is not connected — ${BROWSER_PLAY ? 'use 💻 Play in browser, or ' : ''}turn the C64 on`}>
         📺 {size === 'lg' ? 'Play on my C64' : 'Play on C64'}
       </button>
       {BROWSER_PLAY && <button className={`btn ${cls} ${browserPrimary ? 'btn-primary' : ''}`} disabled={busy || !browserOk} onClick={onBrowser}

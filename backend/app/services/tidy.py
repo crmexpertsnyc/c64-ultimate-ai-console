@@ -29,7 +29,7 @@ from typing import Any
 from sqlalchemy import or_, select
 
 from app.library.media import DiskImage, p00_extract_prg, t64_entries, t64_extract_prg
-from app.library.scanner import DISK_FORMATS, EXTENSIONS, ParsedName, parse_filename
+from app.library.scanner import DISK_FORMATS, EXTENSIONS, ParsedName, parse_filename, place_in_set
 from app.library.titles import loose_key, tidy_title
 from app.models.db import Game, Media
 
@@ -45,9 +45,6 @@ SMALLEST = {"d64": 174848, "d71": 349696, "d81": 819200}
 CLOUD_ONLY = getattr(stat, "FILE_ATTRIBUTE_OFFLINE", 0x1000) | 0x400000
 ZIP_SEP = " » "
 
-_NUM = r"(?P<n>\d{1,2}|[a-h])(?![a-z0-9])(?:\s*(?:of|/)\s*(?P<total>\d{1,2}))?"
-_DISK = re.compile(rf"[\s_\-.,(\[]*(?<![a-z])(?:disk|disc|dsk|d)[\s_\-]*{_NUM}\s*[)\]]?", re.I)
-_SIDE = re.compile(r"[\s_\-.,(\[]*(?<![a-z])side[\s_\-]*(?P<n>[a-h1-8])(?![a-z0-9])\s*[)\]]?", re.I)
 _GENERIC = re.compile(r"(?i)^(?:disk|disc|dsk|side|game|program|prg|boot|main|start|image|new|untitled|copy|d)?"
                       r"[\s_\-]*(?:\d{0,2}|[a-h])$")
 _MARKS = re.compile(r"[(\[]([^)\]]*)[)\]]")
@@ -118,41 +115,15 @@ def exact_key(title: str) -> str:
     return "".join("and" if w == "n" else _ROMAN.get(w, w) if i else w for i, w in enumerate(words))
 
 
-def _place(stem: str) -> tuple[str, int, int | None, bool]:
-    """("Game (Disk 2)(Side B)") → the stem without the markers, 4, None, True."""
-    def num(v: str) -> int:
-        return int(v) if v.isdigit() else ord(v.lower()) - 96
-    disk = side = None
-    for m in _DISK.finditer(stem):
-        rest = stem[m.end():]
-        inside = m.group(0).strip()[:1] in "([" if m.group(0).strip() else False
-        if inside or not re.sub(r"[(\[][^)\]]*[)\]]", "", _SIDE.sub("", rest)).strip(" _-."):
-            disk = m
-            break
-    if disk:
-        stem = stem[:disk.start()] + " " + stem[disk.end():]
-    for m in _SIDE.finditer(stem):
-        if m.group(0).strip()[:1] in "([" or not re.sub(r"[(\[][^)\]]*[)\]]", "", stem[m.end():]).strip(" _-."):
-            side = m
-            break
-    if side:
-        stem = stem[:side.start()] + " " + stem[side.end():]
-    d, s = num(disk.group("n")) if disk else 1, num(side.group("n")) if side else 1
-    total = int(disk.group("total")) if disk and disk.group("total") else None
-    if disk and side:
-        return stem, (d - 1) * 2 + s, total * 2 if total else None, True
-    return stem, d if disk else s, total, bool(disk or side)
-
-
 def read_name(name: str, folder: str, c64_name: str = "") -> dict[str, Any]:
     raw = Path(name).stem
-    stem, number, total, marked = _place(raw)
+    stem, number, total, marked = place_in_set(raw)
     named = True
     if _GENERIC.match(stem.strip(" _-.()[]")):
         up = re.split(r"[\\/]|" + ZIP_SEP, folder.rstrip("\\/"))[-1]
         up = re.sub(r"(?i)\.zip$", "", up)
         if up and not _GENERIC.match(up) and not up.endswith(":"):
-            stem = _place(up)[0]
+            stem = place_in_set(up)[0]
         named = False
     elif c64_name and len(raw) <= 8:                                     # BOULDERD.P00 → BOULDER DASH II
         stem = re.sub(r'[/\\?*:"<>|]+', " ", c64_name)

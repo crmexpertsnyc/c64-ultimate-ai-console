@@ -87,6 +87,7 @@ class Container:
         # Hobby features: each app/services/<name>.py has attach(container) -> service (optional start/stop)
         from app.features import attach_all
         self.features = attach_all(self)
+        self.router.releases = self.releases
         from app.services.power_plug import PowerPlug
         self.power_plug = PowerPlug(lambda: self.config.settings)
         from app.services.backup import BackupService
@@ -108,6 +109,9 @@ class Container:
         self.catalog.cover_hook = self.ensure_cover
         self.cover_state: dict[str, Any] = {"running": False, "total": 0, "done": 0, "found": 0}
         self._cover_task: asyncio.Task | None = None
+        self._archives: list[str] = []
+        self.archive_state: dict[str, Any] = {"running": False, "waiting": 0, "done": 0, "added": 0, "problems": []}
+        self._archive_task: asyncio.Task | None = None
         self.scan_state: dict[str, Any] = {"running": False, "results": [], "error": None}
         self._scan_task: asyncio.Task | None = None
 
@@ -189,7 +193,10 @@ class Container:
             return out
         try:
             results = await asyncio.to_thread(run)
-            self.scan_state["results"] = [r.__dict__ for r in results]
+            self._archives = [a for r in results for a in r.archives]
+            self.archive_state = {"running": False, "waiting": len(self._archives), "done": 0, "added": 0, "problems": []}
+            self.scan_state["results"] = [{**r.__dict__, "archives": len(r.archives)} for r in results]
+            await asyncio.to_thread(self.releases.refresh)
             if any(r.games_created for r in results) and not (self._cover_task and not self._cover_task.done()):
                 self.start_cover_refresh()
         except Exception as exc:  # noqa: BLE001
@@ -198,6 +205,37 @@ class Container:
         finally:
             self.scan_state["running"] = False
             self.hub.publish("scan", self.scan_state)
+
+    def start_archives(self) -> dict[str, Any]:
+        """Adds the ZIP files of the last scan like files a person drops in: checked, size-limited, each only once."""
+        if self._archive_task and not self._archive_task.done():
+            raise RuntimeError("the archives are being added already")
+        if not self._archives:
+            raise RuntimeError("the last scan found no ZIP files that still wait")
+        todo, self._archives = self._archives, []
+        state = self.archive_state = {"running": True, "waiting": len(todo), "done": 0, "added": 0, "problems": []}
+
+        async def run() -> None:
+            from pathlib import Path
+            try:
+                for path in todo:
+                    name = Path(path).name
+                    try:
+                        if Path(path).stat().st_size > 40 * 1024 * 1024:
+                            raise ValueError("too large")
+                        await self.imports.import_bytes(name, await asyncio.to_thread(Path(path).read_bytes), source="archive")
+                        state["added"] += 1
+                    except Exception as exc:  # noqa: BLE001 - one bad archive must not stop the others
+                        log.info("archive not added: %s", exc)
+                        state["problems"] = [*state["problems"], {"file": name, "why": str(exc)[:160]}][:100]
+                    state["done"] += 1
+                await asyncio.to_thread(self.releases.refresh)
+            finally:
+                state.update(running=False, waiting=0)
+                self.hub.publish("archives", dict(state))
+
+        self._archive_task = asyncio.create_task(run(), name="library-archives")
+        return state
 
     # ------------------------------------------------------------ cover art
     # Cover priority: a cover the user chose > box art > title screen (libretro thumbnails) >

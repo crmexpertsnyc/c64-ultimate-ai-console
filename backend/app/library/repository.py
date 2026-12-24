@@ -40,6 +40,7 @@ def game_to_dict(g: Game, include_media: bool = True) -> dict[str, Any]:
         "notes": g.notes, "tags": g.tags or [], "coverUrl": g.cover_url, "favorite": g.favorite,
         "lastPlayed": g.last_played.isoformat() if g.last_played else None, "playCount": g.play_count,
         "sourceRoot": g.source_root,
+        "version": (g.extra or {}).get("version"),  # what the file name says: "pal, cr flt"
         "details": (g.extra or {}).get("details"),  # ✨ Fill in details: description, style tags, sources
     }
     if include_media:
@@ -66,7 +67,9 @@ class LibraryRepository:
     def search(self, q: str = "", *, favorites: bool = False, recent: bool = False, fmt: str | None = None,
                publisher: str | None = None, year: int | None = None, genre: str | None = None,
                category: str | None = None, multiplayer: bool | None = None, joystick_port: int | None = None,
-               place: PlaceFilter | None = None, limit: int = 60, offset: int = 0) -> tuple[list[Game], int]:
+               place: PlaceFilter | None = None, unplayed: bool = False, no_joystick: bool = False,
+               year_from: int | None = None, year_to: int | None = None,
+               limit: int = 60, offset: int = 0) -> tuple[list[Game], int]:
         stmt = select(Game).options(selectinload(Game.media))
         if q:
             like = f"%{q.lower()}%"
@@ -92,6 +95,15 @@ class LibraryRepository:
             stmt = stmt.where(func.lower(Game.genre) == genre.lower())
         if category:
             stmt = stmt.where(Game.category == category)
+        if unplayed:
+            stmt = stmt.where(func.coalesce(Game.play_count, 0) == 0, Game.last_played.is_(None), Game.category == "game")
+        if no_joystick:     # only games that are known to work from the keyboard; the port alone is a default, not a fact
+            details = func.lower(func.coalesce(func.json_extract(Game.extra, "$.details.tags"), ""))
+            stmt = stmt.where(or_(details.like("%keyboard needed%"), func.lower(Game.genre) == "text adventure"))
+        if year_from:
+            stmt = stmt.where(Game.year >= year_from)
+        if year_to:
+            stmt = stmt.where(Game.year <= year_to)
         if joystick_port:
             stmt = stmt.where(Game.joystick_port == joystick_port)
         if place:
@@ -104,7 +116,7 @@ class LibraryRepository:
         order = [Game.last_played.desc()] if recent else [Game.title.asc()]
         games = list(self.s.scalars(stmt.order_by(*order).limit(limit).offset(offset)).unique())
         no_filters = not (favorites or recent or fmt or publisher or year or genre or category or joystick_port or place
-                          or multiplayer is not None)
+                          or multiplayer is not None or unplayed or no_joystick or year_from or year_to)
         if q and not games and offset == 0 and no_filters:
             # nothing contains the text literally: fall back to forgiving title matching
             games = [g for g, sc in self.find_best(q, limit=min(limit, 20)) if sc >= 0.7]
@@ -155,6 +167,9 @@ class LibraryRepository:
             if field == "load_command" and value and (len(value) > 80 or "\n" in value):
                 raise ValueError("loadCommand must be a single line of at most 80 characters")
             setattr(game, field, value)
+            mine = set((game.extra or {}).get("userFields") or [])
+            if field not in mine:                   # set (or emptied) by a person: never filled in automatically again
+                game.extra = {**(game.extra or {}), "userFields": sorted(mine | {field})}
             if field == "cover_url":  # a cover chosen by the user is never replaced automatically
                 game.extra = {**(game.extra or {}), "coverSource": "user" if value else None}
             if field == "title":

@@ -15,6 +15,8 @@ import { AchievementsCard } from '../components/AchievementsCard'
 import { MagazineReviewsCard } from '../components/MagazineReviewsCard'
 import { GameCopies } from '../components/GameCopies'
 import { GearSuggestions } from '../components/GearSuggestions'
+import { VersionsCard } from '../components/VersionsCard'
+import { CompatCard } from '../components/CompatCard'
 import { Places } from '../components/Places'
 import { PlayChoice, canPlayInBrowser } from '../components/PlayChoice'
 
@@ -134,7 +136,7 @@ export function GameDetail() {
           <div className="row-actions big">
             <PlayChoice size="lg"
               onC64={() => run(`📺 Loading ${game.title} on your C64`, async () => { await api.play(game.id, disk); navigate('/stream') })}
-              onBrowser={() => navigate(`/emulate/${game.id}`)} noFile={!!game.places && !game.places.some((p) => p.place === 'app')} browserOk={canPlayInBrowser(game.format, game.category)} />
+              onBrowser={() => navigate(`/emulate/${game.id}`)} format={game.format} noFile={!!game.places && !game.places.some((p) => p.place === 'app')} browserOk={canPlayInBrowser(game.format, game.category)} />
             {disks.length > 0 && (
               <button className="btn btn-lg" onClick={() => run(`Disk ${disk} mounted`, () => api.mountGame(game.id, disk))}>◉ Mount disk {disk}</button>
             )}
@@ -205,6 +207,8 @@ export function GameDetail() {
         <ControlsCard game={game} />
       </div>
 
+      <CompatCard game={game} />
+      <VersionsCard game={game} onChange={() => api.game(gameId).then(setGame).catch(() => {})} />
       <GameCopies game={game} onChange={() => api.game(gameId).then((g) => setGame((now) => now && { ...now, places: g.places, media: g.media })).catch(() => {})} />
       <AchievementsCard gameId={game.id} />
       <MagazineReviewsCard gameId={game.id} title={game.title} />

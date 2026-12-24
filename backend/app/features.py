@@ -19,7 +19,7 @@ from typing import Any
 log = logging.getLogger("c64.features")
 
 FEATURES = ("shop", "repair", "jukebox", "collection", "magazines", "events", "bbs", "game_store", "directory", "platform",
-            "tidy", "collect", "stick")
+            "tidy", "collect", "stick", "releases", "compat", "doctor")
 
 
 def _module(path: str) -> ModuleType | None:

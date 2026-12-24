@@ -6,6 +6,7 @@ import { useGamepad } from '../hooks/useGamepad'
 import { useLive } from '../hooks/useLive'
 import { input } from '../controllers/inputQueue'
 import { useToast } from './Toasts'
+import { SettingsBanner } from './CompatCard'
 import { Dot } from './common'
 import { ShareButton } from './ShareAccess'
 import { ProfileSwitcher } from './ProfileSwitcher'
@@ -129,6 +130,7 @@ export function Layout() {
         </header>
         <main className="content">
           <PasswordNudge />
+          <SettingsBanner />
           <Outlet />
         </main>
         <Tour />

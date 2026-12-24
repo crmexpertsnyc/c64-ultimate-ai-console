@@ -67,6 +67,8 @@ export interface LibraryQuery {
   genre?: string
   category?: string
   multiplayer?: boolean
+  unplayed?: boolean
+  no_joystick?: boolean
   joystick_port?: number
   place?: PlaceFilter
   limit?: number

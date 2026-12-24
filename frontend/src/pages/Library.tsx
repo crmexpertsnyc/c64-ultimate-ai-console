@@ -10,6 +10,8 @@ import { useToast } from '../components/Toasts'
 import { useLive } from '../hooks/useLive'
 import { api, errorMessage } from '../services/api'
 import type { DetailsJob, LibraryQuery } from '../services/api'
+import { looksLikeSentence, releases } from '../services/releases'
+import type { Found } from '../services/releases'
 import { FILTERS, isFilter, shownFilters } from '../services/places'
 import type { PlaceCounts } from '../services/places'
 import type { Game } from '../shared/types'
@@ -45,17 +47,25 @@ export function Library() {
     genre: params.get('genre') ?? undefined,
     category: params.get('category') ?? undefined,
     multiplayer: params.get('multiplayer') === '1' ? true : undefined,
+    unplayed: params.get('unplayed') === '1',
+    no_joystick: params.get('keyboard') === '1',
     joystick_port: params.get('port') ? Number(params.get('port')) : undefined,
     place: isFilter(params.get('place')) ? params.get('place') as keyof typeof FILTERS : undefined,
     offset: Number(params.get('offset') ?? 0),
     limit: PAGE,
   }), [params])
 
+  const [understood, setUnderstood] = useState<Found | null>(null)
   useEffect(() => {
     let cancelled = false
     setLoading(true)
-    api.library(query)
-      .then((r) => { if (!cancelled) { setItems(r.items); setTotal(r.total) } })
+    const ask = async () => {                      // "two player games from 1986" is a question, "bruce lee" a title
+      const found = query.q && looksLikeSentence(query.q) ? await releases.ask(query.q).catch(() => null) : null
+      const r = found?.filters ? found : await api.library(query)
+      return { r, found: found?.filters ? found : null }
+    }
+    ask()
+      .then(({ r, found }) => { if (!cancelled) { setItems(r.items); setTotal(r.total); setUnderstood(found) } })
       .catch((e) => toast(errorMessage(e), 'error'))
       .finally(() => !cancelled && setLoading(false))
     return () => { cancelled = true }
@@ -178,10 +188,12 @@ export function Library() {
       <PlayModesHint />
 
       <div className="filters">
-        <input className="search" placeholder="Search title or publisher…" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search" />
+        <input className="search" placeholder="Search, or ask: two player games from 1986" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search" />
         <button className={`chip ${query.favorites ? 'on' : ''}`} onClick={() => toggle('favorites')}>★ Favorites</button>
         <button className={`chip ${query.recent ? 'on' : ''}`} onClick={() => toggle('recent')}>⟲ Recently played</button>
         <button className={`chip ${query.multiplayer ? 'on' : ''}`} onClick={() => toggle('multiplayer')}>👥 Multiplayer</button>
+        <button className={`chip ${query.unplayed ? 'on' : ''}`} onClick={() => toggle('unplayed')}>Never played</button>
+        <button className={`chip ${query.no_joystick ? 'on' : ''}`} onClick={() => toggle('keyboard')} title="Games whose details say they work from the keyboard">No joystick needed</button>
         <select value={params.get('format') ?? ''} onChange={(e) => set('format', e.target.value || null)} aria-label="Format">
           <option value="">All formats</option>
           {facets?.formats.map((f) => <option key={f} value={f}>{f.toUpperCase()}</option>)}
@@ -229,7 +241,17 @@ export function Library() {
             <span key={v.id}> {v.label} is not connected{v.lastSeen && `, last seen ${new Date(v.lastSeen).toLocaleDateString()}`}.</span>))}
         </p>)}
 
-      {loading && !items.length ? <div className="center"><Spinner /></div> : items.length === 0 ? (
+      {understood && <p className="small" role="status">{understood.text}</p>}
+      {!!understood?.duplicates?.length && (
+        <Card title="In your library more than once">
+          <p className="muted small">These files have exactly the same contents. Nothing is deleted here. <Link to="/tidy">Tidy my games</Link> makes a clean copy.</p>
+          <ul className="file-list">{understood.duplicates.map((d) => (
+            <li key={d[0].id}>{d.map((g) => <Link key={g.id} to={`/games/${g.id}`}>{g.title}</Link>)}
+              <button className="btn btn-sm btn-ghost" onClick={() => releases.ignore(d.map((g) => g.id))
+                .then(() => setUnderstood({ ...understood, duplicates: understood.duplicates!.filter((x) => x !== d) }))
+                .catch((e) => toast(errorMessage(e), 'error'))}>Keep both</button></li>))}</ul>
+        </Card>)}
+      {loading && !items.length ? <div className="center"><Spinner /></div> : items.length === 0 ? (understood ? null :
         <Card>
           <Empty>
             No titles match. {total === 0 && !params.toString() && (
@@ -247,12 +269,12 @@ export function Library() {
               <div className="game-meta">
                 <button className="game-title" onClick={() => navigate(`/games/${g.id}`)}>{g.title}</button>
                 <div className="muted small">
-                  {[g.publisher, g.year, g.format.toUpperCase(), g.numDisks > 1 ? `${g.numDisks} disks` : null].filter(Boolean).join(' · ')}
+                  {[g.publisher, g.year, g.format.toUpperCase(), g.numDisks > 1 ? `${g.numDisks} disks` : null, g.version].filter(Boolean).join(' · ')}
                 </div>
                 <Places places={g.places} />
               </div>
               <div className="game-actions">
-                <PlayChoice onC64={() => play(g)} onBrowser={() => navigate(`/emulate/${g.id}`)} noFile={!!g.places && !g.places.some((p) => p.place === 'app')}
+                <PlayChoice onC64={() => play(g)} onBrowser={() => navigate(`/emulate/${g.id}`)} format={g.format} noFile={!!g.places && !g.places.some((p) => p.place === 'app')}
                   browserOk={canPlayInBrowser(g.format, g.category)} />
                 <button className={`btn btn-ghost btn-sm fav ${g.favorite ? 'on' : ''}`} onClick={() => favorite(g)}
                   aria-label={g.favorite ? 'Remove favorite' : 'Add favorite'}>{g.favorite ? '★' : '☆'}</button>
@@ -262,7 +284,7 @@ export function Library() {
         </div>
       )}
 
-      {total > PAGE && (
+      {total > PAGE && !understood && (
         <div className="pager">
           <button className="btn" disabled={offset === 0} onClick={() => set('offset', String(Math.max(0, offset - PAGE)))}>← Prev</button>
           <span className="muted">{offset + 1}–{Math.min(total, offset + PAGE)} of {total}</span>
