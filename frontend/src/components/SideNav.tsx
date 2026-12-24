@@ -12,6 +12,7 @@ const GROUPS: Group[] = [
     { to: '/library', label: 'Library', icon: '▤', hint: 'Your games', also: ['/games'] },
     { to: '/tidy', label: 'Tidy my games', icon: '🧹', hint: 'See what is in your folders: copies, versions, gaps' },
     { to: '/catalog', label: 'Find games', icon: '⌕', hint: 'The online catalog', also: ['/assembly64'] },
+    { to: '/downloads', label: 'Auto downloads', icon: '⤓', hint: 'Wish list and rules: new games come to your library by themselves' },
     { to: '/emulate', label: 'Browser Play', icon: '◧', hint: 'Play in the emulator, anywhere', browserPlay: true },
     { to: '/playlists', label: 'Playlists', icon: '♫', hint: 'Game nights' },
     { to: '/compatibility', label: 'Compatibility', icon: '⚑', hint: "Games that didn't work in the browser", browserPlay: true },

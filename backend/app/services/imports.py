@@ -41,6 +41,10 @@ class ImportError_(Exception):
     pass
 
 
+class FileTooLarge(ImportError_):
+    pass
+
+
 def _slug(text: str) -> str:
     return re.sub(r"[^a-z0-9]+", "-", text.lower()).strip("-")[:40] or "game"
 
@@ -101,6 +105,11 @@ class ImportService:
 
     async def import_url(self, url: str, title: str | None = None) -> int:
         """Direct download — CSDb only (other sites are opened by the user, who then drops the file in)."""
+        filename, data, url = await self.download(url)
+        return await self.import_bytes(filename, data, title=title, source="csdb", url=url)
+
+    async def download(self, url: str, max_bytes: int = MAX_TOTAL_BYTES) -> tuple[str, bytes, str]:
+        """A CSDb file or release page → (file name, contents, the file's address). Saves nothing."""
         u = urlparse(url)
         if u.scheme != "https" or (u.hostname or "").lower() not in DOWNLOAD_HOSTS:
             raise ImportError_("automatic downloads are only made from CSDb (https://csdb.dk)")
@@ -108,17 +117,23 @@ class ImportService:
             release = _CSDB_RELEASE.match(url)
             if release:  # a release page: ask CSDb's webservice for the release's download file
                 url = await _csdb_download_link(client, release.group(1))
+            data = bytearray()
             try:
-                r = await client.get(url)
+                async with client.stream("GET", url) as r:
+                    final = urlparse(str(r.url))
+                    if (final.hostname or "").lower() not in DOWNLOAD_HOSTS:
+                        raise ImportError_("the download left CSDb; open it in your browser instead")
+                    if r.status_code != 200:
+                        raise ImportError_(f"download failed (HTTP {r.status_code})")
+                    async for chunk in r.aiter_bytes():
+                        data += chunk
+                        if len(data) > max_bytes:
+                            raise FileTooLarge("the file is too large")
             except httpx.HTTPError as exc:
                 raise ImportError_(f"download failed: {type(exc).__name__}") from exc
-        final = urlparse(str(r.url))
-        if (final.hostname or "").lower() not in DOWNLOAD_HOSTS:
-            raise ImportError_("the download left CSDb; open it in your browser instead")
-        if r.status_code != 200 or not r.content:
-            raise ImportError_(f"download failed (HTTP {r.status_code})")
-        filename = unquote(final.path.rsplit("/", 1)[-1]) or "game"
-        return await self.import_bytes(filename, r.content, title=title, source="csdb", url=url)
+        if not data:
+            raise ImportError_("download failed (empty file)")
+        return unquote(final.path.rsplit("/", 1)[-1]) or "game", bytes(data), url
 
     def _game_in(self, folder: Path) -> int | None:
         if not folder.is_dir():

@@ -1,0 +1,16 @@
+.col-row { display: flex; gap: .75rem; align-items: flex-start; justify-content: space-between; padding: .7rem 0; border-top: 1px solid var(--line); }
+.col-row > :first-child { min-width: 0; flex: 1; overflow-wrap: anywhere; }
+.col-row > :last-child { flex-shrink: 0; }
+.col-row input[type=checkbox] { width: 1.15rem; height: 1.15rem; accent-color: var(--accent); }
+.col-row .btns { display: flex; gap: .4rem; flex-wrap: wrap; justify-content: flex-end; }
+.col-add { display: flex; gap: .6rem; flex-wrap: wrap; margin-bottom: .6rem; }
+.col-add input { flex: 1; min-width: 11rem; }
+.col-limits { display: grid; grid-template-columns: repeat(auto-fit, minmax(10.5rem, 1fr)); gap: .9rem; align-items: end; }
+.col-limits .field { margin: 0; }
+.col-hours { display: flex; gap: .4rem; align-items: center; }
+.col-hours select { flex: 1; min-width: 0; }
+.col-done { color: var(--ok); }
+.col-waiting { color: var(--info); }
+.col-refused, .col-failed { color: var(--warn); }
+.col-ask { border-left: 3px solid var(--warn); padding-left: .75rem; }
+@media (max-width: 640px) { .col-row.col-act { flex-direction: column; } .col-row.col-act > :first-child { width: 100%; } }

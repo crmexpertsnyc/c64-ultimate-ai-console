@@ -318,6 +318,7 @@ def init_db(url: str) -> sessionmaker:
     from app.models import (  # noqa: F401 - feature tables
         ai_usage,
         bbs,
+        collect,
         collection,
         events,
         jukebox,

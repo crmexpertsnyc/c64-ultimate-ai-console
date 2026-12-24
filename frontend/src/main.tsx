@@ -30,6 +30,7 @@ import { StreamPage } from './pages/StreamPage'
 import { DesktopPage } from './pages/DesktopPage'
 import { DevicesPage } from './pages/DevicesPage'
 import { FilesPage } from './pages/FilesPage'
+import { CollectPage } from './pages/CollectPage'
 import { TidyPage } from './pages/TidyPage'
 import { StudioPage } from './pages/StudioPage'
 import { SettingsPage } from './pages/SettingsPage'
@@ -105,6 +106,7 @@ createRoot(document.getElementById('root')!).render(
                 <Route path="stream" element={<StreamPage />} />
                 <Route path="devices" element={<DevicesPage />} />
                 <Route path="files" element={<FilesPage />} />
+                <Route path="downloads" element={<CollectPage />} />
                 <Route path="tidy" element={<TidyPage />} />
                 <Route path="studio" element={<StudioPage />} />
                 <Route path="settings" element={<SettingsPage />} />

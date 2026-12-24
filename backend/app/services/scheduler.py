@@ -258,6 +258,10 @@ def build(container) -> Scheduler:  # noqa: ANN001, C901
                         note="New products in the C64 makers' shops"))
         sch.add(Job("price-watches", "💰 eBay price watches", "hardware", 6 * HOUR, shop.check_watches,
                     available=lambda: None if shop.ebay.configured else "needs eBay keys (Settings → Hardware shop & eBay)"))
+    collect = getattr(c, "collect", None)
+    if collect is not None:
+        sch.add(Job("auto-collect", "Automatic downloads", "releases", HOUR, collect.run_timed, available=collect.why_not,
+                    note="Your wish list and rules, within your limits. Files go to the library on this PC"))
     bbs = getattr(c, "bbs", None)
     if bbs is not None:
         sch.add(Job("bbs-directory", "BBS directory", "bbs", 7 * DAY, bbs.refresh,

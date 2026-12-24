@@ -30,6 +30,10 @@ MAX_FILES = 8
 MAX_TOTAL_BYTES = 40 * 1024 * 1024
 
 
+class TooLarge(Assembly64Error):
+    pass
+
+
 class CatalogService:
     def __init__(self, settings_provider, session_factory: sessionmaker):  # noqa: ANN001
         self._settings = settings_provider
@@ -168,8 +172,10 @@ class CatalogService:
             return out
 
     # ----------------------------------------------------------------- fetch
-    async def fetch(self, entry_id: str, category: int | str, meta: dict[str, Any] | None = None) -> int:
-        """Download an entry's playable files into the cache and return its library game id."""
+    async def fetch(self, entry_id: str, category: int | str, meta: dict[str, Any] | None = None,
+                    check=None, max_bytes: int = MAX_TOTAL_BYTES) -> int:  # noqa: ANN001
+        """Download an entry's playable files into the cache and return its library game id.
+        ``check([(file name, data), …])`` may raise to refuse them: nothing is saved then."""
         meta = meta or {}
         key = f"{int(category)}-{re.sub(r'[^A-Za-z0-9]', '', str(entry_id))[:64]}"
         lock = self._locks.setdefault(key, asyncio.Lock())
@@ -185,19 +191,27 @@ class CatalogService:
                 raise Assembly64Error("this entry has no file type the Ultimate can start over REST "
                                       "(TAP images are not supported)")
             folder = self.cache_root / key
-            folder.mkdir(parents=True, exist_ok=True)
             total = 0
+            got = []
             for f in files[:MAX_FILES]:
                 total += int(f.get("size") or 0)
-                if total > MAX_TOTAL_BYTES:
-                    raise Assembly64Error("entry is too large to fetch")
-                dl = await client.download(entry_id, category, f["id"], fallback_name=str(f.get("path")))
-                safe_cache_path(folder, dl.filename).write_bytes(dl.data)
+                if total > max_bytes:
+                    raise TooLarge("entry is too large to fetch")
+                got.append(await client.download(entry_id, category, f["id"], fallback_name=str(f.get("path"))))
+            if got:
+                if check is not None:
+                    await asyncio.to_thread(check, [(dl.filename, dl.data) for dl in got])
+                folder.mkdir(parents=True, exist_ok=True)
+                for dl in got:
+                    safe_cache_path(folder, dl.filename).write_bytes(dl.data)
             if zips:
                 z = zips[0]
-                if int(z.get("size") or 0) > MAX_TOTAL_BYTES:
-                    raise Assembly64Error("archive is too large to fetch")
+                if int(z.get("size") or 0) > max_bytes:
+                    raise TooLarge("archive is too large to fetch")
                 dl = await client.download(entry_id, category, z["id"], fallback_name=str(z.get("path")))
+                if check is not None:
+                    await asyncio.to_thread(check, [(str(z.get("path")), dl.data)])
+                folder.mkdir(parents=True, exist_ok=True)
                 extracted = await asyncio.to_thread(extract_playable, dl.data, folder)
                 if not extracted:
                     raise Assembly64Error("the archive contains no file type the Ultimate can start over REST")

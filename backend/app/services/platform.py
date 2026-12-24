@@ -20,6 +20,7 @@ from typing import Any
 from sqlalchemy import func, select
 
 from app.library.media import DiskImage
+from app.models.collect import CollectItem
 from app.models.db import Game, Media
 from app.models.platform import (
     CapabilitySnapshot,
@@ -830,9 +831,12 @@ class Platform:
         q = select(Game.id).order_by(Game.id)
         return list(s.scalars(q.where(Game.favorite.is_(True)) if which == "favorites" else q))
 
-    async def sync_plan(self, volume_id: int, folder: str, which: str) -> dict[str, Any]:
+    async def sync_plan(self, volume_id: int, folder: str, which: str, automatic: bool = False) -> dict[str, Any]:
         with self.sf() as s:
             ids = self._selection(s, which)
+            if automatic and which == "all":    # what automatic downloads fetched goes to a C64 only when a person says so
+                fetched = set(s.scalars(select(CollectItem.game_id).where(CollectItem.state == "done")))
+                ids = [i for i in ids if i not in fetched]
             done = set(s.scalars(select(MediaLocation.media_id).where(MediaLocation.volume_id == volume_id,
                                                                       MediaLocation.verified == "hash")))
             media = [m.id for m in s.scalars(select(Media).where(Media.game_id.in_(ids)).order_by(Media.id))
@@ -843,7 +847,7 @@ class Platform:
 
     async def sync(self, volume_id: int, folder: str, which: str, source: str = "ui",
                    allow_interrupt: bool = False) -> dict[str, Any] | None:
-        plan = await self.sync_plan(volume_id, folder, which)
+        plan = await self.sync_plan(volume_id, folder, which, automatic=source == "system")
         if plan["blocked"]:
             raise StorageError(plan["blocked"])
         if not plan["files"]:
