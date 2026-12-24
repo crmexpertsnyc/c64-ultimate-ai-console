@@ -1,5 +1,5 @@
 /*
- * C64 Joystick Bridge — ESP32 firmware for the C64 Ultimate AI Console.
+ * C64 Joystick Bridge — ESP32 firmware for RetroPilot AI.
  *
  * Closes the five joystick switches (up, down, left, right, fire) of a Commodore 64 control
  * port on command from the console over Wi-Fi (UDP). Wiring and build guide:

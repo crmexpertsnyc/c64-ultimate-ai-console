@@ -65,7 +65,7 @@ def create_app(config: ConfigStore | None = None, start_device: bool = True) -> 
                 await stack.enter_async_context(mcp_sessions.run())
             if start_device:
                 await container.start()
-            log.info("C64 Ultimate AI Console ready (device=%s, simulate=%s, ai=%s, mcp=%s)",
+            log.info("RetroPilot AI ready (device=%s, simulate=%s, ai=%s, mcp=%s)",
                      config.settings.C64_ULTIMATE_HOST or "-", config.settings.SIMULATE_C64,
                      config.settings.AI_PROVIDER, "/mcp" if mcp_route is not None else "off")
             try:
@@ -75,7 +75,7 @@ def create_app(config: ConfigStore | None = None, start_device: bool = True) -> 
                 await container.stop()
 
     app = FastAPI(
-        title="C64 Ultimate AI Console API",
+        title="RetroPilot AI API",
         version=system.VERSION,
         description="Safe, capability-aware control of a Commodore 64 Ultimate over its documented REST API. "
                     "Set header `X-C64-Source` (ui|api|mcp) to label audit entries.",

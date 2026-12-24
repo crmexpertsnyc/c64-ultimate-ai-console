@@ -1,6 +1,6 @@
 {
-  "name": "C64 Ultimate AI Console",
-  "short_name": "C64 Console",
+  "name": "RetroPilot AI",
+  "short_name": "RetroPilot AI",
   "description": "Play your Commodore 64 Ultimate — or play in the browser, anywhere.",
   "start_url": "/",
   "scope": "/",

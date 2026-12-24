@@ -20,3 +20,6 @@ Thumbs.db
 
 # copied from node_modules by frontend/scripts/copy-emulator.mjs on every build
 frontend/public/emulator/data/
+
+# local build output
+/build/

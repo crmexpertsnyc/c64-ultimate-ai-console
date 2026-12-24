@@ -120,7 +120,7 @@ export function SetupWizard() {
       <div className="wizard-card">
         <div className="brand wizard-brand">
           <div className="brand-stripes"><i /><i /><i /><i /></div>
-          <div><div className="brand-name">C64 Ultimate AI Console</div><div className="brand-sub">Setup</div></div>
+          <div><div className="brand-name">RetroPilot AI</div><div className="brand-sub">Setup</div></div>
         </div>
         <ol className="wizard-steps">
           {STEPS.map((s, i) => <li key={s} className={i === step ? 'on' : i < step ? 'done' : ''}>{s}</li>)}

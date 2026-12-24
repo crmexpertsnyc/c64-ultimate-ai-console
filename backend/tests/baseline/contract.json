@@ -2808,7 +2808,7 @@
   "STREAM_AUDIO_PORT": 11001,
   "STREAM_TARGET_HOST": "",
   "STREAM_VIDEO_PORT": 11000,
-  "UPDATE_REPO": "crmexpertsnyc/c64-ultimate-ai-console",
+  "UPDATE_REPO": "crmexpertsnyc/retropilot-ai",
   "VISION_ENABLED": false,
   "VISION_MAX_ACTIONS_PER_SECOND": 2.0,
   "VISION_MAX_ACTIONS_PER_SESSION": 200,

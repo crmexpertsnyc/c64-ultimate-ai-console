@@ -88,8 +88,8 @@ export function Layout() {
         <div className="brand">
           <div className="brand-stripes"><i /><i /><i /><i /></div>
           <div>
-            <div className="brand-name">C64 Ultimate</div>
-            <div className="brand-sub">AI Console</div>
+            <div className="brand-name">RetroPilot AI</div>
+            <div className="brand-sub">for C64 Ultimate</div>
           </div>
         </div>
         <SideNav online={!!status?.connected} canInput={canInput} fresh={fresh} />

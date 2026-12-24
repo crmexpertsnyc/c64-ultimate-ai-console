@@ -70,7 +70,8 @@ class AppUpdate:
                 st["source"] = "release"
                 client = self.http or httpx.AsyncClient(timeout=20, headers={"User-Agent": "c64-console-update-check"})
                 try:
-                    r = await client.get(f"https://api.github.com/repos/{self.repo}/releases/latest")
+                    r = await client.get(f"https://api.github.com/repos/{self.repo}/releases/latest",
+                                         follow_redirects=True)      # GitHub answers a renamed project with a redirect
                     if r.status_code == 404:
                         raise RuntimeError(f"{self.repo} has no published releases yet (or the repository is private)")
                     r.raise_for_status()

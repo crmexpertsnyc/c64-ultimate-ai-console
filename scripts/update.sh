@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# Update the C64 Ultimate AI Console (Linux / macOS):  bash scripts/update.sh [--repo owner/name]
+# Update RetroPilot AI (Linux / macOS):  bash scripts/update.sh [--repo owner/name]
 # A git checkout is updated with `git pull --ff-only`; otherwise the latest GitHub release is downloaded.
 # backend/data (settings, library, saves, backups) and backend/.venv are never replaced.
 set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-REPO="${C64_CONSOLE_REPO:-crmexpertsnyc/c64-ultimate-ai-console}"
+REPO="${C64_CONSOLE_REPO:-crmexpertsnyc/retropilot-ai}"
 [ "${1:-}" = "--repo" ] && REPO="${2:-}"
 if [ -z "$REPO" ] && [ -f "$ROOT/backend/data/settings.json" ]; then
   REPO="$(python3 -c 'import json,sys;print(json.load(open(sys.argv[1])).get("UPDATE_REPO",""))' "$ROOT/backend/data/settings.json" 2>/dev/null || true)"
