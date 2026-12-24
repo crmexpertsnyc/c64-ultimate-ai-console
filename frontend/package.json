@@ -7,7 +7,7 @@
     "dev": "vite",
     "build": "tsc -b && vite build",
     "lint": "eslint .",
-    "test": "node --test tests/petscii.test.ts tests/c64Keys.test.ts tests/mouse.test.ts tests/gamepadMap.test.ts tests/store.test.ts tests/directory.test.ts",
+    "test": "node --test tests/petscii.test.ts tests/c64Keys.test.ts tests/mouse.test.ts tests/gamepadMap.test.ts tests/store.test.ts tests/directory.test.ts tests/places.test.ts",
     "typecheck": "tsc -b --noEmit",
     "preview": "vite preview",
     "predev": "node scripts/copy-emulator.mjs",

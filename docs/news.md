@@ -51,8 +51,8 @@ API:
 C64 and Amiga sites, communities, archives, channels and user groups, with a search. Marks show which sites What's new
 reads (📰), which ones load titles directly (🕹) and which ones are in the Game Store (🛍).
 
-**Find a title and load it** searches the Internet Archive, C64.com, Games That Weren't, Pouët and Covert Bitops. 📺 On my C64
-or 💻 In browser downloads the title into the library and starts it. The shelves list the Internet Archive's most downloaded
+**Find a title and load it** searches the Internet Archive, C64.com, Games That Weren't, Pouët and Covert Bitops. 📺 Play on C64
+or 💻 Play in browser downloads the title into the library and starts it. The shelves list the Internet Archive's most downloaded
 C64 titles. Other sites open in a new tab: save the file there, then drop it into the Library.
 
 | Refreshed | How often |

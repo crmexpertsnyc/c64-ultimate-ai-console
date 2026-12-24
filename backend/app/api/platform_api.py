@@ -251,6 +251,15 @@ async def play_location(location_id: int, c: Container = Depends(get_container),
     return await c.platform.launch_cartridge(location_id, source)
 
 
+@router.post("/api/locations/{location_id}/restore", summary="Add a missing library file back from a known copy")
+async def restore_location(location_id: int, c: Container = Depends(get_container), _: str = Depends(by_person)):
+    from app.services.imports import ImportError_
+    try:
+        return {"gameId": await c.platform.restore(location_id)}
+    except ImportError_ as exc:
+        raise HTTPException(400, str(exc)) from exc
+
+
 @router.post("/api/disks/plan", summary="Check a new blank disk; changes nothing")
 async def plan_disk(body: DiskBody, c: Container = Depends(get_container)):
     return await c.platform.plan_disk(volume_id=body.volumeId, folder=body.folder, name=body.name, fmt=body.format,

@@ -134,8 +134,12 @@ export interface GameDetails {
   sources: { n: number; title: string; url: string }[]
 }
 
+/** Where a game is. files: how many of its files are there; null when that isn't known. */
+export interface GamePlace { place: 'app' | 'c64' | 'teensyrom'; connected: boolean; files: number | null; of: number }
+
 export interface Game {
   id: number
+  places?: GamePlace[]
   title: string
   details?: GameDetails | null
   alternateNames: string[]

@@ -11,6 +11,7 @@ from pydantic import BaseModel, Field
 
 from app.container import Container
 from app.library.formats import DISK_FORMATS, EMULATOR_FORMATS
+from app.library.places import PlaceFilter, counts, places
 from app.library.repository import LibraryRepository, game_to_dict
 
 from .deps import get_container, get_source
@@ -38,13 +39,22 @@ async def library(
     q: str = "", favorites: bool = False, recent: bool = False, format: str | None = None,
     publisher: str | None = None, year: int | None = None, genre: str | None = None, category: str | None = None,
     multiplayer: bool | None = None, joystick_port: int | None = Query(None, ge=1, le=2),
+    place: PlaceFilter | None = Query(None, description="Where the game is, as far as the console knows"),
     limit: int = Query(60, ge=1, le=500), offset: int = Query(0, ge=0), c: Container = Depends(get_container),
 ):
     with c.sf() as s:
         games, total = LibraryRepository(s).search(
             q, favorites=favorites, recent=recent, fmt=format, publisher=publisher, year=year, genre=genre,
-            category=category, multiplayer=multiplayer, joystick_port=joystick_port, limit=limit, offset=offset)
-        return {"total": total, "items": [game_to_dict(g, include_media=True) for g in games]}
+            category=category, multiplayer=multiplayer, joystick_port=joystick_port, place=place, limit=limit, offset=offset)
+        where = places(s, games, c.device.connected)
+        return {"total": total, "items": [{**game_to_dict(g, include_media=True), "places": where[g.id]} for g in games]}
+
+
+@router.get("/api/library/places", summary="How many games are in the app, on the C64 and on a TeensyROM")
+async def library_places(c: Container = Depends(get_container)):
+    volumes = await c.platform.copy_volumes()
+    with c.sf() as s:
+        return {"counts": counts(s), "volumes": volumes}
 
 
 @router.get("/api/library/facets")
@@ -106,7 +116,7 @@ async def get_game(game_id: int, c: Container = Depends(get_container)):
         g = LibraryRepository(s).get(game_id)
         if not g:
             raise HTTPException(404, "game not found")
-        return game_to_dict(g)
+        return {**game_to_dict(g), "places": places(s, [g], c.device.connected)[g.id]}
 
 
 @router.patch("/api/games/{game_id}", summary="Edit metadata")

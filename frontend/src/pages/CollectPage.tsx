@@ -6,6 +6,7 @@ import { useToast } from '../components/Toasts'
 import { errorMessage } from '../services/api'
 import { collect } from '../services/collect'
 import type { Collect, CollectItem, Source, Wish } from '../services/collect'
+import { PlaceLabel } from '../components/Places'
 import './collect.css'
 
 type Act = (what: () => Promise<Collect>) => Promise<boolean>
@@ -195,7 +196,7 @@ function Activity({ c, act }: { c: Collect; act: Act }) {
         <div key={i.id} className="col-row col-act">
           <div>
             <b>{i.title}</b> <span className={`small col-${i.state}`}>{STATE[i.state]}</span>
-            {i.state === 'done' && <span className="tag">Saved in: this app</span>}
+            {i.state === 'done' && <PlaceLabel place="app" />}
             <div className="muted small">{i.why}. From {i.url ? <a href={i.url} target="_blank" rel="noreferrer">{FROM[i.source]}</a> : FROM[i.source]}
               {i.size > 0 && `, ${formatBytes(i.size)}`}, {new Date(i.at * 1000).toLocaleString()}</div>
             {i.note && <div className="small">{i.note}</div>}

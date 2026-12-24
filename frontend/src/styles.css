@@ -589,12 +589,11 @@ details.advanced[open] { display: grid; gap: 1rem; }
 .emu-keys th:not(.on), .emu-keys td:not(:first-child):not(.on) { color: var(--muted); }
 
 /* ---------- controls card ---------- */
-.controls-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; }
+.controls-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr)); gap: 1rem; }
 .controls-grid h3 { margin: 0 0 .4rem; font-size: .95rem; }
 .keys-table { width: 100%; border-collapse: collapse; font-size: .85rem; }
 .keys-table td { padding: .2rem .4rem; border-bottom: 1px solid var(--line); vertical-align: top; }
 .keys-table td:first-child { font-weight: 600; white-space: nowrap; width: 40%; }
-@media (max-width: 800px) { .controls-grid { grid-template-columns: 1fr; } }
 
 /* ---------- play modes: 📺 On my C64 vs 💻 In browser ---------- */
 .play-choice { display: inline-flex; gap: .35rem; flex-wrap: wrap; }

@@ -11,6 +11,8 @@ from sqlalchemy.orm import Session, selectinload
 
 from app.models.db import Game, LibraryRoot, Media
 
+from .places import PlaceFilter
+from .places import condition as place_condition
 from .scanner import normalize_key
 from .titles import loose_key
 
@@ -64,7 +66,7 @@ class LibraryRepository:
     def search(self, q: str = "", *, favorites: bool = False, recent: bool = False, fmt: str | None = None,
                publisher: str | None = None, year: int | None = None, genre: str | None = None,
                category: str | None = None, multiplayer: bool | None = None, joystick_port: int | None = None,
-               limit: int = 60, offset: int = 0) -> tuple[list[Game], int]:
+               place: PlaceFilter | None = None, limit: int = 60, offset: int = 0) -> tuple[list[Game], int]:
         stmt = select(Game).options(selectinload(Game.media))
         if q:
             like = f"%{q.lower()}%"
@@ -92,6 +94,8 @@ class LibraryRepository:
             stmt = stmt.where(Game.category == category)
         if joystick_port:
             stmt = stmt.where(Game.joystick_port == joystick_port)
+        if place:
+            stmt = stmt.where(place_condition(place))
         if multiplayer is not None:
             multi = or_(Game.players.like("%2%"), Game.players.like("%3%"), Game.players.like("%4%"),
                         Game.players.like("%-%"))
@@ -99,7 +103,7 @@ class LibraryRepository:
         total = self.s.scalar(select(func.count()).select_from(stmt.order_by(None).subquery())) or 0
         order = [Game.last_played.desc()] if recent else [Game.title.asc()]
         games = list(self.s.scalars(stmt.order_by(*order).limit(limit).offset(offset)).unique())
-        no_filters = not (favorites or recent or fmt or publisher or year or genre or category or joystick_port
+        no_filters = not (favorites or recent or fmt or publisher or year or genre or category or joystick_port or place
                           or multiplayer is not None)
         if q and not games and offset == 0 and no_filters:
             # nothing contains the text literally: fall back to forgiving title matching

@@ -1,0 +1,13 @@
+.places { display: flex; flex-wrap: wrap; gap: .3rem; margin-top: .35rem; }
+.place { display: inline-flex; align-items: center; gap: .3rem; padding: .08rem .45rem; border-radius: 6px; border: 1px solid; font-size: .72rem; font-weight: 700; white-space: normal; }
+.place::before { content: ''; width: .5rem; height: .5rem; border-radius: 50%; background: currentColor; flex: none; }
+.place-app { color: #b3a8ff; }
+.place-c64 { color: var(--ok); }
+.place-teensyrom { color: var(--warn); }
+.place-online, .place-nowhere { color: var(--muted); }
+.place-nowhere { color: var(--bad); }
+.place.away { border-style: dashed; opacity: .75; }
+.place.away::before { background: none; border: 1px solid currentColor; }
+.place-row { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; margin: .6rem 0 0; }
+.place-row .chip b { font-weight: 600; color: var(--muted); margin-left: .25rem; }
+.place-note { margin: .4rem 0 0; }

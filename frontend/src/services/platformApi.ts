@@ -27,8 +27,8 @@ export interface Transfer {
   id: number; state: string; source: string; volume: string; folder: string; createdAt: string; bytes: number; bytesDone: number; items: TransferItem[]
 }
 export interface Location {
-  id: number; gameId: number | null; role: 'copy' | 'save' | 'blank'; path: string; volumeId: number; volume: string; kind: string
-  available: boolean; size: number; verified: string
+  id: number; gameId: number | null; mediaId: number | null; role: 'copy' | 'save' | 'blank'; path: string; volumeId: number; volume: string; kind: string
+  available: boolean; size: number; verified: string; lastSeen: string | null
 }
 export interface DiskPlan { plan: string; volume: string; path: string; format: string; bytes: number; game: string | null; tracks: number | null }
 export interface DiskBody { volumeId: number; folder: string; name: string; format: string; tracks?: number; label?: string; gameId?: number }
@@ -88,6 +88,7 @@ export const platformApi = {
   retry: (id: number) => post<Transfer>(`/api/transfers/${id}/retry`),
   locations: (gameId: number) => get<{ locations: Location[] }>(`/api/games/${gameId}/locations`),
   mount: (id: number, drive: string) => post<{ mode: string }>(`/api/locations/${id}/mount`, { drive }),
+  restore: (id: number) => post<{ gameId: number }>(`/api/locations/${id}/restore`),
   playCartridge: (id: number) => post(`/api/locations/${id}/play`),
   planDisk: (b: DiskBody) => post<DiskPlan>('/api/disks/plan', b),
   createDisk: (plan: string) => post<{ path: string; verified: string; note: string | null }>('/api/disks', { plan }),

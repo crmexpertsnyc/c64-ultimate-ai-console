@@ -15,6 +15,7 @@ import { AchievementsCard } from '../components/AchievementsCard'
 import { MagazineReviewsCard } from '../components/MagazineReviewsCard'
 import { GameCopies } from '../components/GameCopies'
 import { GearSuggestions } from '../components/GearSuggestions'
+import { Places } from '../components/Places'
 import { PlayChoice, canPlayInBrowser } from '../components/PlayChoice'
 
 const METHODS = ['auto', 'run_prg', 'load_prg', 'run_crt', 'mount_and_load', 'mount_only', 'dma_first_prg', 't64_extract', 'p00_extract', 'sid', 'mod']
@@ -103,6 +104,7 @@ export function GameDetail() {
           <h1>{game.title} {game.favorite && <span className="star">★</span>}</h1>
           <div className="muted">{[game.publisher, game.year, game.genre, game.category].filter(Boolean).join(' · ')}</div>
           {game.alternateNames.length > 0 && <div className="muted small">Also known as: {game.alternateNames.join(', ')}</div>}
+          <Places places={game.places} />
           {game.details?.description && <p className="game-desc">{game.details.description}</p>}
           {BROWSER_PLAY && problems.length > 0 && (
             <div className="emu-issue-note small">🐞 Problems in the browser: {problems.map((p) => `${p.categoryLabel}${p.occurrences > 1 ? ` (${p.occurrences}×)` : ''}`).join(', ')}
@@ -132,7 +134,7 @@ export function GameDetail() {
           <div className="row-actions big">
             <PlayChoice size="lg"
               onC64={() => run(`📺 Loading ${game.title} on your C64`, async () => { await api.play(game.id, disk); navigate('/stream') })}
-              onBrowser={() => navigate(`/emulate/${game.id}`)} browserOk={canPlayInBrowser(game.format, game.category)} />
+              onBrowser={() => navigate(`/emulate/${game.id}`)} noFile={!!game.places && !game.places.some((p) => p.place === 'app')} browserOk={canPlayInBrowser(game.format, game.category)} />
             {disks.length > 0 && (
               <button className="btn btn-lg" onClick={() => run(`Disk ${disk} mounted`, () => api.mountGame(game.id, disk))}>◉ Mount disk {disk}</button>
             )}
@@ -203,7 +205,7 @@ export function GameDetail() {
         <ControlsCard game={game} />
       </div>
 
-      <GameCopies game={game} />
+      <GameCopies game={game} onChange={() => api.game(gameId).then((g) => setGame((now) => now && { ...now, places: g.places, media: g.media })).catch(() => {})} />
       <AchievementsCard gameId={game.id} />
       <MagazineReviewsCard gameId={game.id} title={game.title} />
       <GearSuggestions context="game" gameId={game.id} title="🛒 Hardware for this game" />

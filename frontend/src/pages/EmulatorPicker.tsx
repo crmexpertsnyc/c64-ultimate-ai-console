@@ -32,14 +32,14 @@ export function EmulatorPicker() {
       <div className="page-head">
         <h1>💻 Browser Play</h1>
         <span className="muted">An emulator on this device — your C64 isn't used, so it works anywhere. To play on the real
-          machine use <strong>📺 On my C64</strong> in the Library.</span>
+          machine use <strong>📺 Play on C64</strong> in the Library.</span>
       </div>
       <Card>
         <input className="emu-search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search your library…"
           aria-label="Search your library" autoFocus />
         <p className="muted small">
           {q ? 'Library matches' : 'Recently played'} · not in your library yet? Find it in the{' '}
-          <button className="link" onClick={() => navigate('/catalog')}>Catalog</button> and press 💻 In browser.
+          <button className="link" onClick={() => navigate('/catalog')}>Catalog</button> and press 💻 Play in browser.
         </p>
         {error ? <p className="error-text">{error}</p>
           : !items ? <div className="center"><Spinner /></div>

@@ -1,3 +1,4 @@
+import type { PlaceCounts, PlaceFilter } from './places'
 import type { InputProfileInfo } from './startAnalyzer'
 import { currentProfile } from './profile'
 import type {
@@ -67,6 +68,7 @@ export interface LibraryQuery {
   category?: string
   multiplayer?: boolean
   joystick_port?: number
+  place?: PlaceFilter
   limit?: number
   offset?: number
 }
@@ -116,6 +118,7 @@ export const api = {
   screen: () => get<{ available: boolean; lines: string[] | null }>('/api/device/screen'),
 
   library: (q: LibraryQuery) => get<{ total: number; items: Game[] }>(`/api/library${qs(q as Record<string, unknown>)}`),
+  places: () => get<PlaceCounts>('/api/library/places'),
   facets: () => get<{ formats: string[]; publishers: string[]; years: number[]; genres: string[]; categories: string[] }>('/api/library/facets'),
   stats: () => get<{ games: number; media: number; favorites: number; roots: { path: string; lastScan: string | null; fileCount: number; lastError: string | null }[] }>('/api/library/stats'),
   scan: (paths: string[]) => post<any>('/api/library/scan', { paths }),

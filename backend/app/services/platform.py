@@ -20,6 +20,7 @@ from typing import Any
 from sqlalchemy import func, select
 
 from app.library.media import DiskImage
+from app.library.places import PLACE_OF
 from app.models.collect import CollectItem
 from app.models.db import Game, Media
 from app.models.platform import (
@@ -615,6 +616,23 @@ class Platform:
             s.commit()
             return row.id
 
+    async def copy_volumes(self) -> list[dict[str, Any]]:
+        """Storage with copies of games, for the labels in the library. Looks at a device only if it has any."""
+        def read() -> list[dict[str, Any]]:
+            with self.sf() as s:
+                rows = s.execute(select(StorageVolume, MachineInterface.kind).join(
+                    MachineInterface, MachineInterface.id == StorageVolume.interface_id).where(StorageVolume.id.in_(
+                        select(MediaLocation.volume_id).where(MediaLocation.role == "copy"))).order_by(StorageVolume.id))
+                return [{"id": v.id, "label": v.label, "place": PLACE_OF.get(kind, kind),
+                         "connected": self._there(v, kind), "lastSeen": _iso(v.last_seen)} for v, kind in rows]
+        if read():
+            await self.refresh()
+        return read()
+
+    def _there(self, v: StorageVolume, kind: str | None) -> bool:
+        """The last look can be old: storage of a C64 that doesn't answer is not connected either."""
+        return v.available and (PLACE_OF.get(kind or "") != "c64" or self.c.device.connected)
+
     def locations(self, game_id: int | None = None, only_kind: str | None = None) -> list[dict[str, Any]]:
         """Where copies are. Save disks of other people are left out."""
         with self.sf() as s:
@@ -629,8 +647,8 @@ class Platform:
                 if loc.profile_id not in (None, profile_id()) or (only_kind and kind != only_kind):
                     continue
                 out.append({"id": loc.id, "gameId": loc.game_id, "mediaId": loc.media_id, "role": loc.role, "path": loc.path,
-                            "volumeId": v.id, "volume": v.label, "kind": kind, "available": v.available, "size": loc.size,
-                            "verified": loc.verified, "lastSeen": _iso(loc.last_seen)})
+                            "volumeId": v.id, "volume": v.label, "kind": kind, "available": self._there(v, kind),
+                            "size": loc.size, "verified": loc.verified, "lastSeen": _iso(loc.last_seen)})
             return out
 
     def only_on(self, kind: str) -> list[dict[str, Any]]:
@@ -671,6 +689,19 @@ class Platform:
         game_id = await self.c.imports.import_bytes(path.rpartition("/")[2], data, source="storage")
         self._remember(volume_id, path, "copy", len(data), _sha(data), "hash", game_id)
         return game_id
+
+    async def restore(self, location_id: int) -> int:
+        """Reads a known copy back into the app when the app's own file is gone. Nothing is written to the C64."""
+        loc = next((x for x in self.locations() if x["id"] == location_id and x["role"] == "copy"), None)
+        with self.sf() as s:
+            row = s.get(MediaLocation, location_id) if loc else None
+            if row is None or not row.media_id or not row.sha256:
+                raise StorageError("The app doesn't know which file this copy is. Nothing was added.")
+            media_id, sha = row.media_id, row.sha256
+        data = await (await self.volume(loc["volumeId"])).read(loc["path"])
+        if _sha(data) != sha:
+            raise StorageError("The file there has changed since it was copied. Nothing was added.")
+        return await self.c.imports.restore(media_id, loc["path"].rpartition("/")[2], data)
 
     async def launch_cartridge(self, location_id: int, source: str = "ui") -> dict[str, Any]:
         loc = next((x for x in self.locations() if x["id"] == location_id), None)

@@ -135,6 +135,25 @@ class ImportService:
             raise ImportError_("download failed (empty file)")
         return unquote(final.path.rsplit("/", 1)[-1]) or "game", bytes(data), url
 
+    async def restore(self, media_id: int, name: str, data: bytes) -> int:
+        """The file of a game that is gone from this PC, added back from a checked copy. The game keeps its entry."""
+        digest = hashlib.sha1(data).hexdigest()[:10]
+        async with self._lock:
+            with self.sf() as s:
+                m = s.get(Media, media_id)
+                if m is None or not m.missing:
+                    raise ImportError_("this file is already in your app")
+                path = safe_cache_path(self.root / f"{_slug(m.game.title)}-{digest}", name)
+                if s.scalar(select(Media.id).where(Media.path == str(path), Media.id != media_id)):
+                    raise ImportError_("this file is already in your app, as another title")
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_bytes(data)
+                st = path.stat()
+                m.info = {"restoredFrom": m.path, **(m.info or {})}
+                m.path, m.size, m.mtime, m.missing = str(path), st.st_size, st.st_mtime, False
+                s.commit()
+                return m.game_id
+
     def _game_in(self, folder: Path) -> int | None:
         if not folder.is_dir():
             return None

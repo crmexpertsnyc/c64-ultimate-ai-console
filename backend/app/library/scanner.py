@@ -18,7 +18,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.models.db import Game, LibraryRoot, Media
@@ -187,6 +187,9 @@ def scan_root(session: Session, root_path: str, progress=None) -> ScanResult:  #
         session.add(root_row)
 
     existing = {m.path: m for m in session.scalars(select(Media).where(Media.path.like(f"{root}%")))}
+    # files that went missing and were added back from a copy: the original turning up again is not another disk
+    restored = {str((m.info or {})["restoredFrom"]) for m in session.scalars(select(Media).where(
+        func.json_extract(Media.info, "$.restoredFrom").is_not(None), Media.missing.is_(False)))}
     seen: set[str] = set()
     games_by_key: dict[str, Game] = {}
 
@@ -194,6 +197,8 @@ def scan_root(session: Session, root_path: str, progress=None) -> ScanResult:  #
         result.files_found += 1
         spath = str(path)
         seen.add(spath)
+        if spath in restored and spath not in existing:
+            continue
         fmt = EXTENSIONS[path.suffix.lower()]
         try:
             st = path.stat()
