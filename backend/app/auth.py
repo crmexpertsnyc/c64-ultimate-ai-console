@@ -126,9 +126,11 @@ def signed_in(config: ConfigStore, scope: dict[str, Any]) -> bool:
 
 
 def client_id(scope: dict[str, Any]) -> str:
-    h = _headers(scope)
-    fwd = h.get(b"x-forwarded-for", b"").decode().split(",")[0].strip()
-    return fwd or (scope.get("client") or ("?", 0))[0]
+    """Who is asking. Only a proxy on this computer (Tailscale Serve) is believed about the address behind it, and only
+    its own entry, the last: any device can send the header itself."""
+    peer = (scope.get("client") or ("?", 0))[0]
+    fwd = _headers(scope).get(b"x-forwarded-for", b"").decode("latin-1").split(",")[-1].strip() if peer in LOCAL_HOSTS else ""
+    return fwd or peer
 
 
 def note_remote(scope: dict[str, Any]) -> None:

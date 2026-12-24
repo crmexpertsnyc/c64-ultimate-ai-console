@@ -1,4 +1,5 @@
 import pytest
+from fastapi.testclient import TestClient
 
 pytest.importorskip("mcp")
 
@@ -57,7 +58,7 @@ def test_mcp_endpoint_mounted_and_guarded(app_client):
     body = {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {
         "protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "t", "version": "1"}}}
     hdrs = {"Accept": "application/json, text/event-stream", "Content-Type": "application/json", "Host": "localhost:8064"}
-    with app_client() as c:
+    with TestClient(app_client().app, client=("127.0.0.1", 5000), base_url="http://localhost") as c:  # on this computer
         ok = c.post("/mcp", json=body, headers=hdrs)
         assert ok.status_code == 200, ok.text
         assert c.post("/mcp", json=body, headers={**hdrs, "Host": "10.0.0.5:8064"}).status_code == 403
