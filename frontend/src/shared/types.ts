@@ -193,7 +193,7 @@ export interface LaunchJob {
   gameId: number
   title: string
   method: string
-  status: 'running' | 'done' | 'failed'
+  status: 'running' | 'done' | 'failed' | 'canceled'
   steps: LaunchStep[]
   error: string | null
   startedAt: number

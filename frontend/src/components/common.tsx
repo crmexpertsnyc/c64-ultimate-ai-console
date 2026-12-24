@@ -1,6 +1,8 @@
-import { useEffect } from 'react'
 import type { ReactNode } from 'react'
+import { useDialog } from '../hooks/useDialog'
+import { errorMessage, post } from '../services/api'
 import type { AuditEntry, CapState, LaunchJob } from '../shared/types'
+import { useToast } from './Toasts'
 
 export function Card({ title, actions, children, className = '' }: {
   title?: ReactNode; actions?: ReactNode; children: ReactNode; className?: string
@@ -43,16 +45,11 @@ export function CapBadge({ state }: { state: CapState }) {
 export function Modal({ open, title, onClose, children, footer }: {
   open: boolean; title: string; onClose: () => void; children: ReactNode; footer?: ReactNode
 }) {
-  useEffect(() => {
-    if (!open) return
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose()
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [open, onClose])
+  const box = useDialog(open, onClose)
   if (!open) return null
   return (
     <div className="modal-backdrop" onClick={onClose}>
-      <div className="modal" role="dialog" aria-modal aria-label={title} onClick={(e) => e.stopPropagation()}>
+      <div ref={box} className="modal" role="dialog" aria-modal aria-label={title} onClick={(e) => e.stopPropagation()}>
         <header className="card-head"><h2>{title}</h2><button className="btn btn-ghost" onClick={onClose} aria-label="Close">✕</button></header>
         <div className="modal-body">{children}</div>
         {footer && <footer className="modal-foot">{footer}</footer>}
@@ -70,7 +67,9 @@ export function Empty({ children }: { children: ReactNode }) {
 }
 
 export function LaunchProgress({ job }: { job: LaunchJob | null }) {
+  const toast = useToast()
   if (!job) return null
+  const stop = () => post(`/api/launches/${job.id}/cancel`).catch((e) => toast(errorMessage(e), 'error'))
   const icon = { pending: '·', running: '▶', ok: '✓', skipped: '–', failed: '✕' }
   return (
     <div className={`launch launch-${job.status}`}>
@@ -80,6 +79,7 @@ export function LaunchProgress({ job }: { job: LaunchJob | null }) {
         <span className={`badge badge-${job.status === 'done' ? 'supported' : job.status === 'failed' ? 'unsupported' : 'unverified'}`}>
           {job.status}
         </span>
+        {job.status === 'running' && <button className="btn btn-sm" onClick={stop} title="Nothing more is sent to the C64">Stop</button>}
       </div>
       <ol className="steps">
         {job.steps.map((s, i) => (

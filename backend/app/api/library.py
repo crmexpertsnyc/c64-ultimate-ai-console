@@ -40,6 +40,7 @@ async def library(
     publisher: str | None = None, year: int | None = None, genre: str | None = None, category: str | None = None,
     multiplayer: bool | None = None, joystick_port: int | None = Query(None, ge=1, le=2),
     place: PlaceFilter | None = Query(None, description="Where the game is, as far as the console knows"),
+    fits: Literal["c64u", "teensyrom", "browser"] | None = Query(None, description="Only file types this device can start"),
     unplayed: bool = Query(False, description="Games that were never started from the console"),
     no_joystick: bool = Query(False, description="Only games known to work from the keyboard"),
     year_from: int | None = None, year_to: int | None = None,
@@ -49,7 +50,7 @@ async def library(
         games, total = LibraryRepository(s).search(
             q, favorites=favorites, recent=recent, fmt=format, publisher=publisher, year=year, genre=genre,
             category=category, multiplayer=multiplayer, joystick_port=joystick_port, place=place, unplayed=unplayed,
-            no_joystick=no_joystick, year_from=year_from, year_to=year_to, limit=limit, offset=offset)
+            no_joystick=no_joystick, fits=fits, year_from=year_from, year_to=year_to, limit=limit, offset=offset)
         where = places(s, games, c.device.connected)
         return {"total": total, "items": [{**game_to_dict(g, include_media=True), "places": where[g.id]} for g in games]}
 
@@ -149,6 +150,14 @@ async def toggle_favorite(game_id: int, c: Container = Depends(get_container)):
         if g.favorite:
             c.taste.record("favorite", game_id=g.id, title=g.title)
         return {"favorite": g.favorite}
+
+
+@router.post("/api/launches/{job_id}/cancel", summary="Stop a start: nothing more is sent to the C64")
+async def cancel_start(job_id: str, c: Container = Depends(get_container)):
+    try:
+        return c.launcher.cancel(job_id).to_dict()
+    except LookupError as exc:
+        raise HTTPException(404, str(exc)) from exc
 
 
 @router.post("/api/games/{game_id}/play", summary="Launch a game (returns a launch job)")

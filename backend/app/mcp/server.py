@@ -365,6 +365,62 @@ async def c64_request_status(request_id: str) -> dict[str, Any]:
     return await _call("GET", f"/api/agent/requests/{request_id}")
 
 
+@mcp.tool(description="Take back a request that is still waiting for a person.")
+async def c64_cancel_request(request_id: str) -> dict[str, Any]:
+    return await _call("DELETE", f"/api/agent/requests/{request_id}")
+
+
+@mcp.tool(description="Search the library with a sentence: 'two player games from 1987', 'games I never played', 'no joystick'. "
+                      "Works without AI. Gives the filters it understood.")
+async def c64_find_games(sentence: str) -> dict[str, Any]:
+    d = await _call("GET", "/api/library/ask", params={"q": sentence[:200]})
+    keep = ("id", "title", "publisher", "year", "format", "players")
+    return {**{k: d.get(k) for k in ("text", "total", "filters")},
+            "items": [{k: g.get(k) for k in keep} for g in d.get("items", [])]}
+
+
+@mcp.tool(description="Will this game run here? Evidence, how often it worked (with how many results), and current against "
+                      "recommended settings. Changes nothing.")
+async def c64_compatibility(game_id: int) -> dict[str, Any]:
+    d = await _call("GET", f"/api/games/{int(game_id)}/compat")
+    keep = ("title", "verdict", "message", "changes", "refused", "needsChoice", "options", "disagreement")
+    return {**{k: d[k] for k in keep}, "numbers": await _call("GET", f"/api/games/{int(game_id)}/numbers")}
+
+
+@mcp.tool(description="Quick card of a game: start, joystick port, keys, pause, players, saving, disks. Each with its source.")
+async def c64_controls(game_id: int) -> dict[str, Any]:
+    return await _call("GET", f"/api/games/{int(game_id)}/card")
+
+
+@mcp.tool(description="Look at everything a start needs (files, disks, drives, settings) without starting anything.")
+async def c64_check_start(game_id: int) -> dict[str, Any]:
+    return await _call("GET", f"/api/games/{int(game_id)}/preflight")
+
+
+@mcp.tool(description="Saved versions of a game, and how the game can save.")
+async def c64_list_saves(game_id: int) -> dict[str, Any]:
+    return await _call("GET", f"/api/games/{int(game_id)}/vault")
+
+
+@mcp.tool(description="What putting back a saved version would do. Changes nothing; a person puts it back in the console.")
+async def c64_preview_save_restore(version_id: int) -> dict[str, Any]:
+    return await _call("GET", f"/api/vault/versions/{int(version_id)}/preview")
+
+
+@mcp.tool(description="Library games that had a problem and now have a known fix.")
+async def c64_known_fixes() -> dict[str, Any]:
+    return await _call("GET", "/api/home/fixes")
+
+
+@mcp.tool(description="Stop the start that is running now: nothing more is sent to the C64.")
+async def c64_cancel_start() -> dict[str, Any]:
+    d = await _call("GET", "/api/current-session")
+    job = d.get("job") or {}
+    if job.get("status") != "running":
+        return {"canceled": False, "message": "Nothing is being started right now."}
+    return {"canceled": True, "job": await _call("POST", f"/api/launches/{job['id']}/cancel")}
+
+
 def set_api_base(url: str) -> None:
     """Used when the MCP endpoint is served by the console itself (tools call its local API)."""
     global API_BASE

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { GearSuggestions } from '../components/GearSuggestions'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { Card, Empty, Spinner } from '../components/common'
+import { SharedResults } from '../components/CommunityCards'
 import { useToast } from '../components/Toasts'
 import { api, errorMessage } from '../services/api'
 
@@ -72,6 +73,7 @@ export function CompatPage() {
             onPlay={() => i.gameId && navigate(`/emulate/${i.gameId}`)} onGame={() => i.gameId && navigate(`/games/${i.gameId}`)} />)}
         </div>
       )}
+      <SharedResults />
     </div>
   )
 }

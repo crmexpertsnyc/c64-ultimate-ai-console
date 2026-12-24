@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react'
 import { api } from '../services/api'
 import type { AccessInfo, AccessUrl } from '../services/api'
 import { useToast } from './Toasts'
+import { useDialog } from '../hooks/useDialog'
 
 const KIND_ICON: Record<AccessUrl['kind'], string> = {
   custom: '★', secure: '🔒', lan: '🏠', tailscale: '🌐', hostname: '💻', other: '⋯',
@@ -124,12 +125,7 @@ export function ShareAccessPanel({ compact = false }: { compact?: boolean }) {
 /** Top-bar button that opens the panel in a dialog. */
 export function ShareButton() {
   const [open, setOpen] = useState(false)
-  useEffect(() => {
-    if (!open) return
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false) }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [open])
+  const box = useDialog(open, () => setOpen(false))
 
   return (
     <>
@@ -140,7 +136,7 @@ export function ShareButton() {
           bar, pushing it off the top of the screen. */}
       {open && createPortal(
         <div className="modal-backdrop" onClick={() => setOpen(false)}>
-          <div className="modal" role="dialog" aria-label="Open on another device" onClick={(e) => e.stopPropagation()}>
+          <div ref={box} className="modal" role="dialog" aria-modal aria-label="Open on another device" onClick={(e) => e.stopPropagation()}>
             <h2>Open on another device</h2>
             <ShareAccessPanel />
             <div className="modal-foot">

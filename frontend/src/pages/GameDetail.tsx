@@ -23,6 +23,7 @@ import { DiskEditor } from '../components/Disks'
 import { CompatCard } from '../components/CompatCard'
 import { Places } from '../components/Places'
 import { PlayChoice, canPlayInBrowser } from '../components/PlayChoice'
+import { ChallengesCard, ReviewsCard } from '../components/CommunityCards'
 
 const METHODS = ['auto', 'run_prg', 'load_prg', 'run_crt', 'mount_and_load', 'mount_only', 'dma_first_prg', 't64_extract', 'p00_extract', 'sid', 'mod']
 
@@ -141,6 +142,9 @@ export function GameDetail() {
             <PlayChoice size="lg"
               onC64={() => run(`📺 Loading ${game.title} on your C64`, async () => { await api.play(game.id, disk); navigate('/stream') })}
               onBrowser={() => navigate(`/emulate/${game.id}`)} format={game.format} noFile={!!game.places && !game.places.some((p) => p.place === 'app')} browserOk={canPlayInBrowser(game.format, game.category)} />
+            <button className="btn btn-lg" onClick={() => navigate(`/troubleshooting?game=${game.id}`)}>Fix</button>
+            <button className="btn btn-lg" title="Ask about this game: controls, saving, what to do"
+              onClick={() => document.querySelector<HTMLInputElement>('.detail [data-command-input]')?.focus()}>Ask</button>
             {disks.length > 0 && (
               <button className="btn btn-lg" onClick={() => run(`Disk ${disk} mounted`, () => api.mountGame(game.id, disk))}>◉ Mount disk {disk}</button>
             )}
@@ -219,6 +223,10 @@ export function GameDetail() {
       <VersionsCard game={game} onChange={() => api.game(gameId).then(setGame).catch(() => {})} />
       <GameCopies game={game} onChange={() => api.game(gameId).then((g) => setGame((now) => now && { ...now, places: g.places, media: g.media })).catch(() => {})} />
       <AchievementsCard gameId={game.id} />
+      <div className="grid-2">
+        <ChallengesCard game={game} />
+        <ReviewsCard game={game} />
+      </div>
       <MagazineReviewsCard gameId={game.id} title={game.title} />
       <GearSuggestions context="game" gameId={game.id} title="🛒 Hardware for this game" />
 

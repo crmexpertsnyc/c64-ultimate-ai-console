@@ -85,6 +85,10 @@ export function LiveProvider({ children }: { children: ReactNode }) {
           case 'jukebox':
             window.dispatchEvent(new CustomEvent('jukebox', { detail: msg.data }))
             break
+          case 'agent-request':
+          case 'shared':
+            window.dispatchEvent(new Event('waiting-changed'))
+            break
           case 'cover':
             setCoverVersion((v) => v + 1)
             break

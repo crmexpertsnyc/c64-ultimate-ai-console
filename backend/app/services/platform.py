@@ -19,6 +19,7 @@ from typing import Any
 
 from sqlalchemy import func, or_, select
 
+from app.library.formats import FITS
 from app.library.media import DiskImage
 from app.library.places import PLACE_OF
 from app.library.scanner import DISK_FORMATS
@@ -57,7 +58,7 @@ log = logging.getLogger("c64.platform")
 ACTIVE = ("queued", "validating", "copying", "verifying")
 MAX_ITEMS = 500
 PLAN_SECONDS = 300
-CARTRIDGE_FORMATS = {"prg", "crt", "sid", "p00"}         # what a TeensyROM starts by itself
+CARTRIDGE_FORMATS = FITS["teensyrom"]
 DISK_SIZES = {"d71": 349_696, "d81": 819_200}
 
 

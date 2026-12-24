@@ -11,6 +11,7 @@ from sqlalchemy.orm import Session, selectinload
 
 from app.models.db import Game, LibraryRoot, Media
 
+from .formats import FITS
 from .places import PlaceFilter
 from .places import condition as place_condition
 from .scanner import SAVE_DISK, normalize_key
@@ -88,7 +89,7 @@ class LibraryRepository:
                publisher: str | None = None, year: int | None = None, genre: str | None = None,
                category: str | None = None, multiplayer: bool | None = None, joystick_port: int | None = None,
                place: PlaceFilter | None = None, unplayed: bool = False, no_joystick: bool = False,
-               year_from: int | None = None, year_to: int | None = None,
+               year_from: int | None = None, year_to: int | None = None, fits: str | None = None,
                limit: int = 60, offset: int = 0) -> tuple[list[Game], int]:
         stmt = select(Game).options(selectinload(Game.media))
         if q:
@@ -107,6 +108,8 @@ class LibraryRepository:
             stmt = stmt.where(Game.last_played.is_not(None))
         if fmt:
             stmt = stmt.where(Game.format == fmt)
+        if fits:
+            stmt = stmt.where(Game.format.in_(sorted(FITS[fits])))
         if publisher:
             stmt = stmt.where(func.lower(Game.publisher) == publisher.lower())
         if year:

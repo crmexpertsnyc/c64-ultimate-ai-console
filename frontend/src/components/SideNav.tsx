@@ -1,6 +1,7 @@
 import { BROWSER_PLAY } from '../edition'
 import { useEffect, useState } from 'react'
 import { NavLink, useLocation } from 'react-router-dom'
+import { useDialog } from '../hooks/useDialog'
 
 interface Item { to: string; label: string; icon: string; hint?: string; needsInput?: boolean; browserPlay?: boolean; also?: string[] }
 interface Group { id: string; label: string; icon: string; items: Item[] }
@@ -15,7 +16,7 @@ const GROUPS: Group[] = [
     { to: '/downloads', label: 'Auto downloads', icon: '⤓', hint: 'Wish list and rules: new games come to your library by themselves' },
     { to: '/emulate', label: 'Browser Play', icon: '◧', hint: 'Play in the emulator, anywhere', browserPlay: true },
     { to: '/playlists', label: 'Playlists', icon: '♫', hint: 'Game nights' },
-    { to: '/compatibility', label: 'Compatibility', icon: '⚑', hint: "Games that didn't work in the browser", browserPlay: true },
+    { to: '/compatibility', label: 'Compatibility', icon: '⚑', hint: "What worked and what didn't, and sharing it" },
     { to: '/gallery', label: 'Gallery', icon: '▦', hint: 'Screenshots & recordings' },
   ] },
   { id: 'c64', label: 'My C64 Ultimate', icon: '📺', items: [
@@ -43,6 +44,9 @@ const GROUPS: Group[] = [
     { to: '/repair', label: 'Repair', icon: '🔧' },
   ] },
 ]
+
+/** Every page of the menu, for the Ctrl+K list. */
+export const PAGES: Item[] = [HOME, ...GROUPS.flatMap((g) => g.items), SETTINGS]
 
 const KEY = 'c64.navCollapsed'
 const matches = (item: Item, path: string) =>
@@ -93,6 +97,7 @@ export function SideNav({ online, canInput, fresh }: { online: boolean; canInput
   ]
   const onSettings = pathname.startsWith('/settings')
   const sheetTab = tabs.find((t) => t.id === sheet)
+  const sheetBox = useDialog(!!sheetTab, () => setSheet(null))
 
   return (
     <>
@@ -128,7 +133,7 @@ export function SideNav({ online, canInput, fresh }: { online: boolean; canInput
       </nav>
       {sheetTab && (
         <div className="nav-sheet-backdrop" onClick={() => setSheet(null)}>
-          <div className="nav-sheet" onClick={(e) => e.stopPropagation()} role="dialog" aria-label={sheetTab.label}>
+          <div ref={sheetBox} className="nav-sheet" onClick={(e) => e.stopPropagation()} role="dialog" aria-label={sheetTab.label}>
             {groups.filter((g) => sheetTab.groups.includes(g.id)).map((g) => (
               <div key={g.id}>
                 <div className="nav-sheet-head">{g.icon} {g.label}{g.id === 'c64' && <span className="muted small"> · {online ? 'online' : 'offline'}</span>}</div>

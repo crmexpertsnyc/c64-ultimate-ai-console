@@ -79,6 +79,7 @@ class CommandRouter:
         self.storage = None  # StorageCommands, set by the container
         self.releases = None  # Releases, set by the container (versions, sentences with filters)
         self.manuals = None  # Manuals, set by itself (own manuals, quick card)
+        self.sentences = None  # Sentences, set by itself (controls, saves, fixes, will it run)
         self.doctor = None  # Doctor, set by itself ("why won't this game load?")
         self.taste = None  # TasteService, set by the container (searches and questions teach recommendations)
 
@@ -90,6 +91,8 @@ class CommandRouter:
             return CommandResult(r["ok"], r["message"], data=r.get("data"), needs_confirmation=bool(r.get("confirm")))
         if self.doctor is not None and (why := await self.doctor.sentence(text, context)) is not None:
             return CommandResult(True, why["message"], data=why["data"])
+        if self.sentences is not None and (told := await self.sentences.answer(text, context)) is not None:
+            return CommandResult(True, told["message"], data=told["data"])
         if self.releases is not None and (found := self.releases.sentence(text)) is not None:
             return CommandResult(True, found["text"], data=found.get("duplicates") or found["items"],
                                  interpretation={"filters": found["filters"], "source": "rules"})

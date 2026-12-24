@@ -92,8 +92,15 @@ class AgentRequests:
         r = {"id": secrets.token_urlsafe(9), "kind": kind, "params": params, "summary": text, "fingerprint": fingerprint(plan),
              "source": source, "profile": profile_id(), "state": "waiting", "expires": time.time() + SECONDS, "result": None}
         self._all[r["id"]] = r
-        self.c.hub.publish("agent-request", self.view(r))
+        await self._note(r, "agent.ask")
         return self.view(r)
+
+    async def _note(self, r: dict[str, Any], what: str) -> None:
+        """Every request and every answer is in the activity list, and open pages hear of it."""
+        async with self.c.audit.action(r["source"] if what in ("agent.ask", "agent.withdraw") else "ui", what, r["summary"],
+                                       {"request": r["id"], "kind": r["kind"]}) as rec:
+            rec.set_response({"state": r["state"]})
+        self.c.hub.publish("agent-request", self.view(r))
 
     @staticmethod
     def view(r: dict[str, Any]) -> dict[str, Any]:
@@ -116,10 +123,14 @@ class AgentRequests:
             raise StorageError("There is no such request.")
         return self._all[rid]
 
-    def decline(self, rid: str) -> dict[str, Any]:
+    async def decline(self, rid: str, withdraw: bool = False) -> dict[str, Any]:
+        """No from a person, or (``withdraw``) taken back by whoever asked."""
         r = self.get(rid)
         if r["state"] == "waiting":
-            r["state"] = "declined"
+            r["state"] = "withdrawn" if withdraw else "declined"
+            await self._note(r, "agent.withdraw" if withdraw else "agent.decline")
+        elif withdraw:
+            raise StorageError(f"This request was already {r['state']}.")
         return self.view(r)
 
     async def approve(self, rid: str) -> dict[str, Any]:
@@ -139,7 +150,7 @@ class AgentRequests:
             raise
         finally:
             current_profile.reset(token)
-            self.c.hub.publish("agent-request", self.view(r))
+            await self._note(r, "agent.approve")
         return self.view(r)
 
     async def _do(self, kind: str, p: dict[str, Any], plan: dict[str, Any]) -> dict[str, Any]:

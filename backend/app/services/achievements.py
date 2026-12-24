@@ -100,6 +100,7 @@ class AchievementService:
         self.sf = session_factory
         # (profile, game, source) → recent readings, so a value counts only when seen twice in a row
         self._last: dict[tuple[int, int, str], dict[str, int]] = {}
+        self.on_values: list = []  # called with (game, person, values read twice, source): challenges
         self._seen: dict[int, dict[str, int]] = defaultdict(dict)  # game → metric → highest value seen (for the AI)
         self._ensure_builtins()
 
@@ -164,6 +165,9 @@ class AchievementService:
                                                 value=values[a.metric], source=source))
                         unlocked.append(_ach(a, unlocked=True))
             s.commit()
+        if playing and stable:
+            for tell in self.on_values:
+                tell(game_id, pid, stable, source)
         return {"metrics": stable, "read": found, "newBest": new_best, "unlocked": unlocked}
 
     def _play_stats(self, s, game_id: int, pid: int) -> dict[str, int]:  # noqa: ANN001

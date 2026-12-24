@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { useLive } from '../hooks/useLive'
 import { api, errorMessage } from '../services/api'
+import { communityApi } from '../services/communityApi'
 import { STATE_BADGE, STATE_WORD, doctorApi, saveText } from '../services/doctorApi'
 import type { Compat, Preflight } from '../services/doctorApi'
 import type { Game } from '../shared/types'
@@ -19,7 +20,11 @@ export function CompatCard({ game }: { game: Game }) {
   const [use, setUse] = useState<number>()
   const [check, setCheck] = useState<Preflight | null>(null)
   const [cfg, setCfg] = useState<{ name: string; text: string; diff: string[]; note: string } | null>(null)
-  const load = useCallback(() => { doctorApi.compat(game.id, use).then(setC).catch(() => setC(null)) }, [game.id, use])
+  const [numbers, setNumbers] = useState('')
+  const load = useCallback(() => {
+    doctorApi.compat(game.id, use).then(setC).catch(() => setC(null))
+    communityApi.numbers(game.id).then((n) => setNumbers(n.text)).catch(() => setNumbers(''))
+  }, [game.id, use])
   useEffect(load, [load, status?.connected])
   useEffect(() => { setCheck(null); setUse(undefined) }, [game.id])
   const act = async (label: string, fn: () => Promise<unknown>) => {
@@ -34,6 +39,7 @@ export function CompatCard({ game }: { game: Game }) {
     </>}>
       <p><span className={`badge badge-${badge}`}>{word}</span> {c.message}
         {c.otherVersions > 0 && ` ${c.otherVersions} other ${c.otherVersions === 1 ? 'version' : 'versions'} of it worked.`}</p>
+      {numbers && <p className="small">{numbers} <Link to="/compatibility#shared">Share results</Link></p>}
       {check && (
         <div role="status">
           <p><strong>{check.message}</strong></p>

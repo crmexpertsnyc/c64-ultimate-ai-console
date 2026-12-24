@@ -45,6 +45,10 @@ class LaunchError(Exception):
     pass
 
 
+class LaunchCanceled(LaunchError):
+    """A person stopped the start. Nothing more is sent; what was already sent stays."""
+
+
 @dataclass
 class Step:
     name: str
@@ -59,7 +63,7 @@ class LaunchJob:
     game_id: int
     title: str
     method: str
-    status: str = "running"  # running | done | failed
+    status: str = "running"  # running | done | failed | canceled
     steps: list[Step] = field(default_factory=list)
     error: str | None = None
     started_at: float = field(default_factory=time.time)
@@ -151,6 +155,7 @@ class Launcher:
         self.audit = audit
         self.session = SessionState()
         self.jobs: dict[str, LaunchJob] = {}
+        self._stops: dict[str, asyncio.Event] = {}      # one per start that is running: set = send nothing more
         self._task: asyncio.Task | None = None
         self._lock = asyncio.Lock()
         # Called (as background tasks) after a successful launch, e.g. automatic cover art.
@@ -189,6 +194,7 @@ class Launcher:
             raise LaunchError("another launch is in progress")
         job = LaunchJob(id=uuid.uuid4().hex[:10], game_id=game_id, title=snapshot["title"], method=chosen)
         self.jobs[job.id] = job
+        self._stops[job.id] = asyncio.Event()
         if len(self.jobs) > 50:
             for old in list(self.jobs)[:-50]:
                 self.jobs.pop(old, None)
@@ -199,6 +205,30 @@ class Launcher:
         else:
             self._task = asyncio.create_task(coro, name=f"launch-{job.id}")
         return job
+
+    def cancel(self, job_id: str) -> LaunchJob:
+        """Stops a start between two steps, or while it waits. A command that is on its way is not cut off, because then
+        nobody would know whether the C64 got it."""
+        job, stop = self.jobs.get(job_id), self._stops.get(job_id)
+        if job is None:
+            raise LookupError("There is no such start.")
+        if job.status != "running" or stop is None:
+            raise LaunchError("That start is over already.")
+        stop.set()
+        return job
+
+    async def _pause(self, job: LaunchJob, waiting):  # noqa: ANN001, ANN202
+        """Waits for ``waiting`` (only looking, nothing is sent), or until the person stops the start."""
+        stop = self._stops[job.id]
+        task, stopped = asyncio.ensure_future(waiting), asyncio.ensure_future(stop.wait())
+        try:
+            await asyncio.wait({task, stopped}, return_when=asyncio.FIRST_COMPLETED)
+            if stop.is_set():
+                raise LaunchCanceled("Stopped by you.")
+            return task.result()
+        finally:
+            for t in (task, stopped):
+                t.cancel()
 
     def _save_disks(self, game_id: int) -> list[dict[str, Any]]:
         return [{"mediaId": None, "locationId": x["id"], "diskNumber": SAVE_FROM + 1 + n, "label": x["path"].rpartition("/")[2],
@@ -287,6 +317,10 @@ class Launcher:
         self.hub.publish("session", self.session.to_dict())
 
     async def _step(self, job: LaunchJob, name: str, coro=None, detail: str = ""):  # noqa: ANN001
+        if self._stops[job.id].is_set():
+            if coro is not None:
+                coro.close()
+            raise LaunchCanceled("Stopped by you.")
         step = Step(name=name, status="running", detail=detail, at=time.time())
         job.steps.append(step)
         self._publish(job)
@@ -346,12 +380,16 @@ class Launcher:
                     g = s.get(Game, job.game_id)
                     if g:
                         LibraryRepository(s).record_play(g)
+            except LaunchCanceled as exc:
+                job.status, job.error = "canceled", str(exc)
+                await self.device.release_all_inputs(reason="start stopped")
             except Exception as exc:  # noqa: BLE001
                 job.status, job.error = "failed", str(exc)
                 log.warning("launch %s failed: %s", job.title, exc)
                 await self.device.release_all_inputs(reason="launch failure")
             finally:
                 job.finished_at = time.time()
+                self._stops.pop(job.id, None)
                 self._publish(job)
 
     async def _execute(self, job: LaunchJob, game: dict[str, Any], media: dict[str, Any]) -> None:
@@ -417,7 +455,7 @@ class Launcher:
             raise LaunchError(f"unknown launch method {method}")
 
         if game.get("needsFire") and method != "load_prg":        # loaded, not started: nothing is waiting for fire
-            await asyncio.sleep(job.load_seconds + float(game.get("startupDelay") or 3))
+            await self._pause(job, asyncio.sleep(job.load_seconds + float(game.get("startupDelay") or 3)))
             if dev.caps.supported("directJoystick"):
                 port = game.get("joystickPort") or dev.inputs.joystick_port
                 await self._step(job, f"press fire (port {port})", dev.inputs.tap_joystick(["fire"], port))
@@ -436,7 +474,7 @@ class Launcher:
         delay = float(game.get("startupDelay") or 3.0)
         if dev.simulator is not None:
             delay = min(delay, 0.05)
-        await self._step(job, "wait for BASIC READY.", self._wait_ready(delay, timeout=delay + 10))
+        await self._step(job, "wait for BASIC READY.", self._pause(job, self._wait_ready(delay, timeout=delay + 10)))
         cmd = (game.get("loadCommand") or self._boot_command(game) or DEFAULT_LOAD).strip()
         run_after = bool(game.get("runAfterLoad", True)) and "RUN" not in cmd.upper().split(":")[-1:]
         job.load_seconds = 0.05 if dev.simulator is not None else await asyncio.to_thread(self._load_seconds, game)
@@ -448,7 +486,7 @@ class Launcher:
             await self._step(job, f"type {cmd}", dev.inputs.type_text(cmd + "\r"))
             return
         timeout = float(game.get("loadTimeout") or 90)
-        await self._step(job, "wait for load to finish", self._wait_load_done(timeout))
+        await self._step(job, "wait for load to finish", self._pause(job, self._wait_load_done(timeout)))
         await self._step(job, "type RUN", dev.inputs.type_text("RUN\r"))
 
     def _load_seconds(self, game: dict[str, Any]) -> float:

@@ -19,7 +19,7 @@ from app.version import PACKAGED, VERSION
 from .deps import get_container, get_source
 
 # settings that open the console to others or skip an approval
-DOORS = ("MCP_", "BBS_AUTO_APPROVE", "BBS_SOURCE_", "BBS_DIAL_ON_C64", "BBS_CHECKS")
+DOORS = ("MCP_", "BBS_AUTO_APPROVE", "BBS_SOURCE_", "BBS_DIAL_ON_C64", "BBS_CHECKS", "EXCHANGE_POINT")
 
 router = APIRouter()
 

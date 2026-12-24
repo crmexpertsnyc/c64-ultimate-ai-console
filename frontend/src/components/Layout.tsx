@@ -11,7 +11,9 @@ import { Dot } from './common'
 import { ShareButton } from './ShareAccess'
 import { ProfileSwitcher } from './ProfileSwitcher'
 import { newsSeenAt } from '../pages/NewsPage'
+import { CommandPalette } from './CommandPalette'
 import { SideNav } from './SideNav'
+import { WaitingNotice } from './WaitingNotice'
 import { PasswordNudge } from './PasswordNudge'
 import { Tour } from './Tour'
 
@@ -120,6 +122,9 @@ export function Layout() {
             {socket !== 'open' && <span className="badge badge-unknown" title="Live updates">live: {socket}</span>}
           </div>
           <div className="topbar-actions">
+          <WaitingNotice />
+          <button className="btn btn-ghost btn-sm" onClick={() => window.dispatchEvent(new Event('open-palette'))} title="Go to a page, find a game or do something (Ctrl+K)">
+            Go to<kbd className="hide-sm">Ctrl K</kbd></button>
           <a className="btn btn-ghost btn-sm hide-sm" href="/tv" title="📺 TV / couch mode: full screen, gamepad or remote">📺 TV</a>
           <ProfileSwitcher />
           <ShareButton />
@@ -134,6 +139,7 @@ export function Layout() {
           <Outlet />
         </main>
         <Tour />
+        <CommandPalette canInput={canInput} />
       </div>
     </div>
   )

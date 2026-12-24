@@ -321,6 +321,7 @@ def init_db(url: str) -> sessionmaker:
         bbs,
         collect,
         collection,
+        community,
         compat,
         events,
         hidden,

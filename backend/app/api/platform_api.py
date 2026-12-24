@@ -6,11 +6,14 @@ import asyncio
 from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
+from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
 from app import auth
 from app.container import Container
+from app.library.formats import fits_table
 from app.services.ask import AskError
+from app.services.nfc import CardsDamaged
 from app.services.storage import StorageError
 
 from .deps import get_container, get_source
@@ -459,7 +462,12 @@ async def approve(rid: str, request: Request, c: Container = Depends(get_contain
 
 @router.post("/api/agent/requests/{rid}/decline")
 async def decline(rid: str, c: Container = Depends(get_container)):
-    return c.agent_requests.decline(rid)
+    return await c.agent_requests.decline(rid)
+
+
+@router.delete("/api/agent/requests/{rid}", summary="Take a request back (by whoever asked)")
+async def withdraw(rid: str, c: Container = Depends(get_container)):
+    return await c.agent_requests.decline(rid, withdraw=True)
 
 
 # --------------------------------------------------------------------- NFC
@@ -470,7 +478,66 @@ class CardBody(BaseModel):
 
 @router.get("/api/nfc/cards", summary="Cards for a TeensyROM's NFC reader")
 async def cards(c: Container = Depends(get_container)):
-    return {"cards": c.nfc.list()}
+    try:
+        return {"cards": c.nfc.list(), "damaged": None}
+    except CardsDamaged as exc:
+        return {"cards": [], "damaged": str(exc)}
+
+
+@router.post("/api/nfc/cards/start-new", summary="Set a damaged list of cards aside and start a new one")
+async def new_cards(c: Container = Depends(get_container), _: str = Depends(by_person)):
+    return {"kept": c.nfc.start_new()}
+
+
+class ReadBody(BaseModel):
+    text: str = Field(..., max_length=1000)
+    how: Literal["teensyrom", "c64u"] | None = None
+
+
+@router.post("/api/nfc/scan", summary="What the text read from a card means here (starts nothing)")
+async def scan_card(body: ReadBody, c: Container = Depends(get_container)):
+    return c.nfc.scan(body.text)
+
+
+@router.post("/api/nfc/tap", summary="Start the game of a known card; an unknown card starts nothing")
+async def tap_card(body: ReadBody, c: Container = Depends(get_container), source: str = Depends(by_person)):
+    return await c.nfc.tap(body.text, body.how, source)
+
+
+class CardChange(BaseModel):
+    label: str | None = Field(None, max_length=60)
+    locationId: int | None = None
+    collectionId: int | None = None
+
+
+@router.patch("/api/nfc/cards/{card_id}", summary="Rename a card, point it at another file, or link it to your collection")
+async def change_card(card_id: int, body: CardChange, c: Container = Depends(get_container), _: str = Depends(by_person)):
+    return c.nfc.change(card_id, label=body.label, location_id=body.locationId, collection_id=body.collectionId)
+
+
+@router.post("/api/nfc/cards/{card_id}/check", summary="Compare what was read from a card with what belongs on it")
+async def check_card(card_id: int, body: ReadBody, c: Container = Depends(get_container), _: str = Depends(by_person)):
+    return c.nfc.check(card_id, body.text)
+
+
+@router.put("/api/nfc/cards/{card_id}/picture", summary="Your own picture for a card (raw body; empty removes it)")
+async def card_picture(card_id: int, request: Request, c: Container = Depends(get_container), _: str = Depends(by_person)):
+    data = bytearray()
+    async for part in request.stream():
+        data += part
+        if len(data) > 15_000_000:
+            raise HTTPException(413, "This picture is too big (15 MB at most).")
+    return c.nfc.set_picture(card_id, bytes(data))
+
+
+@router.get("/api/nfc/cards/{card_id}/picture", include_in_schema=False)
+async def get_card_picture(card_id: int, c: Container = Depends(get_container)):
+    return FileResponse(c.nfc.picture(card_id), media_type="image/jpeg", headers={"Cache-Control": "no-cache"})
+
+
+@router.get("/api/formats", summary="Which file types run where: C64 Ultimate, TeensyROM, browser")
+async def formats():
+    return {"formats": fits_table()}
 
 
 @router.post("/api/nfc/cards")

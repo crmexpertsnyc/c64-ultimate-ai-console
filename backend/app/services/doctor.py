@@ -557,24 +557,29 @@ class Doctor:
         out["made"] = datetime.now(UTC).isoformat(timespec="seconds")
         return out
 
+    this = THIS
+
+    def game_named(self, name: str, context: dict[str, Any]) -> int | None:
+        """The library game someone means: by name, or "this game" for the open page or the running game."""
+        name = name.strip(" \"'“”")
+        if name.lower() in THIS:
+            return context.get("selectedGameId") or self.c.launcher.session.game_id
+        from app.library.repository import LibraryRepository
+
+        with self.c.sf() as s:
+            hit = next((g for g, score in LibraryRepository(s).find_best(name, limit=1) if score >= 0.8), None)
+            return hit.id if hit else None
+
     async def sentence(self, text: str, context: dict[str, Any]) -> dict[str, Any] | None:
         """ "Why won't Orbit load?" → the check in words, or None when it is about something else."""
         m = WHY_LOAD.search(text.replace("’", "'"))
         if not m or re.match(r"(?i)(?:my |the )?(?:disk|drive|side)\b", m[1]):
             return None
-        name = m[1].strip(" \"'“”")
-        if name.lower() in THIS:
-            gid = context.get("selectedGameId") or self.c.launcher.session.game_id
-            if not gid:
-                return {"message": "Which game? Open its page, start it, or say its name.", "data": None}
-        else:
-            from app.library.repository import LibraryRepository
-
-            with self.c.sf() as s:
-                hit = next((g for g, score in LibraryRepository(s).find_best(name, limit=1) if score >= 0.8), None)
-                gid = hit.id if hit else None
-            if gid is None:
+        gid = self.game_named(m[1], context)
+        if gid is None:
+            if m[1].strip(" \"'“”").lower() not in THIS:
                 return None
+            return {"message": "Which game? Open its page, start it, or say its name.", "data": None}
         try:
             p = await self.preflight(int(gid))
         except (LookupError, ValueError):

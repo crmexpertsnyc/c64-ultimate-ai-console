@@ -5,6 +5,7 @@ import { PlayChoice } from '../components/PlayChoice'
 import { useToast } from '../components/Toasts'
 import { useLive } from '../hooks/useLive'
 import { api, errorMessage, get, post, request } from '../services/api'
+import { useDialog } from '../hooks/useDialog'
 
 export interface NewsItem {
   id: number
@@ -361,14 +362,10 @@ export function ProductGrid({ items, fresh }: { items: NewsItem[]; fresh?: (i: N
 
 /** 🎬 Watch a video right here (YouTube's privacy-enhanced player: no cookies until you press play). */
 export function VideoPlayer({ item, onClose }: { item: NewsItem; onClose: () => void }) {
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose() }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [onClose])
+  const box = useDialog(true, onClose)
   if (!item.videoId) return null
   return (
-    <div className="video-overlay" role="dialog" aria-label={item.title} onClick={onClose}>
+    <div ref={box} className="video-overlay" role="dialog" aria-modal aria-label={item.title} onClick={onClose}>
       <div className="video-box" onClick={(e) => e.stopPropagation()}>
         <header>
           <strong>{item.title}</strong>

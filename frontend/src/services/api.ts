@@ -72,6 +72,7 @@ export interface LibraryQuery {
   no_joystick?: boolean
   joystick_port?: number
   place?: PlaceFilter
+  fits?: string
   limit?: number
   offset?: number
 }

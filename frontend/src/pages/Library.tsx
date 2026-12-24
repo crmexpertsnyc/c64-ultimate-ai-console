@@ -50,6 +50,7 @@ export function Library() {
     unplayed: params.get('unplayed') === '1',
     no_joystick: params.get('keyboard') === '1',
     joystick_port: params.get('port') ? Number(params.get('port')) : undefined,
+    fits: params.get('fits') ?? undefined,
     place: isFilter(params.get('place')) ? params.get('place') as keyof typeof FILTERS : undefined,
     offset: Number(params.get('offset') ?? 0),
     limit: PAGE,
@@ -197,6 +198,12 @@ export function Library() {
         <select value={params.get('format') ?? ''} onChange={(e) => set('format', e.target.value || null)} aria-label="Format">
           <option value="">All formats</option>
           {facets?.formats.map((f) => <option key={f} value={f}>{f.toUpperCase()}</option>)}
+        </select>
+        <select value={params.get('fits') ?? ''} onChange={(e) => set('fits', e.target.value || null)} aria-label="Runs on">
+          <option value="">Runs on anything</option>
+          <option value="c64u">Runs on a C64 Ultimate</option>
+          <option value="teensyrom">Runs from a TeensyROM</option>
+          <option value="browser">Runs in the browser</option>
         </select>
         <select value={params.get('category') ?? ''} onChange={(e) => set('category', e.target.value || null)} aria-label="Category">
           <option value="">All types</option>

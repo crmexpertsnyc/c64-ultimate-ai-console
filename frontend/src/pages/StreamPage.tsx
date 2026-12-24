@@ -140,6 +140,8 @@ export function StreamPage() {
             <button className="btn btn-ghost" onClick={() => navigate(`/emulate/${session.gameId}`)}
               title="Play this game in an emulator on this device instead (works away from home)">💻 Play in browser instead</button>
           )}
+          {session?.gameId && <button className="btn" onClick={() => navigate(`/troubleshooting?game=${session.gameId}`)}>Fix</button>}
+          <button className="btn" onClick={() => window.dispatchEvent(new Event('open-palette'))} title="Ask or say what to do (Ctrl+K)">Ask</button>
           <PowerButtons connected={!!status?.connected} canOff={!!caps?.usable.machinePowerOff} />
           {status?.connected && (
             <button className="btn btn-reset" onClick={resetC64} disabled={resetting}

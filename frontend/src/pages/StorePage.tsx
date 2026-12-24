@@ -7,6 +7,7 @@ import { hobbyApi, money } from '../services/hobbyApi'
 import { matchesFilters, offersFor, sortItems } from '../services/store'
 import type { StoreData, StoreItem, StoreSort } from '../services/store'
 import './hobby.css'
+import { useDialog } from '../hooks/useDialog'
 
 const FORMATS = ['Digital', 'Cartridge', 'Disk', 'Tape', 'USB']
 const FORMAT_ICON: Record<string, string> = { Digital: '⬇', Cartridge: '🧩', Disk: '💾', Tape: '📼', USB: '🔌' }
@@ -151,11 +152,7 @@ function Details({ item, all, shops, onClose, onPick }: {
   const [pic, setPic] = useState(item.image)
   const [wished, setWished] = useState(false)
   useEffect(() => { setPic(item.image); setWished(false) }, [item])
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose() }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [onClose])
+  const box = useDialog(true, onClose)
   const others = offersFor(item, all)
   const wish = async () => {
     try {
@@ -166,7 +163,7 @@ function Details({ item, all, shops, onClose, onPick }: {
   }
   return (
     <div className="modal-backdrop" onClick={onClose}>
-      <div className="modal store-details" role="dialog" aria-modal="true" aria-label={item.title} onClick={(e) => e.stopPropagation()}>
+      <div ref={box} className="modal store-details" role="dialog" aria-modal="true" aria-label={item.title} onClick={(e) => e.stopPropagation()}>
         <div className="store-big"><Cover key={pic} src={pic} big /></div>
         {item.images.length > 1 && (
           <div className="store-thumbs">{item.images.map((i, n) => (

@@ -57,7 +57,10 @@ export interface Project { id: string; name: string; source: string; gameId: num
 export interface AgentRequest {
   id: string; kind: string; summary: string; source: string; state: string; expires: number; result: { error?: string } | null
 }
-export interface NfcCard { id: number; label: string; text: string; gameId: number | null; fileThere: boolean; fitsNtag213: boolean }
+export interface NfcCard { id: number; label: string; text: string; gameId: number | null; fileThere: boolean; fitsNtag213: boolean
+  collectionId?: number | null; checkedAt?: string | null; picture: boolean; instead: { locationId: number; text: string }[] }
+export interface NfcScan { known: boolean; message: string; locationId?: number | null; ways: { how: 'teensyrom' | 'c64u'; label: string }[] }
+export interface FormatRow { format: string; name: string; c64u: boolean; teensyrom: boolean; browser: boolean }
 export interface SyncBody { volumeId: number; folder: string; selection: string; automatic?: boolean; trigger?: string; allowInterrupt?: boolean }
 export interface SyncRule { id: number; volumeId: number; folder: string; selection: string; automatic: boolean; trigger: string; lastRun: string | null }
 
@@ -126,7 +129,17 @@ export const platformApi = {
   agentRequests: () => get<{ requests: AgentRequest[]; passwordSet: boolean }>('/api/agent/requests'),
   approve: (id: string) => post<AgentRequest>(`/api/agent/requests/${id}/approve`),
   decline: (id: string) => post<AgentRequest>(`/api/agent/requests/${id}/decline`),
-  cards: () => get<{ cards: NfcCard[] }>('/api/nfc/cards'),
+  cards: () => get<{ cards: NfcCard[]; damaged: string | null }>('/api/nfc/cards'),
+  newCards: () => post<{ kept: string }>('/api/nfc/cards/start-new'),
+  scanCard: (text: string) => post<NfcScan>('/api/nfc/scan', { text }),
+  tapCard: (text: string, how: string) => post<{ started: boolean; message: string }>('/api/nfc/tap', { text, how }),
+  changeCard: (id: number, b: { label?: string; locationId?: number; collectionId?: number }) => request<NfcCard>('PATCH', `/api/nfc/cards/${id}`, b),
+  checkCard: (id: number, text: string) => post<{ same: boolean; message: string; want?: string; read?: string; at?: number }>(`/api/nfc/cards/${id}/check`, { text }),
+  cardPicture: async (id: number, file: File | null) => {
+    const res = await fetch(`/api/nfc/cards/${id}/picture`, { method: 'PUT', body: file ?? '', headers: { 'X-C64-Source': 'ui' } })
+    if (!res.ok) throw new Error((await res.json().catch(() => null))?.detail ?? 'The picture could not be saved.')
+  },
+  formats: () => get<{ formats: FormatRow[] }>('/api/formats'),
   addCard: (locationId: number, label: string) => post<NfcCard>('/api/nfc/cards', { locationId, label }),
   importCards: (doc: unknown) => post<{ added: number }>('/api/nfc/cards/import', doc),
   removeCard: (id: number) => request('DELETE', `/api/nfc/cards/${id}`),

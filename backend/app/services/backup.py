@@ -30,7 +30,7 @@ from app.version import APP_NAME, PACKAGED
 log = logging.getLogger("c64.backup")
 
 FOLDERS = ("savestates", "imports", "screenshots", "recordings", "art", "recaps", "issues", "storage", "projects",
-           "hardware-settings", "vault", "manuals", "course", "archive")
+           "hardware-settings", "vault", "manuals", "course", "archive", "nfc-art")
 FILES = ("settings.json", "recommendations.json", "nfc-cards.json", "disk-plans.json")
 DATABASES = ("c64console.db", "manuals.db")
 FULL_ONLY = ("magazines.db",)
