@@ -1,6 +1,6 @@
 import { BROWSER_PLAY } from '../edition'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { useNavigate, useSearchParams } from 'react-router-dom'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { Card, Empty, Spinner } from '../components/common'
 import { CoverArt } from '../components/CoverArt'
 import { Places } from '../components/Places'
@@ -29,6 +29,8 @@ export function Library() {
   const [places, setPlaces] = useState<PlaceCounts | null>(null)
   const picked = params.get('place')
   const place = isFilter(picked) ? picked : null
+  const listed = places?.volumes.filter((v) => v.listedAt) ?? []
+  const elsewhere = listed.reduce((n, v) => n + v.notInApp, 0)
   // Storage was connected or went away: the labels on the games change with it.
   const storage = places?.volumes.map((v) => `${v.id}${v.connected}`).join() ?? ''
 
@@ -218,8 +220,11 @@ export function Library() {
               onClick={() => set('place', place === f ? null : f)}>{FILTERS[f]}<b>{places.counts[f]}</b></button>))}
         </div>)}
       {place && place !== 'app' && place !== 'nowhere' && (
-        <p className="muted small place-note">Only copies this app made or added are known. Games that were already on your {place.endsWith('teensyrom')
-          ? 'TeensyROM' : "C64's stick"} are not listed yet.
+        <p className="muted small place-note">
+          {place.endsWith('teensyrom') ? 'Only copies this app made or added are known. Games that were already on your TeensyROM are not listed yet.'
+            : !listed.length ? <>Only copies this app made or added are known. <Link to="/stick">Read what's on your C64's stick</Link> to see the rest.</>
+              : <>{elsewhere > 0 ? `${elsewhere.toLocaleString()} more ${elsewhere === 1 ? 'title is' : 'titles are'} on your C64 and not in your app. ` : "Everything found on your C64 is also in your library. "}
+                <Link to="/stick">See the list</Link>, read on {new Date(listed[0].listedAt!).toLocaleDateString()}.</>}
           {places?.volumes.filter((v) => !v.connected && place.endsWith(v.place)).map((v) => (
             <span key={v.id}> {v.label} is not connected{v.lastSeen && `, last seen ${new Date(v.lastSeen).toLocaleDateString()}`}.</span>))}
         </p>)}

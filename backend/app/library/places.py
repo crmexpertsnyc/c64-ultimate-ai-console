@@ -1,7 +1,8 @@
 """Where a game is: in the app (a file on this PC), on the C64 Ultimate's storage, on a TeensyROM.
 
 One place per kind of storage, worked out from the library's files and the copies the console knows (``MediaLocation``).
-Games that were already on a stick are unknown here until that stick has been cataloged. Reads the database only.
+What was already on a stick
+counts once the stick has been listed (``services/stick.py``); ``match`` says how sure that is. Reads the database only.
 """
 
 from __future__ import annotations
@@ -14,10 +15,14 @@ from sqlalchemy.orm import Session
 
 from app.models.db import Game, Media
 from app.models.platform import MachineInterface, MediaLocation, StorageVolume
+from app.models.stick import StickTitle
 
 PlaceFilter = Literal["app", "c64", "teensyrom", "only-app", "only-c64", "only-teensyrom", "nowhere"]
 KINDS = {"c64": ("ultimate", "simulator"), "teensyrom": ("teensyrom",)}
 PLACE_OF = {kind: place for place, kinds in KINDS.items() for kind in kinds}
+
+
+LISTED = ("likely", "version")                # from the list of the stick; "same" ones are known copies too
 
 
 def _in_app():  # noqa: ANN202
@@ -29,7 +34,10 @@ def _copy_on(kinds: tuple[str, ...] | None):  # noqa: ANN202
     q = select(MediaLocation.id).join(StorageVolume, StorageVolume.id == MediaLocation.volume_id)
     if kinds:
         q = q.join(MachineInterface, MachineInterface.id == StorageVolume.interface_id).where(MachineInterface.kind.in_(kinds))
-    return q.where(MediaLocation.game_id == Game.id, MediaLocation.role == "copy").correlate(Game).exists()
+    known = q.where(MediaLocation.game_id == Game.id, MediaLocation.role == "copy").correlate(Game).exists()
+    if kinds and "ultimate" not in kinds:
+        return known
+    return or_(known, exists().where(StickTitle.game_id == Game.id, StickTitle.match.in_(LISTED)))
 
 
 def condition(place: PlaceFilter):  # noqa: ANN201
@@ -59,6 +67,11 @@ def places(s: Session, games: list[Game], online: bool) -> dict[int, list[dict[s
             .where(MediaLocation.game_id.in_(ids), MediaLocation.role == "copy")):
         if place := PLACE_OF.get(kind):
             copies[game_id, place].append((media_id, available and (online or place != "c64")))
+    listed: dict[int, list[tuple[str, bool]]] = defaultdict(list)
+    for game_id, match, available in s.execute(select(StickTitle.game_id, StickTitle.match, StorageVolume.available).join(
+            StorageVolume, StorageVolume.id == StickTitle.volume_id).where(
+            StickTitle.game_id.in_(ids), StickTitle.match.in_(LISTED))):
+        listed[game_id].append((match, available and online))
     out: dict[int, list[dict[str, Any]]] = {}
     for g in games:
         total = len(g.media)
@@ -66,6 +79,9 @@ def places(s: Session, games: list[Game], online: bool) -> dict[int, list[dict[s
         mine = [{"place": "app", "connected": True, "files": here, "of": total}] if here else []
         for place in KINDS:
             if not (found := copies.get((g.id, place))):
+                if place == "c64" and (seen := listed.get(g.id)):
+                    mine.append({"place": place, "connected": any(ok for _, ok in seen), "files": None, "of": total,
+                                 "match": "likely" if any(m == "likely" for m, _ in seen) else "version"})
                 continue
             # a copy that was added from the stick isn't tied to one file of the game: then the number is unknown
             known = {m for m, _ in found} & {m.id for m in g.media} if all(m for m, _ in found) else None

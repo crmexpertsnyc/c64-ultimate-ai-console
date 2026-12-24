@@ -1,0 +1,62 @@
+"""What is on the C64's own USB sticks and SD card. Everything here only reads the C64's storage."""
+
+from __future__ import annotations
+
+from typing import Literal
+
+from fastapi import APIRouter, Depends, HTTPException, Query
+from pydantic import BaseModel
+
+from app.container import Container
+
+from .deps import get_container
+from .platform_api import by_person
+
+router = APIRouter(tags=["stick"])
+
+
+class StickRead(BaseModel):
+    volumeId: int
+
+
+class StickCompare(StickRead):
+    titleId: int | None = None
+
+
+@router.get("/api/stick", summary="The C64's storage, when it was last read, and what is running")
+async def stick(c: Container = Depends(get_container)):
+    return await c.stick.summary()
+
+
+@router.post("/api/stick/read", summary="List the files on one storage (names, sizes and dates; changes nothing there)")
+async def stick_read(body: StickRead, c: Container = Depends(get_container), _: str = Depends(by_person)):
+    await c.stick.start("list", body.volumeId)
+    return await c.stick.summary()
+
+
+@router.post("/api/stick/compare", summary="Read the files that look like library files and compare them")
+async def stick_compare(body: StickCompare, c: Container = Depends(get_container), _: str = Depends(by_person)):
+    await c.stick.start("compare", body.volumeId, body.titleId)
+    return await c.stick.summary()
+
+
+@router.post("/api/stick/cancel", summary="Stop reading")
+async def stick_cancel(c: Container = Depends(get_container)):
+    c.stick.cancel()
+    return {"ok": True}
+
+
+@router.get("/api/stick/titles", summary="The games on the C64's storage, as last read")
+async def stick_titles(volumeId: int | None = None, gameId: int | None = None, q: str = Query("", max_length=80),
+                       show: Literal["all", "new", "same", "likely", "version"] = "all", offset: int = Query(0, ge=0),
+                       limit: int = Query(50, ge=1, le=200), c: Container = Depends(get_container)):
+    return await c.stick.titles(volumeId, show, q, gameId, offset, limit)
+
+
+@router.post("/api/stick/titles/{title_id}/add", summary="Add a title from the C64's storage to the library")
+async def stick_add(title_id: int, c: Container = Depends(get_container), _: str = Depends(by_person)):
+    from app.services.imports import ImportError_
+    try:
+        return {"gameId": await c.stick.add(title_id)}
+    except ImportError_ as exc:
+        raise HTTPException(400, str(exc)) from exc

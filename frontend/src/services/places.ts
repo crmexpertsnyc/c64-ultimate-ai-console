@@ -19,12 +19,13 @@ export const isFilter = (x: string | null): x is PlaceFilter => !!x && Object.ha
 
 export interface PlaceCounts {
   counts: Record<PlaceFilter, number>
-  volumes: { id: number; label: string; place: string; connected: boolean; lastSeen: string | null }[]
+  volumes: { id: number; label: string; place: string; connected: boolean; lastSeen: string | null; listedAt: string | null; notInApp: number }[]
 }
 
 /** "On my C64 · 1 of 2 files · not connected": never says more than is known. */
 export function placeText(p: GamePlace): string {
-  return [PLACE[p.place].label, p.files !== null && p.files < p.of ? `${p.files} of ${p.of} files` : null,
+  const label = p.match === 'likely' ? 'Probably on my C64' : p.match === 'version' ? 'Other version on my C64' : PLACE[p.place].label
+  return [label, p.files !== null && p.files < p.of ? `${p.files} of ${p.of} files` : null,
     p.connected ? null : 'not connected'].filter(Boolean).join(' · ')
 }
 

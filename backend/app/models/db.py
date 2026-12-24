@@ -326,6 +326,7 @@ def init_db(url: str) -> sessionmaker:
         platform,
         scheduler,
         shop,
+        stick,
     )
     Base.metadata.create_all(engine)
     if url.startswith("sqlite"):

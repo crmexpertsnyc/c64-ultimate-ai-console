@@ -23,6 +23,7 @@ const GROUPS: Group[] = [
     { to: '/controller', label: 'Controller', icon: '✥', needsInput: true },
     { to: '/jukebox', label: 'Jukebox', icon: '🎵', hint: 'SID music on the real chip' },
     { to: '/menu', label: 'Ultimate Menu', icon: '☰', hint: "The C64 Ultimate's own menu" },
+    { to: '/stick', label: 'On my C64', icon: '💾', hint: "See what is on the USB stick in your C64, and which of it is in your app" },
     { to: '/files', label: 'Files', icon: '🗂', hint: 'Copy games to the C64, blank disks, transfers' },
     { to: '/devices', label: 'Devices', icon: '🖧', hint: 'Machines, drives, capabilities, hardware settings' },
     { to: '/troubleshooting', label: 'Troubleshooting', icon: '🩺' },

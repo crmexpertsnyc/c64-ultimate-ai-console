@@ -17,7 +17,7 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select
 
 from app.library.media import DiskImage
 from app.library.places import PLACE_OF
@@ -33,6 +33,7 @@ from app.models.platform import (
     TransferItem,
     TransferJob,
 )
+from app.models.stick import StickCatalog, StickTitle
 from app.profiles import profile_id
 from app.ultimate.client import UltimateError, UltimateNotFound
 from app.ultimate.trom import TeensyError, TeensyRom
@@ -231,7 +232,8 @@ class Platform:
         with self.sf() as s:
             faces = list(s.scalars(select(MachineInterface).order_by(MachineInterface.id)))
             vols = list(s.scalars(select(StorageVolume).order_by(StorageVolume.id)))
-            counts = dict(s.execute(select(MediaLocation.volume_id, func.count()).group_by(MediaLocation.volume_id)).all())
+            counts = dict(s.execute(select(MediaLocation.volume_id, func.count()).where(
+                MediaLocation.role != "gone").group_by(MediaLocation.volume_id)).all())
             online = {v.interface_id for v in vols if v.available}
             if row := self.ultimate_interface(s):
                 online.add(row.id)
@@ -299,7 +301,7 @@ class Platform:
             out = []
             for e in sorted(entries, key=lambda e: (not e.folder, e.name.casefold())):
                 row = known.get(f"{path}/{e.name}".strip("/").casefold())
-                mine = row is not None and row.profile_id in (None, profile_id())
+                mine = row is not None and row.role != "gone" and row.profile_id in (None, profile_id())
                 out.append({**e.to_dict(), "gameId": row.game_id if mine else None, "role": row.role if mine else None})
         return {"path": path, "entries": out}
 
@@ -621,13 +623,33 @@ class Platform:
         def read() -> list[dict[str, Any]]:
             with self.sf() as s:
                 rows = s.execute(select(StorageVolume, MachineInterface.kind).join(
-                    MachineInterface, MachineInterface.id == StorageVolume.interface_id).where(StorageVolume.id.in_(
-                        select(MediaLocation.volume_id).where(MediaLocation.role == "copy"))).order_by(StorageVolume.id))
-                return [{"id": v.id, "label": v.label, "place": PLACE_OF.get(kind, kind),
+                    MachineInterface, MachineInterface.id == StorageVolume.interface_id).where(or_(
+                        StorageVolume.id.in_(select(MediaLocation.volume_id).where(MediaLocation.role == "copy")),
+                        StorageVolume.id.in_(select(StickCatalog.volume_id)))).order_by(StorageVolume.id))
+                listed = {c.volume_id: c.at for c in s.scalars(select(StickCatalog))}
+                new = dict(s.execute(select(StickTitle.volume_id, func.count()).where(StickTitle.match == "new")
+                                     .group_by(StickTitle.volume_id)).all())
+                return [{"listedAt": _iso(listed.get(v.id)), "notInApp": new.get(v.id, 0),
+                         "id": v.id, "label": v.label, "place": PLACE_OF.get(kind, kind),
                          "connected": self._there(v, kind), "lastSeen": _iso(v.last_seen)} for v, kind in rows]
         if read():
             await self.refresh()
         return read()
+
+    def there(self, v: StorageVolume) -> bool:
+        with self.sf() as s:
+            face = s.get(MachineInterface, v.interface_id) if v.interface_id else None
+            return self._there(v, face.kind if face else None)
+
+    def c64_volumes(self, s) -> list[tuple[StorageVolume, bool]]:  # noqa: ANN001
+        """The Ultimate's sticks and SD cards seen so far, and whether each is there now."""
+        rows = s.execute(select(StorageVolume, MachineInterface.kind).join(
+            MachineInterface, MachineInterface.id == StorageVolume.interface_id).order_by(StorageVolume.id))
+        return [(v, self._there(v, kind)) for v, kind in rows if PLACE_OF.get(kind) == "c64"]
+
+    def remember_copy(self, volume_id: int, path: str, data: bytes, game_id: int, media_id: int | None) -> None:
+        """A file that was read there and is identical to the library's."""
+        self._remember(volume_id, path, "copy", len(data), _sha(data), "hash", game_id, media_id)
 
     def _there(self, v: StorageVolume, kind: str | None) -> bool:
         """The last look can be old: storage of a C64 that doesn't answer is not connected either."""
@@ -638,7 +660,7 @@ class Platform:
         with self.sf() as s:
             q = select(MediaLocation, StorageVolume, MachineInterface.kind).join(
                 StorageVolume, StorageVolume.id == MediaLocation.volume_id).outerjoin(
-                MachineInterface, MachineInterface.id == StorageVolume.interface_id)
+                MachineInterface, MachineInterface.id == StorageVolume.interface_id).where(MediaLocation.role != "gone")
             if game_id is not None:
                 q = q.where(MediaLocation.game_id == game_id)
             out = []
@@ -868,7 +890,9 @@ class Platform:
             if automatic and which == "all":    # what automatic downloads fetched goes to a C64 only when a person says so
                 fetched = set(s.scalars(select(CollectItem.game_id).where(CollectItem.state == "done")))
                 ids = [i for i in ids if i not in fetched]
-            done = set(s.scalars(select(MediaLocation.media_id).where(MediaLocation.volume_id == volume_id,
+            # taken off the stick by a person: only a copy that somebody starts puts it back
+            kept = MediaLocation.role.in_(("copy", "gone") if automatic else ("copy",))
+            done = set(s.scalars(select(MediaLocation.media_id).where(kept, MediaLocation.volume_id == volume_id,
                                                                       MediaLocation.verified == "hash")))
             media = [m.id for m in s.scalars(select(Media).where(Media.game_id.in_(ids)).order_by(Media.id))
                      if m.id not in done]

@@ -1,7 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { Link } from 'react-router-dom'
 import { errorMessage } from '../services/api'
 import { platformApi } from '../services/platformApi'
 import type { DrivePlan, Location, Volume } from '../services/platformApi'
+import { stick } from '../services/stick'
+import type { StickTitle } from '../services/stick'
 import type { PlaceName } from '../services/places'
 import type { Game } from '../shared/types'
 import { api } from '../services/api'
@@ -28,7 +31,9 @@ export function GameCopies({ game, onChange }: { game: Game; onChange?: () => vo
   const [target, setTarget] = useState<Volume | null>(null)
   const changed = useRef(onChange)
   useEffect(() => { changed.current = onChange })
+  const [seen, setSeen] = useState<StickTitle[]>([])
   const load = useCallback(() => {
+    stick.titles({ gameId: game.id }).then((r) => setSeen(r.items.filter((t) => t.match !== 'same'))).catch(() => {})
     // The devices first: looking at them is what tells which copies are connected.
     platformApi.machines().then((m) => setVolumes(m.volumes)).catch(() => {}).finally(() => {
       platformApi.locations(game.id).then((r) => setLocations(r.locations)).catch(() => {})
@@ -74,7 +79,13 @@ export function GameCopies({ game, onChange }: { game: Game; onChange?: () => vo
               <button key={d} className="btn btn-sm" title={l.role === 'copy' ? 'Read-only' : 'Writable'}
                 onClick={() => act(`In drive ${d.toUpperCase()}`, () => platformApi.mount(l.id, d))}>Insert in {d.toUpperCase()}</button>))}
           </li>))}
+          {seen.map((t) => (
+            <li key={`s${t.id}`}><PlaceLabel place="c64" away={!t.connected} text={t.match === 'likely' ? 'Probably on my C64' : 'Other version on my C64'} />
+              <span className="path" title={t.files.join('\n')}>{t.files.join(', ')}</span>
+              <span className="muted small">{t.volume}</span>
+              <span className="badge badge-unknown">{t.match === 'likely' ? 'Not compared' : 'Same title, other file'}</span></li>))}
         </ul>
+        {seen.some((t) => t.match === 'likely') && <p className="muted small"><Link to="/stick">Compare it on the C64's stick page</Link> to be sure.</p>}
       {plan && (plan.disks > 1 || plan.choices.some((c) => c.kind === 'save')) && (
         <div className="row-actions">
           <label>Drive B <select value={plan.driveB ? `${plan.driveB.kind}:${plan.driveB.id}` : ''} onChange={(e) => {

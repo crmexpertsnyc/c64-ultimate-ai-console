@@ -135,7 +135,9 @@ export interface GameDetails {
 }
 
 /** Where a game is. files: how many of its files are there; null when that isn't known. */
-export interface GamePlace { place: 'app' | 'c64' | 'teensyrom'; connected: boolean; files: number | null; of: number }
+export interface GamePlace { place: 'app' | 'c64' | 'teensyrom'; connected: boolean; files: number | null; of: number
+  /** From the list of the C64's stick, not compared: looks the same, or only the title is. */
+  match?: 'likely' | 'version' }
 
 export interface Game {
   id: number

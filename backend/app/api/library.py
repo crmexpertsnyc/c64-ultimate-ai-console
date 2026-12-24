@@ -52,6 +52,7 @@ async def library(
 
 @router.get("/api/library/places", summary="How many games are in the app, on the C64 and on a TeensyROM")
 async def library_places(c: Container = Depends(get_container)):
+    await c.stick.refresh_matches()
     volumes = await c.platform.copy_volumes()
     with c.sf() as s:
         return {"counts": counts(s), "volumes": volumes}

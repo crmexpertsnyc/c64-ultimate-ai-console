@@ -7,6 +7,8 @@ const none = { app: 5, c64: 0, teensyrom: 0, 'only-app': 5, 'only-c64': 0, 'only
 test('a label says when only a part is there and when the place is away', () => {
   assert.equal(placeText({ place: 'app', connected: true, files: 2, of: 2 }), 'In my app')
   assert.equal(placeText({ place: 'c64', connected: false, files: 1, of: 2 }), 'On my C64 · 1 of 2 files · not connected')
+  assert.equal(placeText({ place: 'c64', connected: true, files: null, of: 1, match: 'likely' }), 'Probably on my C64')
+  assert.equal(placeText({ place: 'c64', connected: false, files: null, of: 1, match: 'version' }), 'Other version on my C64 · not connected')
   assert.equal(placeText({ place: 'teensyrom', connected: true, files: null, of: 2 }), 'On my TeensyROM')
 })
 
