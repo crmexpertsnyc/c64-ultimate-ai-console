@@ -29,6 +29,7 @@ import time
 import xml.etree.ElementTree as ET
 from datetime import UTC, datetime, timedelta
 from email.utils import parsedate_to_datetime
+from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qs, unquote, urlparse
 
@@ -40,6 +41,7 @@ from app.models.db import NewsItem
 from . import directory
 from .ai_json import ask_json, strs
 from .ask import AskError
+from .discover import group
 from .game_store import LABELS as STORE_LABELS
 from .game_store import SHOPS
 from .imports import DOWNLOAD_HOSTS, IMPORT_EXT
@@ -450,7 +452,7 @@ def hot_topics(titles: list[tuple[str, str]], limit: int = 12) -> list[dict[str,
 
 
 class NewsService:
-    def __init__(self, ask, sf, hub=None, fetch=None):  # noqa: ANN001
+    def __init__(self, ask, sf, hub=None, fetch=None, data_path=None):  # noqa: ANN001
         self.ask, self.sf, self.hub = ask, sf, hub
         self._fetch = fetch or self._http_get
         self._task: asyncio.Task | None = None
@@ -458,9 +460,38 @@ class NewsService:
         self._lock = asyncio.Lock()
         self.state: dict[str, Any] = {"checkedAt": None, "running": False, "errors": {}, "added": 0}
         self.digest: dict[str, Any] | None = None
+        self.last_ok: dict[str, str] = {}                            # source → when it last answered
+        self.hidden = None                                           # Hidden, set by itself
+        self._data_path = data_path
+        self._remember()
         self.directory: directory.DirectoryService | None = None     # set by the container
         self.retry_after = 3.0
         self._read_at: dict[str, float] = {}                         # YouTube channel → when it was last read
+
+    # ------------------------------------------------------------ kept over a restart
+    @property
+    def _state_file(self) -> Path | None:
+        return self._data_path() / "news-state.json" if self._data_path else None
+
+    def _remember(self) -> None:
+        try:
+            d = json.loads(self._state_file.read_text(encoding="utf-8")) if self._state_file else {}
+        except (OSError, ValueError):
+            return
+        if isinstance(d, dict):
+            self.state["checkedAt"], self.digest = d.get("checkedAt"), d.get("digest")
+            self.last_ok = {str(k): str(v) for k, v in (d.get("lastOk") or {}).items()}
+
+    def _keep(self) -> None:
+        if not self._state_file:
+            return
+        try:
+            part = self._state_file.with_suffix(".part")
+            part.write_text(json.dumps({"checkedAt": self.state["checkedAt"], "lastOk": self.last_ok, "digest": self.digest},
+                                       ensure_ascii=False), encoding="utf-8")
+            part.replace(self._state_file)
+        except OSError as exc:
+            log.info("news state not kept: %s", exc)
 
     # ------------------------------------------------------------ monitoring
     def start(self) -> None:
@@ -595,6 +626,7 @@ class NewsService:
                         errors[feed["label"]] = f"{type(r).__name__}: {str(r)[:120]}"
                         log.info("news feed %s failed: %s", feed["label"], errors[feed["label"]])
                     else:
+                        self.last_ok[feed["source"]] = datetime.now(UTC).isoformat(timespec="seconds")
                         items.extend(r)
                         if feed.get("ranked"):
                             ranks = {i["guid"]: n for n, i in enumerate(r, 1)}
@@ -602,10 +634,9 @@ class NewsService:
                 asked = {f["label"] for f in feeds} | {"YouTube"}
                 kept = {k: v for k, v in self.state["errors"].items() if k not in asked}
                 self.state.update(checkedAt=datetime.now(UTC).isoformat(), errors={**kept, **errors}, added=len(added))
-                if added:
-                    self.digest = None
-                    if self.hub:
-                        self.hub.publish("news", {"added": len(added), "titles": [a["title"] for a in added[:5]]})
+                self._keep()
+                if added and self.hub:
+                    self.hub.publish("news", {"added": len(added), "titles": [a["title"] for a in added[:5]]})
                 return {"added": len(added), "errors": errors, "checkedAt": self.state["checkedAt"]}
             finally:
                 self.state["running"] = False
@@ -716,7 +747,7 @@ class NewsService:
     # ------------------------------------------------------------ reading
     @staticmethod
     def to_dict(n: NewsItem) -> dict[str, Any]:
-        return {"id": n.id, "kind": n.kind, "source": n.source,
+        return {"id": n.id, "guid": n.guid, "kind": n.kind, "source": n.source,
                 "sourceLabel": LABELS.get(n.source, n.source.removeprefix("site:")),
                 "category": n.category, "title": n.title, "url": n.url, "summary": n.summary, "image": n.image,
                 "author": n.author, "releaseType": n.release_type, "csdbId": n.csdb_id, "videoId": n.video_id,
@@ -742,10 +773,26 @@ class NewsService:
                 stmt = stmt.where(NewsItem.published_at > since)
             order = {"popular": (NewsItem.popularity.is_(None), NewsItem.popularity.desc()),
                      "trending": (NewsItem.trend.is_(None), NewsItem.trend.desc())}.get(sort, ())
-            rows = s.scalars(stmt.order_by(*order, NewsItem.published_at.desc(), NewsItem.id)
-                             .offset(offset).limit(min(limit, 200))).all()
+            items, sources = (self.hidden.keys("news"), self.hidden.keys("source")) if self.hidden else (set(), set())
+            shown = [r for r in s.scalars(stmt.order_by(*order, NewsItem.published_at.desc(), NewsItem.id).limit(5000))
+                     if r.guid not in items and r.source not in sources]
+            cards = group(shown)
+            page = [{**self.to_dict(r), "alsoAt": [{"sourceLabel": self.to_dict(x)["sourceLabel"], "url": x.url} for x in more]}
+                    for r, more in cards[offset:offset + min(limit, 200)]]
             counts = dict(s.execute(select(NewsItem.kind, func.count()).where(C64_ITEMS).group_by(NewsItem.kind)).all())
-            return {"items": [self.to_dict(r) for r in rows], "counts": counts, "state": self.status()}
+            twice = sum(len(more) for _, more in group(s.scalars(select(NewsItem).where(C64_ITEMS, NewsItem.kind == "release")
+                                                                 .order_by(NewsItem.published_at.desc())).all()))
+            if twice:
+                counts["release"] -= twice
+            return {"items": page, "counts": counts, "state": self.status()}
+
+    def week(self) -> dict[str, Any]:
+        """The last seven days by kind, best rated first. Needs no AI."""
+        since = datetime.now(UTC) - timedelta(days=7)
+        kinds = (("release", "New games, demos and tools"), ("news", "News"), ("video", "Videos"), ("product", "Hardware"))
+        groups = [{"kind": k, "name": name, "items": self.list(k, since=since, limit=8, sort="popular")["items"]}
+                  for k, name in kinds]
+        return {"since": since.isoformat(), "groups": [g for g in groups if g["items"]], "checkedAt": self.state["checkedAt"]}
 
     def count_since(self, since: datetime) -> dict[str, int]:
         """How many items arrived since the user last looked (by when we found them, not when published)."""
@@ -757,8 +804,14 @@ class NewsService:
         return out
 
     def status(self) -> dict[str, Any]:
+        def old(source: str) -> bool:                    # it did answer once, but not for three days
+            at = self.last_ok.get(source)
+            return bool(at) and datetime.now(UTC) - datetime.fromisoformat(at) > timedelta(days=3)
+        checked = self.state["checkedAt"]
         return {**self.state, "intervalMinutes": INTERVAL // 60,
-                "feeds": [{"source": f["source"], "label": f["label"], "kind": f["kind"], "country": f.get("country")}
+                "stale": bool(checked) and datetime.now(UTC) - datetime.fromisoformat(checked) > timedelta(days=1),
+                "feeds": [{"source": f["source"], "label": f["label"], "kind": f["kind"], "country": f.get("country"),
+                           "lastOk": self.last_ok.get(f["source"]), "old": old(f["source"])}
                           for f in self.all_feeds()]
                 + [{"source": f"store:{x['key']}", "label": x["name"], "kind": "release", "country": x["country"]}
                    for x in SHOPS if x["key"] != "itch"]}
@@ -813,4 +866,5 @@ class NewsService:
         self.digest = {"headline": strs([data.get("headline")], 1, 90)[0] if data.get("headline") else "This week in C64",
                        "intro": strs([data.get("intro")], 1, 400)[0] if data.get("intro") else "",
                        "picks": picks[:8], "madeAt": datetime.now(UTC).isoformat()}
+        self._keep()
         return self.digest

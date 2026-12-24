@@ -715,14 +715,17 @@ class Platform:
                     StorageVolume, StorageVolume.id == MediaLocation.volume_id).where(
                     MediaLocation.sha256.in_([sha for _, sha in twice]), MediaLocation.role == "copy")):
                 if (loc.volume_id, loc.sha256) in twice:
-                    by_key.setdefault((loc.volume_id, loc.sha256), {"volume": label, "size": loc.size, "paths": []})["paths"]\
-                        .append(loc.path)
+                    new = {"key": f"f:{loc.volume_id}:{loc.sha256}", "volume": label, "size": loc.size, "paths": []}
+                    by_key.setdefault((loc.volume_id, loc.sha256), new)["paths"].append(loc.path)
             names = s.scalars(select(Game.normalized_title).group_by(Game.normalized_title, Game.category)
                               .having(func.count() > 1).limit(200)).all()
             games: dict[str, list[dict[str, Any]]] = {}
             for g in s.scalars(select(Game).where(Game.normalized_title.in_(names)).order_by(Game.id)):
                 games.setdefault(g.normalized_title, []).append({"id": g.id, "title": g.title, "format": g.format})
-            return {"files": list(by_key.values()), "titles": list(games.values())}
+            kept = self.c.hidden.keys("copies") if getattr(self.c, "hidden", None) else set()
+            files = [f for f in by_key.values() if f["key"] not in kept]
+            titles = [{"key": "t:" + "-".join(str(g["id"]) for g in t), "games": t} for t in games.values()]
+            return {"files": files, "titles": [t["games"] for t in titles if t["key"] not in kept], "kept": len(kept)}
 
     async def import_to_library(self, volume_id: int, path: str) -> int:
         vol = await self.volume(volume_id)

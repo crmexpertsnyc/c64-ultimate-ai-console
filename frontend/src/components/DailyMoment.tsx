@@ -7,7 +7,8 @@ import { Card } from './common'
 interface Moment {
   date: string
   game?: { id: number; title: string; coverUrl: string | null; year: number | null; publisher: string | null
-    review: { magazine: string; score: string; date: string; coverUrl: string | null } | null }
+    reason?: string; review: { magazine: string; score: string; date: string; coverUrl: string | null } | null }
+  onThisDay?: { today: boolean; inDays: number; items: { date: string; text: string; url: string; years: number }[] }
   tune?: { title: string; composer: string }
   magazine?: { key: string; title: string; series: string; date: string; yearsAgo: number; month: string; year: number
     coverUrl: string; readerUrl: string }
@@ -27,6 +28,7 @@ export function DailyMoment() {
             <span className="moment-art">{m.game.coverUrl ? <img src={m.game.coverUrl} alt="" loading="lazy" /> : <span>🎮</span>}</span>
             <span className="moment-kind">🎮 Game of the day</span>
             <strong>{m.game.title}</strong>
+            {m.game.reason && <span className="small">{m.game.reason}</span>}
             <span className="muted small">{[m.game.publisher, m.game.year].filter(Boolean).join(' · ')}
               {m.game.review && <> · {m.game.review.magazine} gave it <b>{m.game.review.score}</b></>}</span>
           </Link>
@@ -56,6 +58,10 @@ export function DailyMoment() {
           </Link>
         )}
       </div>
+      {m.onThisDay && m.onThisDay.items.map((e) => (
+        <p key={e.date + e.text} className="small"><strong>{m.onThisDay!.today ? 'On this day' : `In ${m.onThisDay!.inDays} day${m.onThisDay!.inDays === 1 ? '' : 's'}`}, {e.years} years ago:</strong>{' '}
+          {e.text} <span className="muted">{new Date(`${e.date}T12:00:00`).toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' })}, </span>
+          <a href={e.url} target="_blank" rel="noopener noreferrer">source</a></p>))}
     </Card>
   )
 }

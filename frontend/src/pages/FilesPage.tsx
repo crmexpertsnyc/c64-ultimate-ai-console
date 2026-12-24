@@ -5,7 +5,7 @@ import { Card, Empty, Spinner, formatBytes } from '../components/common'
 import { CopyDialog } from '../components/CopyDialog'
 import { useToast } from '../components/Toasts'
 import { useVisiblePoll } from '../hooks/useVisiblePoll'
-import { api, errorMessage } from '../services/api'
+import { api, errorMessage, post, request } from '../services/api'
 import { platformApi, saveJson } from '../services/platformApi'
 import type { AgentRequest, CopyBody, Duplicates, Entry, Machines, NfcCard, SyncBody, SyncRule, Transfer, Volume } from '../services/platformApi'
 import type { Game } from '../shared/types'
@@ -158,6 +158,7 @@ export function FilesPage() {
       <div className="page-head"><h1>Files</h1>
         <button className="btn" onClick={() => load(true)}>Look again</button>
         <button className="btn" onClick={() => { setDiskGame(null); setDisk(true) }}>New blank disk</button>
+        <button className="btn" onClick={() => navigate('/files/old-disks')}>Old disks</button>
       </div>
       {Object.entries(m.problems).map(([k, v]) => <div key={k} className="banner banner-warn">{v}</div>)}
 
@@ -223,13 +224,22 @@ const WHEN: Record<string, string> = { daily: 'Every day', connect: 'When the st
 
 function DuplicatesCard() {
   const [d, setD] = useState<Duplicates | null>(null)
-  useEffect(() => { platformApi.duplicates().then(setD).catch(() => {}) }, [])
-  if (!d || (!d.files.length && !d.titles.length)) return null
+  const toast = useToast()
+  const load = useCallback(() => { platformApi.duplicates().then(setD).catch(() => {}) }, [])
+  useEffect(load, [load])
+  if (!d || (!d.files.length && !d.titles.length && !d.kept)) return null
+  const keep = async (key: string, label: string) => {
+    try { await post('/api/hidden', { kind: 'copies', key, label }); load() } catch (e) { toast(errorMessage(e), 'error') }
+  }
+  const again = async () => { try { await request('DELETE', '/api/hidden?kind=copies'); load() } catch (e) { toast(errorMessage(e), 'error') } }
   return (
     <Card title="Double">
       <p className="muted small">Only shown; nothing is removed. The same title can be a different version.</p>
-      <ul>{d.files.map((f) => <li key={f.paths[0]}>{f.volume}, {formatBytes(f.size)}: {f.paths.join(' and ')}</li>)}
-        {d.titles.map((t) => <li key={t[0].id}>{t.map((g, i) => <span key={g.id}>{i > 0 && ' and '}<a href={`/games/${g.id}`}>{g.title} ({g.format.toUpperCase()})</a></span>)} in your library</li>)}</ul>
+      <ul>{d.files.map((f) => <li key={f.paths[0]}>{f.volume}, {formatBytes(f.size)}: {f.paths.join(' and ')}{' '}
+        <button className="btn btn-sm btn-ghost" onClick={() => keep(f.key, f.paths[0])}>Keep both</button></li>)}
+        {d.titles.map((t) => <li key={t[0].id}>{t.map((g, i) => <span key={g.id}>{i > 0 && ' and '}<a href={`/games/${g.id}`}>{g.title} ({g.format.toUpperCase()})</a></span>)} in your library{' '}
+          <button className="btn btn-sm btn-ghost" onClick={() => keep(`t:${t.map((g) => g.id).join('-')}`, t[0].title)}>Keep both</button></li>)}</ul>
+      {d.kept > 0 && <p className="small muted">{d.kept} that you keep are not shown. <button className="linklike" onClick={again}>Show them again</button></p>}
     </Card>)
 }
 

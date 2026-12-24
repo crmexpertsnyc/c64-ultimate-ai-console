@@ -30,6 +30,7 @@ import { StreamPage } from './pages/StreamPage'
 import { DesktopPage } from './pages/DesktopPage'
 import { DevicesPage } from './pages/DevicesPage'
 import { FilesPage } from './pages/FilesPage'
+import { OldDisksPage } from './pages/OldDisksPage'
 import { CollectPage } from './pages/CollectPage'
 import { StickPage } from './pages/StickPage'
 import { TidyPage } from './pages/TidyPage'
@@ -107,6 +108,7 @@ createRoot(document.getElementById('root')!).render(
                 <Route path="stream" element={<StreamPage />} />
                 <Route path="devices" element={<DevicesPage />} />
                 <Route path="files" element={<FilesPage />} />
+                <Route path="files/old-disks" element={<OldDisksPage />} />
                 <Route path="downloads" element={<CollectPage />} />
                 <Route path="stick" element={<StickPage />} />
                 <Route path="tidy" element={<TidyPage />} />

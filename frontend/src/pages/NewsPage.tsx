@@ -4,10 +4,12 @@ import { Card, Empty, Spinner } from '../components/common'
 import { PlayChoice } from '../components/PlayChoice'
 import { useToast } from '../components/Toasts'
 import { useLive } from '../hooks/useLive'
-import { api, errorMessage, get } from '../services/api'
+import { api, errorMessage, get, post, request } from '../services/api'
 
 export interface NewsItem {
   id: number
+  guid: string
+  alsoAt?: { sourceLabel: string; url: string }[]
   kind: 'release' | 'news' | 'video' | 'product' | 'deal'
   source: string
   sourceLabel: string
@@ -30,10 +32,13 @@ export interface NewsItem {
 export interface NewsList {
   items: NewsItem[]
   counts: Record<string, number>
-  state: { checkedAt: string | null; running: boolean; errors: Record<string, string>; intervalMinutes: number
-    feeds: { source: string; label: string; kind: string; country?: string | null }[] }
+  state: { checkedAt: string | null; running: boolean; errors: Record<string, string>; intervalMinutes: number; stale?: boolean
+    feeds: { source: string; label: string; kind: string; country?: string | null; lastOk?: string | null; old?: boolean }[] }
 }
 export interface Digest { headline: string; intro: string; picks: { item: NewsItem; why: string }[]; madeAt: string }
+
+interface HiddenEntry { kind: string; key: string; label: string }
+interface Week { since: string; groups: { kind: string; name: string; items: NewsItem[] }[]; checkedAt: string | null }
 
 type Tab = 'release' | 'video' | 'news' | 'product'
 const TABS: { id: Tab; label: string; hint: string }[] = [
@@ -127,6 +132,16 @@ export function NewsPage() {
 
   useEffect(() => { get<{ topics: typeof topics }>('/api/news/topics').then((r) => setTopics(r.topics)).catch(() => {}) }, [news?.at])
 
+  const [week, setWeek] = useState<Week | null>(null)
+  const [hidden, setHidden] = useState<HiddenEntry[]>([])
+  const loadHidden = useCallback(() => { get<{ items: HiddenEntry[] }>('/api/hidden').then((r) => setHidden(r.items.filter((x) => x.kind === 'news' || x.kind === 'source'))).catch(() => {}) }, [])
+  useEffect(loadHidden, [loadHidden])
+  const hide = async (kind: 'news' | 'source', key: string, label: string) => {
+    try { await post('/api/hidden', { kind, key, label }); load(); loadHidden(); toast(`${label} is hidden. You can show it again below.`, 'ok') } catch (e) { toast(errorMessage(e), 'error') }
+  }
+  const showAgain = async (x: HiddenEntry) => {
+    try { await request('DELETE', `/api/hidden?${new URLSearchParams({ kind: x.kind, key: x.key })}`); load(); loadHidden() } catch (e) { toast(errorMessage(e), 'error') }
+  }
   const set = (k: string, v: string) => setParams((p) => { const n = new URLSearchParams(p); if (v) n.set(k, v); else n.delete(k); return n })
   const refresh = async () => {
     setBusy('refresh')
@@ -163,12 +178,20 @@ export function NewsPage() {
             {' '}<a href="/settings#updates">🔄 Sources & updates</a></p>
         </div>
         <div className="row-actions">
+          <button className="btn btn-ghost" aria-expanded={!!week} onClick={() => week ? setWeek(null) : get<Week>('/api/news/week').then(setWeek).catch((e) => toast(errorMessage(e), 'error'))}>This week's list</button>
           <button className="btn btn-ghost" onClick={makeDigest} disabled={busy !== null}
             title="The AI reads this week's news and picks what's worth a look">{busy === 'digest' ? '🤖 Reading…' : '🤖 This week in C64'}</button>
           <button className="btn" onClick={refresh} disabled={busy !== null}>{busy === 'refresh' ? <Spinner /> : '↻'} Check now</button>
         </div>
       </header>
 
+      {st?.stale && <p role="status">This list is from {new Date(st.checkedAt!).toLocaleString()}. The console has not been able to check since then.</p>}
+      {week && (
+        <Card title="The last seven days" actions={<button className="btn btn-ghost btn-sm" onClick={() => setWeek(null)}>Close</button>}>
+          {!week.groups.length && <p className="muted">Nothing new was found in the last seven days.</p>}
+          {week.groups.map((g) => <div key={g.kind}><h3>{g.name}</h3><ul className="home-list">{g.items.map((i) => (
+            <li key={i.id}><a href={i.url} target="_blank" rel="noopener noreferrer">{i.title}</a> <span className="muted small">{[i.author, i.sourceLabel, ago(i.publishedAt)].filter(Boolean).join(', ')}</span></li>))}</ul></div>)}
+        </Card>)}
       {digest && (
         <Card title={`🤖 ${digest.headline}`} className="news-digest" actions={<button className="btn btn-ghost btn-sm" onClick={() => setDigest(null)}>✕</button>}>
           {digest.intro && <p>{digest.intro}</p>}
@@ -252,6 +275,7 @@ export function NewsPage() {
                 <p className="muted small">{n.sourceLabel} · {ago(n.publishedAt)}</p>
                 {n.summary && <p>{n.summary}</p>}
                 <a className="btn btn-ghost btn-sm" href={n.url} target="_blank" rel="noopener noreferrer">Read on {n.sourceLabel} ↗</a>
+                <button className="btn btn-ghost btn-sm" onClick={() => hide('news', n.guid, n.title)}>Hide</button>
               </div>
             </article>
           ))}
@@ -268,6 +292,7 @@ export function NewsPage() {
               <strong title={r.title}>{r.title}</strong>
               <span className="muted small">{[r.releaseType, r.author].filter(Boolean).join(' · ')}</span>
               <span className="muted small">{r.sourceLabel} · {ago(r.publishedAt)}</span>
+              {!!r.alsoAt?.length && <span className="small">Also at {r.alsoAt.map((a, i) => <span key={a.url}>{i > 0 && ', '}<a href={a.url} target="_blank" rel="noopener noreferrer">{a.sourceLabel}</a></span>)}</span>}
               <StatLine item={r} />
               <div className="release-actions">
                 {r.playable ? (
@@ -279,20 +304,22 @@ export function NewsPage() {
                 ) : null}
                 {(r.playable || r.source === 'csdb' || r.source === 'pouet') && <a className="btn btn-ghost btn-sm" href={r.url} target="_blank" rel="noopener noreferrer">{r.source === 'pouet' ? 'Pouët' : 'CSDb'} ↗</a>}
                 {r.gameId && <button className="btn btn-ghost btn-sm" onClick={() => navigate(`/games/${r.gameId}`)} title="In your library">▤</button>}
+                <button className="btn btn-ghost btn-sm" onClick={() => hide('news', r.guid, r.title)}>Hide</button>
               </div>
             </div>
           ))}
         </div>
       )}
 
-      {st && <SourceList feeds={st.feeds} />}
+      {st && <SourceList feeds={st.feeds} hidden={hidden} onHide={(f) => hide('source', f.source, f.label)} onShow={showAgain} />}
       {watching && <VideoPlayer item={watching} onClose={() => setWatching(null)} />}
     </div>
   )
 }
 
 /** Every site What's new reads, with its country. */
-function SourceList({ feeds }: { feeds: NewsList['state']['feeds'] }) {
+function SourceList({ feeds, hidden, onHide, onShow }: { feeds: NewsList['state']['feeds']; hidden: HiddenEntry[]
+  onHide: (f: NewsList['state']['feeds'][number]) => void; onShow: (x: HiddenEntry) => void }) {
   const groups = [['release', '🆕 New releases'], ['news', '📰 News'], ['video', '🎬 YouTube channels']] as const
   return (
     <details className="card">
@@ -301,8 +328,12 @@ function SourceList({ feeds }: { feeds: NewsList['state']['feeds'] }) {
         {groups.map(([kind, label]) => (
           <div key={kind}><strong>{label}</strong>
             <ul className="small">{feeds.filter((f) => f.kind === kind).map((f) => (
-              <li key={f.label}>{f.label}{f.country && <span className="muted"> · {f.country}</span>}</li>))}</ul></div>
+              <li key={f.label}>{f.label}{f.country && <span className="muted"> · {f.country}</span>}
+                {f.old && <span className="muted"> · last answered {ago(f.lastOk ?? null)}</span>}{' '}
+                {!hidden.some((h) => h.kind === 'source' && h.key === f.source) && <button className="linklike" onClick={() => onHide(f)}>Hide</button>}</li>))}</ul></div>
         ))}
+        {hidden.length > 0 && <div><strong>Hidden by you</strong><ul className="small">{hidden.map((h) => (
+          <li key={h.kind + h.key}>{h.label} <button className="linklike" onClick={() => onShow(h)}>Show again</button></li>))}</ul></div>}
       </div>
     </details>
   )

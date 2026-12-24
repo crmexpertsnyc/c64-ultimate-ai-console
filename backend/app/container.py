@@ -83,7 +83,7 @@ class Container:
         from app.services.achievements import AchievementService
         self.achievements = AchievementService(self.ask, self.sf)
         from app.services.news import NewsService
-        self.news = NewsService(self.ask, self.sf, self.hub)
+        self.news = NewsService(self.ask, self.sf, self.hub, data_path=lambda: self.config.settings.data_path)
         # Hobby features: each app/services/<name>.py has attach(container) -> service (optional start/stop)
         from app.features import attach_all
         self.features = attach_all(self)

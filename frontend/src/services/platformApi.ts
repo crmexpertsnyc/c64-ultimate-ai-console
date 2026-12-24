@@ -46,7 +46,14 @@ export interface SettingItem {
 export interface Snapshot { id: string; product: string; firmware: string; items: number }
 export interface SettingDiff { category: string; name: string; saved: unknown; current: unknown; gone: boolean }
 export interface Problem { row: number; message: string; warning: boolean }
-export interface Project { id: string; name: string; source: string; gameId: number | null; updatedAt: string; history: { at: string; size: number }[]; check: Problem[] }
+export type Language = 'basic-v2' | 'asm6502'
+export interface Block { name: string; start: number; size: number }
+export interface Details {
+  check: Problem[]; size: number | null; symbols: { name: string; value: number }[]
+  memory: { areas: { name: string; start: number; end: number; fixed: boolean }[]; warnings: string[] }
+}
+export interface TryResult { output: string; stopped: string; registers: Record<string, number> | null }
+export interface Project { id: string; name: string; source: string; gameId: number | null; updatedAt: string; history: { at: string; size: number }[]; check: Problem[]; language: Language; blocks: Block[] }
 export interface AgentRequest {
   id: string; kind: string; summary: string; source: string; state: string; expires: number; result: { error?: string } | null
 }
@@ -56,7 +63,7 @@ export interface SyncRule { id: number; volumeId: number; folder: string; select
 
 export interface DiskChoice { kind: 'disk' | 'save'; id: number; label: string; format: string; number: number | null }
 export interface DrivePlan { disks: number; choices: DiskChoice[]; driveB: DiskChoice | null; problems: string[]; ready: boolean; now: Record<string, string> }
-export interface Duplicates { files: { volume: string; size: number; paths: string[] }[]; titles: { id: number; title: string; format: string }[][] }
+export interface Duplicates { kept: number; files: { key: string; volume: string; size: number; paths: string[] }[]; titles: { id: number; title: string; format: string }[][] }
 
 export const platformApi = {
   drivePlan: (game: number) => get<DrivePlan>(`/api/games/${game}/disk-plan`),
@@ -97,13 +104,23 @@ export const platformApi = {
   rules: () => get<{ rules: SyncRule[] }>('/api/sync/rules'),
   addRule: (b: SyncBody) => post('/api/sync/rules', b),
   removeRule: (id: number) => request('DELETE', `/api/sync/rules/${id}`),
-  projects: () => get<{ projects: { id: string; name: string; updatedAt: string }[] }>('/api/projects'),
+  projects: () => get<{ projects: { id: string; name: string; updatedAt: string; language: Language }[] }>('/api/projects'),
   project: (id: string) => get<Project>(`/api/projects/${id}`),
-  createProject: (name: string) => post<Project>('/api/projects', { name }),
+  createProject: (name: string, language: Language = 'basic-v2', source?: string) => post<Project>('/api/projects', { name, language, source }),
+  importProgram: async (file: File): Promise<Project & { imported: { exact: boolean; machineCode: number } }> => {
+    const res = await fetch(`/api/projects/import-file?name=${encodeURIComponent(file.name)}`, { method: 'POST', body: file, headers: { 'X-C64-Source': 'ui' } })
+    const body = await res.json().catch(() => ({}))
+    if (!res.ok) throw new Error(body.detail || 'The file could not be read.')
+    return body
+  },
+  renumber: (source: string, start: number, step: number) => post<{ source: string; missing: number[] }>('/api/projects/renumber', { source, start, step }),
+  draw: (kind: string, data: unknown, line: number) => post<{ source: string; block: Block | null }>('/api/projects/draw', { kind, data, line }),
+  tryProgram: (source: string, language: Language, inputs: string[]) => post<TryResult>('/api/projects/try', { source, language, inputs }),
+  assist: (source: string, language: Language, question: string) => post<{ answer: string; source: string | null; check: Problem[]; sent: string }>('/api/projects/assist', { source, language, question }),
   importProject: (doc: unknown) => post<Project>('/api/projects/import', doc),
-  saveProject: (id: string, b: { name?: string; source?: string }) => request<Project>('PUT', `/api/projects/${id}`, b),
+  saveProject: (id: string, b: { name?: string; source?: string; blocks?: Block[]; seen?: string }) => request<Project>('PUT', `/api/projects/${id}`, b),
   projectVersion: (id: string, i: number) => get<{ source: string }>(`/api/projects/${id}/versions/${i}`),
-  checkBasic: (source: string) => post<{ check: Problem[] }>('/api/projects/check', { source }),
+  checkText: (source: string, language: Language, blocks: Block[]) => post<Details>('/api/projects/check', { source, language, blocks }),
   projectToLibrary: (id: string) => post<{ gameId: number }>(`/api/projects/${id}/library`),
   loadProject: (id: string) => post<{ message: string }>(`/api/projects/${id}/load`),
   agentRequests: () => get<{ requests: AgentRequest[]; passwordSet: boolean }>('/api/agent/requests'),

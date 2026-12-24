@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
@@ -9,6 +10,7 @@ from pydantic import BaseModel, Field
 
 from app import auth
 from app.container import Container
+from app.services.ask import AskError
 from app.services.storage import StorageError
 
 from .deps import get_container, get_source
@@ -311,6 +313,33 @@ async def remove_rule(rule_id: int, c: Container = Depends(get_container), _: st
 class ProjectBody(BaseModel):
     name: str | None = Field(None, max_length=60)
     source: str | None = Field(None, max_length=200_000)
+    language: Literal["basic-v2", "asm6502"] = "basic-v2"
+    blocks: list[dict[str, Any]] | None = Field(None, max_length=50)
+    seen: str | None = Field(None, max_length=40)
+
+
+class RenumberBody(BaseModel):
+    source: str = Field(..., max_length=200_000)
+    start: int = 10
+    step: int = 10
+
+
+class DrawBody(BaseModel):
+    kind: Literal["sprite", "characters", "screen"]
+    data: dict[str, Any]
+    line: int = Field(1000, ge=0, le=63999)
+
+
+class TryBody(BaseModel):
+    source: str = Field(..., max_length=200_000)
+    language: Literal["basic-v2", "asm6502"] = "basic-v2"
+    inputs: list[str] = Field(default_factory=list, max_length=50)
+
+
+class AssistBody(BaseModel):
+    source: str = Field(..., max_length=200_000)
+    language: Literal["basic-v2", "asm6502"] = "basic-v2"
+    question: str = Field(..., min_length=1, max_length=500)
 
 
 @router.get("/api/projects", summary="AI Studio: BASIC projects on this PC")
@@ -320,12 +349,45 @@ async def projects(c: Container = Depends(get_container)):
 
 @router.post("/api/projects")
 async def create_project(body: ProjectBody, c: Container = Depends(get_container)):
-    return c.studio.create(body.name or "New project", body.source)
+    return c.studio.create(body.name or "New project", body.source, body.language)
 
 
 @router.post("/api/projects/check", summary="Check BASIC text without saving it")
 async def check_source(body: ProjectBody, c: Container = Depends(get_container)):
-    return {"check": c.studio.check(body.source or "")}
+    return c.studio.details(body.source or "", body.language, body.blocks or [])
+
+
+@router.post("/api/projects/renumber", summary="New line numbers, also behind GOTO, GOSUB and THEN (nothing is saved)")
+async def renumber(body: RenumberBody, c: Container = Depends(get_container)):
+    return c.studio.renumber(body.source, body.start, body.step)
+
+
+@router.post("/api/projects/draw", summary="A sprite, characters or a screen as BASIC lines (nothing is saved)")
+async def draw(body: DrawBody, c: Container = Depends(get_container)):
+    return c.studio.draw(body.kind, body.data, body.line)
+
+
+@router.post("/api/projects/try", summary="Quick test on this PC with a step limit; the C64 is not used")
+async def try_project(body: TryBody, c: Container = Depends(get_container)):
+    return await asyncio.to_thread(c.studio.try_out, body.source, body.language, body.inputs)
+
+
+@router.post("/api/projects/assist", summary="Ask the AI about a program (sends its text; never runs or saves anything)")
+async def assist(body: AssistBody, c: Container = Depends(get_container), _: str = Depends(by_person)):
+    try:
+        return await c.studio.assist(body.source, body.language, body.question)
+    except AskError as exc:
+        raise HTTPException(409, str(exc)) from exc
+
+
+@router.post("/api/projects/import-file", summary="A .prg, .p00, .bas or .asm file as a new project (raw body)")
+async def import_program(request: Request, name: str, c: Container = Depends(get_container)):
+    data = bytearray()
+    async for chunk in request.stream():
+        data += chunk
+        if len(data) > 400_000:
+            raise HTTPException(413, "That file is too large to be a program.")
+    return c.studio.import_file(name, bytes(data))
 
 
 @router.post("/api/projects/import")
@@ -340,7 +402,7 @@ async def project(pid: str, c: Container = Depends(get_container)):
 
 @router.put("/api/projects/{pid}")
 async def save_project(pid: str, body: ProjectBody, c: Container = Depends(get_container)):
-    return c.studio.save(pid, body.name, body.source)
+    return c.studio.save(pid, body.name, body.source, body.blocks, body.seen)
 
 
 @router.get("/api/projects/{pid}/versions/{index}")

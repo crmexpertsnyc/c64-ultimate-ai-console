@@ -1,0 +1,1193 @@
+[
+ {
+  "day": 1,
+  "title": "Say hello",
+  "topic": "BASIC basics",
+  "goal": "Write a program with two lines and run it.",
+  "text": [
+   "A BASIC program is a list of numbered lines. The C64 works through them from the lowest number to the highest.",
+   "PRINT puts text on the screen. The text goes between quotation marks. Leave steps of ten between line numbers, so there is room for new lines later."
+  ],
+  "example": "10 PRINT \"GOOD MORNING\"\n20 PRINT \"THIS IS MY COMMODORE 64\"\n",
+  "exercise": "Print HELLO on the first line and your name, or any other word, on the second line.",
+  "starter": "10 PRINT \"HELLO\"\n",
+  "hints": [
+   "You need a second line, for example line 20.",
+   "PRINT and the text in quotes: 20 PRINT \"ANNA\""
+  ],
+  "solution": "10 PRINT \"HELLO\"\n20 PRINT \"ANNA\"\n",
+  "runs": [
+   {
+    "has": [
+     "HELLO\n"
+    ],
+    "lines": 2
+   }
+  ],
+  "uses": [
+   "PRINT"
+  ],
+  "language": "basic-v2"
+ },
+ {
+  "day": 2,
+  "title": "Let the computer do sums",
+  "topic": "BASIC basics",
+  "goal": "Print the result of a calculation next to a text.",
+  "text": [
+   "Without quotation marks, PRINT works out the sum first. + and - are as usual, * means times and / means divided by. Brackets go first.",
+   "A semicolon keeps the next thing on the same line. The C64 puts a space before a positive number."
+  ],
+  "example": "10 PRINT \"7 TIMES 6 IS\";7*6\n20 PRINT \"HALF OF 25 IS\";25/2\n",
+  "exercise": "A day has 24 hours of 60 minutes. Let the program work out the number of minutes and print MINUTES followed by the result.",
+  "starter": "10 PRINT \"MINUTES\"\n",
+  "hints": [
+   "Put a semicolon after the text.",
+   "The sum 24*60 goes outside the quotation marks."
+  ],
+  "solution": "10 PRINT \"MINUTES\";24*60\n",
+  "runs": [
+   {
+    "has": [
+     "MINUTES 1440"
+    ]
+   }
+  ],
+  "uses": [
+   "*"
+  ],
+  "language": "basic-v2"
+ },
+ {
+  "day": 3,
+  "title": "Boxes with names",
+  "topic": "BASIC basics",
+  "goal": "Keep numbers and text in variables.",
+  "text": [
+   "A variable is a box with a name. LIVES=3 puts a 3 in the box LIVES. A name that ends with $ holds text: N$=\"MIA\".",
+   "The C64 only looks at the first two letters of a name, so SCALE and SCREEN are the same box. A name can't contain a command: SCORE has OR in it."
+  ],
+  "example": "10 LIVES=3\n20 N$=\"MIA\"\n30 PRINT N$;\" HAS\";LIVES;\"LIVES\"\n40 LIVES=LIVES-1\n50 PRINT \"NOW\";LIVES\n",
+  "exercise": "Put 10 in the variable COINS. Add 5 to it on the next line. Then print COINS.",
+  "starter": "10 COINS=10\n30 PRINT COINS\n",
+  "hints": [
+   "The new value may use the old one: X=X+1.",
+   "20 COINS=COINS+5"
+  ],
+  "solution": "10 COINS=10\n20 COINS=COINS+5\n30 PRINT COINS\n",
+  "runs": [
+   {
+    "has": [
+     " 15"
+    ],
+    "vars": {
+     "CO": 15
+    }
+   }
+  ],
+  "uses": [
+   "="
+  ],
+  "language": "basic-v2"
+ },
+ {
+  "day": 4,
+  "title": "Ask a question",
+  "topic": "BASIC basics",
+  "goal": "Read what the player types.",
+  "text": [
+   "INPUT shows a question and waits. What is typed goes into a variable. Use a $ variable for text and a plain one for a number.",
+   "The C64 adds a question mark by itself."
+  ],
+  "example": "10 INPUT \"YOUR AGE\";A\n20 PRINT \"NEXT YEAR YOU ARE\";A+1\n",
+  "exercise": "Ask for a name and answer with HELLO and that name. SAM should get HELLO SAM.",
+  "starter": "10 INPUT \"YOUR NAME\";N$\n",
+  "hints": [
+   "Text and a text variable may follow each other with a semicolon.",
+   "Put a space inside the quotes: \"HELLO \""
+  ],
+  "solution": "10 INPUT \"YOUR NAME\";N$\n20 PRINT \"HELLO \";N$\n",
+  "runs": [
+   {
+    "inputs": [
+     "SAM"
+    ],
+    "has": [
+     "HELLO SAM"
+    ]
+   },
+   {
+    "inputs": [
+     "KIM"
+    ],
+    "has": [
+     "HELLO KIM"
+    ]
+   }
+  ],
+  "uses": [
+   "INPUT"
+  ],
+  "language": "basic-v2"
+ },
+ {
+  "day": 5,
+  "title": "Repeat with FOR",
+  "topic": "BASIC basics",
+  "goal": "Count with a loop.",
+  "text": [
+   "FOR I=1 TO 5 starts a loop, NEXT I ends it. Everything between is done for each value of I.",
+   "STEP changes the size of the steps. STEP -1 counts down."
+  ],
+  "example": "10 FOR I=1 TO 5\n20 PRINT I;I*I\n30 NEXT I\n40 FOR I=10 TO 0 STEP -5\n50 PRINT I\n60 NEXT I\n",
+  "exercise": "Make a countdown from 5 to 1 and then print LIFT OFF.",
+  "starter": "10 FOR I=1 TO 5\n20 PRINT I\n30 NEXT I\n",
+  "hints": [
+   "Start at 5 and end at 1.",
+   "Going down needs STEP -1."
+  ],
+  "solution": "10 FOR I=5 TO 1 STEP -1\n20 PRINT I\n30 NEXT I\n40 PRINT \"LIFT OFF\"\n",
+  "runs": [
+   {
+    "has": [
+     " 5",
+     " 4",
+     " 3",
+     " 2",
+     " 1",
+     "LIFT OFF"
+    ]
+   }
+  ],
+  "uses": [
+   "FOR",
+   "NEXT"
+  ],
+  "language": "basic-v2"
+ },
+ {
+  "day": 6,
+  "title": "Choose with IF",
+  "topic": "Decisions and data",
+  "goal": "Do something only when it is true.",
+  "text": [
+   "IF asks a question. When the answer is yes, the rest of the line after THEN is done. When it is no, the C64 goes on with the next line.",
+   "You can compare with =, <, >, <= (at most), >= (at least) and <> (not the same). AND and OR join two questions."
+  ],
+  "example": "10 T=31\n20 IF T>30 THEN PRINT \"IT IS HOT\"\n30 IF T>10 AND T<20 THEN PRINT \"TAKE A COAT\"\n40 PRINT \"BYE\"\n",
+  "exercise": "Ask for a number. Print BIG when it is 100 or more, and SMALL when it is less.",
+  "starter": "10 INPUT N\n20 IF N>100 THEN PRINT \"BIG\"\n",
+  "hints": [
+   "100 itself is BIG too, so use >=.",
+   "SMALL needs an IF of its own."
+  ],
+  "solution": "10 INPUT N\n20 IF N>=100 THEN PRINT \"BIG\"\n30 IF N<100 THEN PRINT \"SMALL\"\n",
+  "runs": [
+   {
+    "inputs": [
+     "100"
+    ],
+    "has": [
+     "BIG"
+    ],
+    "never": [
+     "SMALL"
+    ]
+   },
+   {
+    "inputs": [
+     "99"
+    ],
+    "has": [
+     "SMALL"
+    ],
+    "never": [
+     "BIG"
+    ]
+   }
+  ],
+  "uses": [
+   "IF",
+   "THEN"
+  ],
+  "language": "basic-v2"
+ },
+ {
+  "day": 7,
+  "title": "Jump with GOTO",
+  "topic": "Decisions and data",
+  "goal": "Repeat until something happens.",
+  "text": [
+   "GOTO 20 goes on at line 20. With an IF it makes a loop that ends when you want it to.",
+   "Stop a program that never ends with the RUN/STOP key."
+  ],
+  "example": "10 N=1\n20 PRINT N\n30 N=N*2\n40 IF N<100 THEN 20\n50 PRINT \"DONE\"\n",
+  "exercise": "Ask for the password until the player types OPEN. Then print WELCOME.",
+  "starter": "10 INPUT \"PASSWORD\";P$\n20 PRINT \"WELCOME\"\n",
+  "hints": [
+   "Compare text like this: IF P$<>\"OPEN\" THEN 10",
+   "The check goes between the question and WELCOME."
+  ],
+  "solution": "10 INPUT \"PASSWORD\";P$\n20 IF P$<>\"OPEN\" THEN 10\n30 PRINT \"WELCOME\"\n",
+  "runs": [
+   {
+    "inputs": [
+     "CAT",
+     "DOG",
+     "OPEN"
+    ],
+    "has": [
+     "WELCOME"
+    ],
+    "count": {
+     "PASSWORD": 3
+    }
+   },
+   {
+    "inputs": [
+     "CAT"
+    ],
+    "never": [
+     "WELCOME"
+    ],
+    "stops": [
+     "waiting for input"
+    ]
+   }
+  ],
+  "uses": [
+   "IF"
+  ],
+  "language": "basic-v2"
+ },
+ {
+  "day": 8,
+  "title": "Roll the dice",
+  "topic": "Decisions and data",
+  "goal": "Use numbers that nobody can predict.",
+  "text": [
+   "RND(1) gives a number from 0 up to, but not including, 1. INT cuts off what is behind the point.",
+   "INT(RND(1)*6)+1 is a whole number from 1 to 6: a dice."
+  ],
+  "example": "10 FOR I=1 TO 5\n20 PRINT INT(RND(1)*6)+1;\n30 NEXT I\n40 PRINT\n",
+  "exercise": "Fill D with a whole number from 1 to 20 and print it. Do that ten times.",
+  "starter": "10 FOR I=1 TO 10\n20 D=INT(RND(1)*6)+1\n30 PRINT D\n40 NEXT I\n",
+  "hints": [
+   "The number behind the * says how many different values there are."
+  ],
+  "solution": "10 FOR I=1 TO 10\n20 D=INT(RND(1)*20)+1\n30 PRINT D\n40 NEXT I\n",
+  "runs": [
+   {
+    "numbers": [
+     10,
+     1,
+     20
+    ],
+    "above": 6
+   }
+  ],
+  "uses": [
+   "RND",
+   "INT"
+  ],
+  "language": "basic-v2"
+ },
+ {
+  "day": 9,
+  "title": "Lists",
+  "topic": "Decisions and data",
+  "goal": "Keep many values under one name.",
+  "text": [
+   "DIM S(5) makes a list with boxes S(0) to S(5). The number between brackets says which box, and it may be a variable.",
+   "That goes well with FOR: one line of BASIC fills or prints the whole list."
+  ],
+  "example": "10 DIM S(5)\n20 FOR I=1 TO 5:S(I)=I*10:NEXT I\n30 FOR I=1 TO 5:PRINT S(I);:NEXT I\n40 PRINT\n",
+  "exercise": "The program fills a list with five numbers. Print TOTAL followed by all five added up.",
+  "starter": "10 DIM S(5)\n20 FOR I=1 TO 5:S(I)=I*I:NEXT I\n30 T=0\n50 PRINT \"TOTAL\";T\n",
+  "hints": [
+   "Go through the list with FOR and add every box to T.",
+   "40 FOR I=1 TO 5:T=T+S(I):NEXT I"
+  ],
+  "solution": "10 DIM S(5)\n20 FOR I=1 TO 5:S(I)=I*I:NEXT I\n30 T=0\n40 FOR I=1 TO 5:T=T+S(I):NEXT I\n50 PRINT \"TOTAL\";T\n",
+  "runs": [
+   {
+    "has": [
+     "TOTAL 55"
+    ]
+   }
+  ],
+  "uses": [
+   "DIM",
+   "FOR"
+  ],
+  "language": "basic-v2"
+ },
+ {
+  "day": 10,
+  "title": "DATA and READ",
+  "topic": "Decisions and data",
+  "goal": "Keep a table inside the program.",
+  "text": [
+   "DATA lines hold values. READ takes the next one, in order. RESTORE starts again at the first.",
+   "Reading past the end gives ?OUT OF DATA ERROR. A special last value, such as -1, tells the program to stop."
+  ],
+  "example": "10 READ N$:IF N$=\"END\" THEN 40\n20 PRINT \"PLANET \";N$\n30 GOTO 10\n40 PRINT \"THAT IS ALL\"\n50 DATA EARTH,MARS,VENUS,END\n",
+  "exercise": "Read the numbers until -1 and print HIGHEST with the largest one.",
+  "starter": "10 H=0\n20 READ N:IF N=-1 THEN 50\n40 GOTO 20\n50 PRINT \"HIGHEST\";H\n60 DATA 12,45,7,38,-1\n",
+  "hints": [
+   "When N is more than H, N is the new H.",
+   "30 IF N>H THEN H=N"
+  ],
+  "solution": "10 H=0\n20 READ N:IF N=-1 THEN 50\n30 IF N>H THEN H=N\n40 GOTO 20\n50 PRINT \"HIGHEST\";H\n60 DATA 12,45,7,38,-1\n",
+  "runs": [
+   {
+    "has": [
+     "HIGHEST 45"
+    ]
+   }
+  ],
+  "uses": [
+   "READ",
+   "DATA"
+  ],
+  "language": "basic-v2"
+ },
+ {
+  "day": 11,
+  "title": "Small jobs with GOSUB",
+  "topic": "Decisions and data",
+  "goal": "Write a piece once and use it often.",
+  "text": [
+   "GOSUB 100 goes to line 100 and remembers where it came from. RETURN goes back there.",
+   "Put END before the first of these pieces, or the program walks into it."
+  ],
+  "example": "10 A$=\"FIRST\":GOSUB 100\n20 A$=\"SECOND\":GOSUB 100\n30 END\n100 PRINT \"*** \";A$;\" ***\"\n110 RETURN\n",
+  "exercise": "Write a piece at line 100 that prints a row of five stars, *****. Use it before and after the word TITLE.",
+  "starter": "10 PRINT \"TITLE\"\n20 END\n",
+  "hints": [
+   "You need GOSUB 100 twice.",
+   "Line 110 is RETURN."
+  ],
+  "solution": "10 GOSUB 100\n20 PRINT \"TITLE\"\n30 GOSUB 100\n40 END\n100 PRINT \"*****\"\n110 RETURN\n",
+  "runs": [
+   {
+    "has": [
+     "*****\nTITLE\n*****\n"
+    ]
+   }
+  ],
+  "uses": [
+   "GOSUB",
+   "RETURN"
+  ],
+  "language": "basic-v2"
+ },
+ {
+  "day": 12,
+  "title": "Work with text",
+  "topic": "Decisions and data",
+  "goal": "Cut text into pieces.",
+  "text": [
+   "LEN gives the length of a text. LEFT$(A$,3) is the first three characters, RIGHT$(A$,3) the last three and MID$(A$,2,1) one character from place 2.",
+   "ASC gives the number of a character and CHR$ makes a character from a number: CHR$(65) is A."
+  ],
+  "example": "10 A$=\"COMMODORE\"\n20 PRINT LEN(A$)\n30 PRINT LEFT$(A$,3);\" \";RIGHT$(A$,3)\n40 FOR I=1 TO 3:PRINT MID$(A$,I,1);\"-\";:NEXT I\n50 PRINT\n",
+  "exercise": "Ask for a word and print it backwards. GAME becomes EMAG.",
+  "starter": "10 INPUT W$\n20 PRINT W$\n",
+  "hints": [
+   "Go from the last character to the first: FOR I=LEN(W$) TO 1 STEP -1",
+   "Print one character each time and end with a semicolon."
+  ],
+  "solution": "10 INPUT W$\n20 FOR I=LEN(W$) TO 1 STEP -1\n30 PRINT MID$(W$,I,1);\n40 NEXT I\n50 PRINT\n",
+  "runs": [
+   {
+    "inputs": [
+     "GAME"
+    ],
+    "has": [
+     "EMAG"
+    ]
+   },
+   {
+    "inputs": [
+     "STAR"
+    ],
+    "has": [
+     "RATS"
+    ]
+   }
+  ],
+  "uses": [
+   "MID$"
+  ],
+  "language": "basic-v2"
+ },
+ {
+  "day": 13,
+  "title": "Colors with POKE",
+  "topic": "Graphics and input",
+  "goal": "Change the border and the background.",
+  "text": [
+   "POKE puts a number from 0 to 255 at an address in memory. Some addresses belong to the video chip. 53280 is the color of the border and 53281 that of the background.",
+   "There are 16 colors, 0 to 15. 0 is black, 1 white, 2 red, 5 green, 6 blue and 7 yellow. PEEK reads an address."
+  ],
+  "example": "10 POKE 53280,0:POKE 53281,0\n20 PRINT \"{wht}WHITE ON BLACK\"\n30 PRINT \"BORDER\";PEEK(53280) AND 15\n",
+  "exercise": "Make the border yellow and the background blue.",
+  "starter": "10 POKE 53280,0\n20 POKE 53281,0\n",
+  "hints": [
+   "Yellow is 7.",
+   "Blue is 6."
+  ],
+  "solution": "10 POKE 53280,7\n20 POKE 53281,6\n",
+  "runs": [
+   {
+    "memory_after": {
+     "53280": 7,
+     "53281": 6
+    }
+   }
+  ],
+  "uses": [
+   "POKE"
+  ],
+  "language": "basic-v2"
+ },
+ {
+  "day": 14,
+  "title": "Write anywhere on the screen",
+  "topic": "Graphics and input",
+  "goal": "Put characters in screen memory.",
+  "text": [
+   "The screen is 40 characters wide and 25 high. Its memory starts at 1024: the first row is 1024 to 1063. The address of column X, row Y is 1024+Y*40+X.",
+   "The number there is a screen code: 1 is A, 2 is B, 32 is a space and 81 is a ball. The color of the same place is at 55296+Y*40+X."
+  ],
+  "example": "10 PRINT \"{clr}\"\n20 X=20:Y=12:P=Y*40+X\n30 POKE 1024+P,81\n40 POKE 55296+P,2\n",
+  "exercise": "Draw a line of balls (81) across the whole of row 10, column 0 to 39. Make them white (1).",
+  "starter": "10 PRINT \"{clr}\"\n20 Y=10\n30 FOR X=0 TO 39\n50 NEXT X\n",
+  "hints": [
+   "The first address is 1024+400.",
+   "Use two POKEs in line 40: one for the character and one for the color."
+  ],
+  "solution": "10 PRINT \"{clr}\"\n20 Y=10\n30 FOR X=0 TO 39\n40 POKE 1024+Y*40+X,81:POKE 55296+Y*40+X,1\n50 NEXT X\n",
+  "runs": [
+   {
+    "memory_after": {
+     "1424": 81,
+     "1463": 81,
+     "55696": 1,
+     "55735": 1
+    },
+    "memory_not": {
+     "1423": 81,
+     "1464": 81
+    }
+   }
+  ],
+  "uses": [
+   "POKE"
+  ],
+  "language": "basic-v2"
+ },
+ {
+  "day": 15,
+  "title": "Read the keyboard",
+  "topic": "Graphics and input",
+  "goal": "React to a key without waiting for RETURN.",
+  "text": [
+   "GET K$ looks at the keyboard and goes on at once. If no key was pressed, K$ is empty: \"\".",
+   "Games do this in a loop, so other things keep moving while the player thinks."
+  ],
+  "example": "10 PRINT \"PRESS Q TO STOP\"\n20 GET K$:IF K$=\"\" THEN 20\n30 PRINT K$;\n40 IF K$<>\"Q\" THEN 20\n50 PRINT \"BYE\"\n",
+  "exercise": "X starts at 20. The key L makes X one more, the key J makes it one less. Print X after each key and stop at Q.",
+  "starter": "10 X=20\n20 GET K$:IF K$=\"\" THEN 20\n60 PRINT X\n70 GOTO 20\n",
+  "hints": [
+   "You need an IF for J, one for L and one for Q.",
+   "IF K$=\"Q\" THEN END"
+  ],
+  "solution": "10 X=20\n20 GET K$:IF K$=\"\" THEN 20\n30 IF K$=\"Q\" THEN END\n40 IF K$=\"J\" THEN X=X-1\n50 IF K$=\"L\" THEN X=X+1\n60 PRINT X\n70 GOTO 20\n",
+  "runs": [
+   {
+    "inputs": [
+     "L",
+     "L",
+     "J",
+     "Q"
+    ],
+    "has": [
+     " 21",
+     " 22",
+     " 21"
+    ],
+    "vars": {
+     "X": 21
+    }
+   },
+   {
+    "inputs": [
+     "J",
+     "Q"
+    ],
+    "has": [
+     " 19"
+    ],
+    "vars": {
+     "X": 19
+    }
+   }
+  ],
+  "uses": [
+   "GET"
+  ],
+  "language": "basic-v2"
+ },
+ {
+  "day": 16,
+  "title": "Read the joystick",
+  "topic": "Graphics and input",
+  "goal": "Find out where the stick points.",
+  "text": [
+   "A joystick in port 2 is read at address 56320. J=PEEK(56320) AND 31 keeps the five parts that matter. With the stick at rest J is 31.",
+   "Up takes 1 away, down 2, left 4, right 8 and the fire button 16. (J AND 16)=0 means that fire is pressed."
+  ],
+  "example": "10 J=PEEK(56320) AND 31\n20 IF (J AND 1)=0 THEN PRINT \"UP\"\n30 IF (J AND 2)=0 THEN PRINT \"DOWN\"\n40 IF J=31 THEN PRINT \"AT REST\"\n",
+  "exercise": "Read the stick once. Print LEFT, RIGHT or FIRE when that is what the player does.",
+  "starter": "10 J=PEEK(56320) AND 31\n20 IF (J AND 1)=0 THEN PRINT \"LEFT\"\n",
+  "hints": [
+   "Left is 4, right is 8 and fire is 16.",
+   "Keep the brackets: (J AND 4)=0"
+  ],
+  "solution": "10 J=PEEK(56320) AND 31\n20 IF (J AND 4)=0 THEN PRINT \"LEFT\"\n30 IF (J AND 8)=0 THEN PRINT \"RIGHT\"\n40 IF (J AND 16)=0 THEN PRINT \"FIRE\"\n",
+  "runs": [
+   {
+    "memory": {
+     "56320": 123
+    },
+    "has": [
+     "LEFT"
+    ],
+    "never": [
+     "RIGHT",
+     "FIRE"
+    ]
+   },
+   {
+    "memory": {
+     "56320": 119
+    },
+    "has": [
+     "RIGHT"
+    ],
+    "never": [
+     "LEFT",
+     "FIRE"
+    ]
+   },
+   {
+    "memory": {
+     "56320": 111
+    },
+    "has": [
+     "FIRE"
+    ],
+    "never": [
+     "LEFT",
+     "RIGHT"
+    ]
+   },
+   {
+    "memory": {
+     "56320": 126
+    },
+    "never": [
+     "LEFT",
+     "RIGHT",
+     "FIRE"
+    ]
+   }
+  ],
+  "uses": [
+   "PEEK",
+   "AND"
+  ],
+  "language": "basic-v2"
+ },
+ {
+  "day": 17,
+  "title": "Move something",
+  "topic": "Graphics and input",
+  "goal": "Animate a ball: erase, move, draw.",
+  "text": [
+   "Movement is a trick. Erase the old place with a space (32), change the position, and draw at the new place.",
+   "A short empty loop, FOR T=1 TO 50:NEXT T, makes it slow enough to see."
+  ],
+  "example": "10 PRINT \"{clr}\"\n20 FOR X=0 TO 39\n30 POKE 1024+X,81:POKE 55296+X,7\n40 FOR T=1 TO 20:NEXT T\n50 POKE 1024+X,32\n60 NEXT X\n",
+  "exercise": "The ball leaves a trail. Erase it, so that only the ball in column 39 is left.",
+  "starter": "10 PRINT \"{clr}\"\n20 FOR X=0 TO 39\n30 POKE 1024+X,81\n40 FOR T=1 TO 20:NEXT T\n60 NEXT X\n70 POKE 1024+39,81\n",
+  "hints": [
+   "Add a line 50.",
+   "A space is 32."
+  ],
+  "solution": "10 PRINT \"{clr}\"\n20 FOR X=0 TO 39\n30 POKE 1024+X,81\n40 FOR T=1 TO 20:NEXT T\n50 POKE 1024+X,32\n60 NEXT X\n70 POKE 1024+39,81\n",
+  "runs": [
+   {
+    "memory_after": {
+     "1024": 32,
+     "1043": 32,
+     "1062": 32,
+     "1063": 81
+    },
+    "poked": [
+     [
+      1043,
+      81
+     ]
+    ]
+   }
+  ],
+  "uses": [
+   "FOR"
+  ],
+  "language": "basic-v2"
+ },
+ {
+  "day": 18,
+  "title": "Your first sprite",
+  "topic": "Sprites and sound",
+  "goal": "Show a sprite.",
+  "text": [
+   "A sprite is a picture of 24 by 21 dots that moves over the screen. It takes 63 bytes. The sprite editor in the Studio writes those DATA lines for you.",
+   "Put the bytes at 832, tell the video chip where they are with POKE 2040,13 (13*64 is 832), give it a place with V and V+1, and switch it on with POKE V+21,1. V is 53248."
+  ],
+  "example": "10 FOR I=0 TO 62:POKE 832+I,255:NEXT I\n20 V=53248:POKE 2040,13\n30 POKE V,160:POKE V+1,120\n40 POKE V+39,2:POKE V+21,1\n",
+  "exercise": "Show a solid sprite at X 100, Y 80 in green (5).",
+  "starter": "10 FOR I=0 TO 62:POKE 832+I,255:NEXT I\n20 V=53248:POKE 2040,13\n",
+  "hints": [
+   "The place is V and V+1, the color is V+39.",
+   "Don't forget to switch it on: POKE V+21,1"
+  ],
+  "solution": "10 FOR I=0 TO 62:POKE 832+I,255:NEXT I\n20 V=53248:POKE 2040,13\n30 POKE V,100:POKE V+1,80\n40 POKE V+39,5:POKE V+21,1\n",
+  "runs": [
+   {
+    "memory_after": {
+     "832": 255,
+     "894": 255,
+     "2040": 13,
+     "53248": 100,
+     "53249": 80,
+     "53287": 5,
+     "53269": 1
+    }
+   }
+  ],
+  "uses": [
+   "POKE"
+  ],
+  "language": "basic-v2"
+ },
+ {
+  "day": 19,
+  "title": "Fly the sprite",
+  "topic": "Sprites and sound",
+  "goal": "Move a sprite with the joystick.",
+  "text": [
+   "Change a variable for the position, then POKE it. The sprite moves without erasing anything.",
+   "Keep X inside the screen: check it before the POKE. X above 255 needs an extra bit at V+16; stay below that for now."
+  ],
+  "example": "10 V=53248:X=100\n20 J=PEEK(56320)\n30 IF (J AND 8)=0 THEN X=X+2\n40 IF X>250 THEN X=250\n50 POKE V,X\n60 GOTO 20\n",
+  "exercise": "Let the sprite move left and right. X must stay from 24 to 250.",
+  "starter": "10 V=53248:X=100\n20 J=PEEK(56320)\n30 IF (J AND 8)=0 THEN X=X+2\n60 POKE V,X\n70 GOTO 20\n",
+  "hints": [
+   "Left is (J AND 4)=0.",
+   "Add two checks: IF X<24 THEN X=24 and IF X>250 THEN X=250"
+  ],
+  "solution": "10 V=53248:X=100\n20 J=PEEK(56320)\n30 IF (J AND 8)=0 THEN X=X+2\n40 IF (J AND 4)=0 THEN X=X-2\n50 IF X<24 THEN X=24\n55 IF X>250 THEN X=250\n60 POKE V,X\n70 GOTO 20\n",
+  "runs": [
+   {
+    "memory": {
+     "56320": 123
+    },
+    "memory_after": {
+     "53248": 24
+    },
+    "stops": [
+     "still running"
+    ]
+   },
+   {
+    "memory": {
+     "56320": 119
+    },
+    "memory_after": {
+     "53248": 250
+    },
+    "stops": [
+     "still running"
+    ]
+   },
+   {
+    "memory": {
+     "56320": 127
+    },
+    "memory_after": {
+     "53248": 100
+    },
+    "stops": [
+     "still running"
+    ]
+   }
+  ],
+  "uses": [
+   "PEEK",
+   "POKE"
+  ],
+  "language": "basic-v2"
+ },
+ {
+  "day": 20,
+  "title": "Did they touch?",
+  "topic": "Sprites and sound",
+  "goal": "Find out that two sprites hit each other.",
+  "text": [
+   "The video chip notices when sprites touch. PEEK(53278) is 0 as long as nothing touches. With sprites 0 and 1 together it is 3.",
+   "Reading the address also clears it, so keep the answer in a variable. After changing positions, read it once to throw the old answer away."
+  ],
+  "example": "10 C=PEEK(53278)\n20 IF C=0 THEN PRINT \"SAFE\"\n30 IF C<>0 THEN PRINT \"TOUCH\"\n",
+  "exercise": "H is the number of lives, 3 at the start. When sprites touch, take one life and print OUCH. Print LIVES and H at the end.",
+  "starter": "10 H=3\n20 C=PEEK(53278)\n50 PRINT \"LIVES\";H\n",
+  "hints": [
+   "Use the variable C, not PEEK again.",
+   "IF C<>0 THEN H=H-1:PRINT \"OUCH\""
+  ],
+  "solution": "10 H=3\n20 C=PEEK(53278)\n30 IF C<>0 THEN H=H-1:PRINT \"OUCH\"\n50 PRINT \"LIVES\";H\n",
+  "runs": [
+   {
+    "memory": {
+     "53278": 3
+    },
+    "has": [
+     "OUCH",
+     "LIVES 2"
+    ]
+   },
+   {
+    "memory": {
+     "53278": 0
+    },
+    "has": [
+     "LIVES 3"
+    ],
+    "never": [
+     "OUCH"
+    ]
+   }
+  ],
+  "uses": [
+   "PEEK",
+   "IF"
+  ],
+  "language": "basic-v2"
+ },
+ {
+  "day": 21,
+  "title": "Make a sound",
+  "topic": "Sprites and sound",
+  "goal": "Play a note on the SID chip.",
+  "text": [
+   "The sound chip starts at S=54272. S+24 is the volume (15 is loudest). S+5 and S+6 shape the note. S and S+1 are the pitch, low and high part.",
+   "S+4 starts and stops it: 17 starts a soft triangle sound, 33 a sharp sawtooth and 16 or 32 let it fade."
+  ],
+  "example": "10 S=54272:POKE S+24,15\n20 POKE S+5,9:POKE S+6,0\n30 POKE S+1,17:POKE S,37\n40 POKE S+4,17\n50 FOR T=1 TO 300:NEXT T\n60 POKE S+4,16\n",
+  "exercise": "Play three notes, one after the other, with the high parts 17, 21 and 25. Use READ and DATA, and start each note with 17.",
+  "starter": "10 S=54272:POKE S+24,15:POKE S+5,9:POKE S+6,0\n20 POKE S+1,17\n30 POKE S+4,17\n40 FOR T=1 TO 200:NEXT T\n50 POKE S+4,16\n",
+  "hints": [
+   "Make a loop FOR N=1 TO 3 and READ a value in it.",
+   "The last line is DATA 17,21,25."
+  ],
+  "solution": "10 S=54272:POKE S+24,15:POKE S+5,9:POKE S+6,0\n20 FOR N=1 TO 3:READ H:POKE S+1,H\n30 POKE S+4,17\n40 FOR T=1 TO 200:NEXT T\n50 POKE S+4,16\n60 NEXT N\n70 DATA 17,21,25\n",
+  "runs": [
+   {
+    "poked": [
+     [
+      54273,
+      17
+     ],
+     [
+      54276,
+      17
+     ],
+     [
+      54276,
+      16
+     ],
+     [
+      54273,
+      21
+     ],
+     [
+      54276,
+      17
+     ],
+     [
+      54276,
+      16
+     ],
+     [
+      54273,
+      25
+     ],
+     [
+      54276,
+      17
+     ],
+     [
+      54276,
+      16
+     ]
+    ],
+    "memory_after": {
+     "54296": 15
+    }
+   }
+  ],
+  "uses": [
+   "READ",
+   "DATA"
+  ],
+  "language": "basic-v2"
+ },
+ {
+  "day": 22,
+  "title": "The game loop",
+  "topic": "Game logic",
+  "goal": "Give a game its heartbeat.",
+  "text": [
+   "Nearly every game is one loop: read the player, move things, check what happened, draw, and again.",
+   "Give each part its own piece with GOSUB. The loop then reads like a plan, and each part can be tested alone."
+  ],
+  "example": "10 T=0\n20 GOSUB 100:GOSUB 200\n30 IF T<5 THEN 20\n40 PRINT \"TIME IS UP\":END\n100 T=T+1:RETURN\n200 PRINT \"ROUND\";T:RETURN\n",
+  "exercise": "Fuel F starts at 10. Each round takes 3. Print FUEL and F every round, and EMPTY when F is 0 or less. Then stop.",
+  "starter": "10 F=10\n20 GOSUB 100\n40 PRINT \"EMPTY\":END\n100 F=F-3:PRINT \"FUEL\";F:RETURN\n",
+  "hints": [
+   "Go back to line 20 while there is fuel.",
+   "30 IF F>0 THEN 20"
+  ],
+  "solution": "10 F=10\n20 GOSUB 100\n30 IF F>0 THEN 20\n40 PRINT \"EMPTY\":END\n100 F=F-3:PRINT \"FUEL\";F:RETURN\n",
+  "runs": [
+   {
+    "has": [
+     "FUEL 7",
+     "FUEL 4",
+     "FUEL 1",
+     "FUEL-2",
+     "EMPTY"
+    ]
+   }
+  ],
+  "uses": [
+   "GOSUB",
+   "IF"
+  ],
+  "language": "basic-v2"
+ },
+ {
+  "day": 23,
+  "title": "Guess the number",
+  "topic": "Game logic",
+  "goal": "Write a complete small game.",
+  "text": [
+   "You now know enough for a real game. The computer thinks of a number, the player guesses, and the answers HIGHER and LOWER lead the way.",
+   "Count the turns in a variable. That gives the player something to beat."
+  ],
+  "example": "10 G=INT(RND(1)*10)+1:N=0\n20 INPUT \"GUESS 1-10\";A:N=N+1\n30 IF A<>G THEN PRINT \"NO\":GOTO 20\n40 PRINT \"YES, IN\";N;\"TURNS\"\n",
+  "exercise": "The secret number here is 42. Answer HIGHER when the guess is too low, LOWER when it is too high, and at 42 print RIGHT and the number of turns.",
+  "starter": "10 G=42:N=0\n20 INPUT \"GUESS\";A:N=N+1\n50 PRINT \"RIGHT\";N\n",
+  "hints": [
+   "You need two lines with IF. Both go back to line 20.",
+   "30 IF A<G THEN PRINT \"HIGHER\":GOTO 20"
+  ],
+  "solution": "10 G=42:N=0\n20 INPUT \"GUESS\";A:N=N+1\n30 IF A<G THEN PRINT \"HIGHER\":GOTO 20\n40 IF A>G THEN PRINT \"LOWER\":GOTO 20\n50 PRINT \"RIGHT\";N\n",
+  "runs": [
+   {
+    "inputs": [
+     "10",
+     "90",
+     "42"
+    ],
+    "has": [
+     "HIGHER",
+     "LOWER",
+     "RIGHT 3"
+    ]
+   },
+   {
+    "inputs": [
+     "42"
+    ],
+    "has": [
+     "RIGHT 1"
+    ],
+    "never": [
+     "HIGHER",
+     "LOWER"
+    ]
+   }
+  ],
+  "uses": [
+   "INPUT",
+   "IF"
+  ],
+  "language": "basic-v2"
+ },
+ {
+  "day": 24,
+  "title": "Points, levels and the best result",
+  "topic": "Game logic",
+  "goal": "Make a game harder and remember the record.",
+  "text": [
+   "Change a variable to make a game harder: less time, more enemies, faster steps. A level that rises every so many points does that by itself.",
+   "INT(P/100)+1 is 1 below 100 points, 2 from 100, 3 from 200. The highest result stays in a variable that you do not set back to 0."
+  ],
+  "example": "10 FOR P=0 TO 250 STEP 50\n20 L=INT(P/100)+1\n30 PRINT \"POINTS\";P;\"LEVEL\";L\n40 NEXT P\n",
+  "exercise": "Read five results until -1. Print BEST each time there is a new record, followed by that record.",
+  "starter": "10 B=0\n20 READ P:IF P=-1 THEN END\n40 GOTO 20\n50 DATA 30,20,80,75,120,-1\n",
+  "hints": [
+   "Only print when P is more than B.",
+   "IF P>B THEN B=P:PRINT \"BEST\";B"
+  ],
+  "solution": "10 B=0\n20 READ P:IF P=-1 THEN END\n30 IF P>B THEN B=P:PRINT \"BEST\";B\n40 GOTO 20\n50 DATA 30,20,80,75,120,-1\n",
+  "runs": [
+   {
+    "has": [
+     "BEST 30",
+     "BEST 80",
+     "BEST 120"
+    ],
+    "never": [
+     "BEST 20",
+     "BEST 75"
+    ],
+    "count": {
+     "BEST": 3
+    }
+   }
+  ],
+  "uses": [
+   "READ",
+   "IF"
+  ],
+  "language": "basic-v2"
+ },
+ {
+  "day": 25,
+  "title": "Speak to the processor",
+  "topic": "Assembly",
+  "goal": "Load a number and store it.",
+  "text": [
+   "BASIC is a program that does the work for you. In assembly you give the 6502 processor its own instructions, and that is hundreds of times faster.",
+   "LDA #7 loads the number 7 in A, a small box inside the processor. STA $D020 stores A at an address. $D020 is 53280 in hexadecimal: the border. RTS goes back to BASIC.",
+   ".basic at the top adds a BASIC line, so that RUN starts your code. Text after ; is a note."
+  ],
+  "example": ".basic\n        LDA #2          ; red\n        STA $D020       ; border\n        RTS\n",
+  "exercise": "Make the border black (0) and the background (at $D021) white (1).",
+  "starter": ".basic\n        LDA #0\n        STA $D020\n        RTS\n",
+  "hints": [
+   "Load the second color before you store it.",
+   "LDA #1 and STA $D021 go before RTS."
+  ],
+  "solution": ".basic\n        LDA #0\n        STA $D020\n        LDA #1\n        STA $D021\n        RTS\n",
+  "runs": [
+   {
+    "memory_after": {
+     "53280": 0,
+     "53281": 1
+    }
+   }
+  ],
+  "uses": [
+   "LDA",
+   "STA"
+  ],
+  "language": "asm6502"
+ },
+ {
+  "day": 26,
+  "title": "Loops with X",
+  "topic": "Assembly",
+  "goal": "Fill part of the screen at full speed.",
+  "text": [
+   "X and Y are two more boxes. INX adds 1 to X, DEX takes 1 away. STA $0400,X stores at $0400 plus X; $0400 is 1024, the start of the screen.",
+   "CPX #40 compares X with 40. BNE loop jumps back as long as they are not equal. loop: is a label, a name for that place."
+  ],
+  "example": ".basic\n        LDA #81\n        LDX #0\nloop:   STA $0400,X\n        INX\n        CPX #40\n        BNE loop\n        RTS\n",
+  "exercise": "Fill the first 80 places of the screen with the letter A (screen code 1).",
+  "starter": ".basic\n        LDA #81\n        LDX #0\nloop:   STA $0400,X\n        INX\n        CPX #40\n        BNE loop\n        RTS\n",
+  "hints": [
+   "Change what is loaded in A and where the loop ends."
+  ],
+  "solution": ".basic\n        LDA #1\n        LDX #0\nloop:   STA $0400,X\n        INX\n        CPX #80\n        BNE loop\n        RTS\n",
+  "runs": [
+   {
+    "memory_after": {
+     "1024": 1,
+     "1103": 1
+    },
+    "memory_not": {
+     "1104": 1
+    }
+   }
+  ],
+  "uses": [
+   "BNE",
+   "STA"
+  ],
+  "language": "asm6502"
+ },
+ {
+  "day": 27,
+  "title": "Print a text from assembly",
+  "topic": "Assembly",
+  "goal": "Use a routine that is already in the C64.",
+  "text": [
+   "JSR jumps to a routine and comes back, like GOSUB. The C64 has a routine at $FFD2 that prints the character in A.",
+   ".text puts characters in memory and .byte 0 marks the end. LDA text,X takes the next one. BEQ jumps when the last value was 0."
+  ],
+  "example": ".basic\n        LDX #0\nloop:   LDA text,X\n        BEQ done\n        JSR $FFD2\n        INX\n        BNE loop\ndone:   RTS\ntext:   .text \"READY PLAYER\"\n        .byte 13,0\n",
+  "exercise": "Print GAME OVER. The loop is there; the text and its end mark are not.",
+  "starter": ".basic\n        LDX #0\nloop:   LDA text,X\n        BEQ done\n        JSR $FFD2\n        INX\n        BNE loop\ndone:   RTS\ntext:   .byte 0\n",
+  "hints": [
+   "Use .text with quotation marks.",
+   "Keep a .byte 0 after it."
+  ],
+  "solution": ".basic\n        LDX #0\nloop:   LDA text,X\n        BEQ done\n        JSR $FFD2\n        INX\n        BNE loop\ndone:   RTS\ntext:   .text \"GAME OVER\"\n        .byte 0\n",
+  "runs": [
+   {
+    "has": [
+     "GAME OVER"
+    ]
+   }
+  ],
+  "uses": [
+   "JSR"
+  ],
+  "language": "asm6502"
+ },
+ {
+  "day": 28,
+  "title": "Add and decide",
+  "topic": "Assembly",
+  "goal": "Calculate and branch in assembly.",
+  "text": [
+   "ADC adds to A. Clear the carry first with CLC, or an old carry is added too. SEC and SBC subtract. The result of an 8-bit sum is never more than 255.",
+   "CMP compares. After CMP #10, BCC jumps when A was less than 10 and BCS when it was 10 or more."
+  ],
+  "example": ".basic\n        LDA #20\n        CLC\n        ADC #22\n        STA $0400\n        CMP #40\n        BCC small\n        LDA #1\n        STA $D020\nsmall:  RTS\n",
+  "exercise": "Address $C000 holds the points. Add 5. When the result is 50 or more, put 1 in $C001, otherwise 0. Keep the new points in $C000.",
+  "starter": ".basic\n        LDA $C000\n        STA $C000\n        LDA #0\n        STA $C001\n        RTS\n",
+  "hints": [
+   "Store 0 in $C001 first. Change it to 1 only when needed.",
+   "After CMP #50, BCC done skips the part for 50 or more."
+  ],
+  "solution": ".basic\n        LDA #0\n        STA $C001\n        LDA $C000\n        CLC\n        ADC #5\n        STA $C000\n        CMP #50\n        BCC done\n        LDA #1\n        STA $C001\ndone:   RTS\n",
+  "runs": [
+   {
+    "memory": {
+     "49152": 10
+    },
+    "memory_after": {
+     "49152": 15,
+     "49153": 0
+    }
+   },
+   {
+    "memory": {
+     "49152": 45
+    },
+    "memory_after": {
+     "49152": 50,
+     "49153": 1
+    }
+   },
+   {
+    "memory": {
+     "49152": 44
+    },
+    "memory_after": {
+     "49152": 49,
+     "49153": 0
+    }
+   }
+  ],
+  "uses": [
+   "ADC",
+   "CMP"
+  ],
+  "language": "asm6502"
+ },
+ {
+  "day": 29,
+  "title": "Plan your game: catch the star",
+  "topic": "Your own game",
+  "goal": "Build the parts of your final project.",
+  "text": [
+   "Your last project is a small game of your own. The player walks along the bottom row and catches falling stars. Today you write the part that says if a star was caught.",
+   "Write the plan down before the code: what is on the screen, what moves, how do you win points, when is it over? One GOSUB for each answer."
+  ],
+  "example": "10 REM X=PLAYER, S=STAR COLUMN, R=STAR ROW\n20 X=20:S=20:R=23\n30 R=R+1\n40 IF R=24 AND S=X THEN PRINT \"CAUGHT\"\n50 IF R=24 AND S<>X THEN PRINT \"MISSED\"\n",
+  "exercise": "Read pairs of player and star columns until -1. A star is caught when the player is at most one column away. Count the caught ones in P and print POINTS and P.",
+  "starter": "10 P=0\n20 READ X:IF X=-1 THEN 50\n30 READ S:IF S=X THEN P=P+1\n40 GOTO 20\n50 PRINT \"POINTS\";P\n60 DATA 5,5,10,11,20,25,8,7,-1\n",
+  "hints": [
+   "ABS(S-X) is the distance.",
+   "30 READ S:IF ABS(S-X)<=1 THEN P=P+1"
+  ],
+  "solution": "10 P=0\n20 READ X:IF X=-1 THEN 50\n30 READ S:IF ABS(S-X)<=1 THEN P=P+1\n40 GOTO 20\n50 PRINT \"POINTS\";P\n60 DATA 5,5,10,11,20,25,8,7,-1\n",
+  "runs": [
+   {
+    "has": [
+     "POINTS 3"
+    ]
+   }
+  ],
+  "uses": [
+   "READ",
+   "IF"
+  ],
+  "language": "basic-v2"
+ },
+ {
+  "day": 30,
+  "title": "Finish your game",
+  "topic": "Your own game",
+  "goal": "Make a complete game that is yours.",
+  "text": [
+   "Put it together: a loop that reads the joystick, moves the player on the bottom row, lets a star fall and checks the catch. The example is a whole game. Run it in the browser emulator to play it.",
+   "Then make it yours: another character, colors, a sound for a catch, three lives, faster stars. The check only looks for the parts every game needs, so everything else is up to you."
+  ],
+  "example": "10 PRINT \"{clr}\":X=20:P=0:L=3\n20 S=INT(RND(1)*40):R=0\n30 J=PEEK(56320)\n40 POKE 1984+X,32\n50 IF (J AND 4)=0 AND X>0 THEN X=X-1\n60 IF (J AND 8)=0 AND X<39 THEN X=X+1\n70 POKE 1984+X,87:POKE 56256+X,7\n80 POKE 1024+R*40+S,32:R=R+1\n90 IF R=24 THEN 120\n100 POKE 1024+R*40+S,42:POKE 55296+R*40+S,1\n110 GOTO 30\n120 IF S=X THEN P=P+1:POKE 53280,5:GOTO 20\n130 L=L-1:POKE 53280,2:IF L>0 THEN 20\n140 PRINT \"{home}GAME OVER, POINTS\";P\n",
+  "exercise": "Write your own game. It must read the joystick (56320) or the keyboard, use chance, draw with POKE, keep points in P and print GAME OVER at the end. With nobody at the stick it must end by itself.",
+  "starter": "10 PRINT \"{clr}\":X=20:P=0:L=3\n20 REM YOUR GAME LOOP\n900 PRINT \"POINTS\";P\n",
+  "hints": [
+   "Start from the example and change one thing at a time.",
+   "Keep the lives in L and take one away when a star is missed. At 0 the game is over."
+  ],
+  "solution": "10 PRINT \"{clr}\":X=20:P=0:L=3\n20 S=INT(RND(1)*40):R=18\n30 J=PEEK(56320)\n40 POKE 1984+X,32\n50 IF (J AND 4)=0 AND X>0 THEN X=X-1\n60 IF (J AND 8)=0 AND X<39 THEN X=X+1\n70 POKE 1984+X,88:POKE 56256+X,3\n80 POKE 1024+R*40+S,32:R=R+1\n90 IF R=24 THEN 120\n100 POKE 1024+R*40+S,90:POKE 55296+R*40+S,7\n110 GOTO 30\n120 IF ABS(S-X)<2 THEN P=P+10:GOTO 20\n130 L=L-1:IF L>0 THEN 20\n140 PRINT \"{home}GAME OVER, POINTS\";P\n",
+  "runs": [
+   {
+    "has": [
+     "GAME OVER"
+    ],
+    "poke_range": [
+     1024,
+     2023,
+     10
+    ],
+    "needs_var": "P"
+   }
+  ],
+  "uses": [
+   "RND",
+   "POKE",
+   "IF"
+  ],
+  "language": "basic-v2"
+ }
+]

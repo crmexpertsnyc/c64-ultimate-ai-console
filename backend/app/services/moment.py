@@ -40,11 +40,15 @@ def daily_moment(c, today: date | None = None) -> dict[str, Any]:  # noqa: ANN00
 
     # 🎮 a game from your library (not utilities like the terminal program)
     try:
-        from app.models.db import Game
+        from app.models.db import Game, Media
+        hidden = c.hidden.keys("game") if getattr(c, "hidden", None) else set()
         with c.sf() as s:
-            games = s.execute(select(Game.id, Game.title, Game.cover_url, Game.year, Game.publisher)
+            games = s.execute(select(Game.id, Game.title, Game.cover_url, Game.year, Game.publisher, Game.genre, Game.play_count,
+                                     Game.favorite)
+                              .where(Game.category == "game", Game.id.in_(select(Media.game_id).where(Media.missing.is_(False))))
                               .order_by(Game.id)).all()
-        games = [g for g in games if "ccgms" not in (g.title or "").lower() and "terminal" not in (g.title or "").lower()]
+        games = [g for g in games if str(g.id) not in hidden and "ccgms" not in (g.title or "").lower()
+                 and "terminal" not in (g.title or "").lower()]
         g = _pick(rng("game"), games)
         if g:
             review = None
@@ -55,10 +59,17 @@ def daily_moment(c, today: date | None = None) -> dict[str, Any]:  # noqa: ANN00
                 if best:
                     review = {"magazine": best.get("magazine"), "score": best.get("score"), "date": best.get("date"),
                               "coverUrl": best.get("coverUrl")}
+            reason = ("One of your favorites" if g.favorite else "In your library, not played yet" if not g.play_count
+                      else f"You played it {g.play_count} time{'s' if g.play_count != 1 else ''}")
             out["game"] = {"id": g.id, "title": g.title, "coverUrl": g.cover_url, "year": g.year,
-                           "publisher": g.publisher, "review": review}
+                           "publisher": g.publisher, "review": review,
+                           "reason": reason}
     except Exception:  # noqa: BLE001 - one section must not blank the card
         pass
+
+    from .discover import on_this_day
+    if day := on_this_day(today):
+        out["onThisDay"] = day
 
     # 🎵 a classic SID tune
     title, composer = _pick(rng("tune"), CLASSIC_TUNES)

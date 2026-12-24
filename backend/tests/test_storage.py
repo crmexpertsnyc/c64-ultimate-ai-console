@@ -436,7 +436,7 @@ def test_sync_when_storage_appears_or_games_arrive(app_client, tmp_path):
 def test_duplicates_are_only_reported(app_client, tmp_path):
     with app_client(HARDWARE_WRITES=True) as c:
         gid, vol, pf = _game(c, tmp_path), _volume(c)["id"], c.app.state.container.platform
-        assert c.get("/api/duplicates").json() == {"files": [], "titles": []}
+        assert c.get("/api/duplicates").json() == {"files": [], "titles": [], "kept": 0}
         for path in ("C64Console/one.prg", "C64Console/two.prg"):
             pf._remember(vol, path, "copy", 9, "a" * 64, "hash", gid)
         assert c.get("/api/duplicates").json()["files"][0]["paths"] == ["C64Console/one.prg", "C64Console/two.prg"]

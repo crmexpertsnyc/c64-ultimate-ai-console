@@ -66,7 +66,8 @@ export function SavesCard({ game }: { game: Game }) {
           const r = await vaultApi.workingCopy(game.id, disk.id, target!.id, 'C64Console')
           return `A copy to play and save on: ${r.path}. The original stays as it is.`
         })}>Make a working copy of the disk</button>}
-        {!target && <span className="muted small">Your C64's storage is not reachable now.</span>}
+        {!target && <span className="muted small">{volumes.some((x) => x.available && (x.kind === 'ultimate' || x.kind === 'simulator'))
+          ? 'Writing to your C64 is off. Turn it on in Settings to make disks.' : "Your C64's storage is not reachable now."}</span>}
       </div>
       <details><summary>How this game can save</summary>
         <ul className="file-list">{v.kinds.map((k) => (
