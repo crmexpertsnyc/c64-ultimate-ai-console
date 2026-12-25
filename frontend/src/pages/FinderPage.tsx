@@ -67,7 +67,7 @@ export function FinderPage() {
         <Card title={open.length ? `${many(open.length, 'folder')} found` : 'Found folders'}>
           {!open.length && <Empty>{st.found.length ? 'Nothing left to decide.' : 'No other folders with C64 games were found.'}</Empty>}
           <ul className="found">{open.map((f) => <Folder key={f.path} f={f} busy={adding !== null} adding={adding === f.path} onAdd={() => add(f)} onHide={() => hide(f, true)} />)}</ul>
-          {st.few > 0 && <p className="muted small">{many(st.few, 'more C64 file')} {st.few === 1 ? 'sits' : 'sit'} in folders with only a few of them. <Link to="/settings#library">Add such a folder by hand</Link>.</p>}
+          {st.few > 0 && <p className="muted small">{many(st.few, 'more C64 file')} {st.few === 1 ? 'sits' : 'sit'} among other files, so no folder is suggested for {st.few === 1 ? 'it' : 'them'}. <Link to="/settings#library">Add a folder by hand</Link>.</p>}
           {st.closed > 0 && <p className="muted small">Windows did not let the app look into {many(st.closed, 'folder')}.</p>}
           {hidden.length > 0 && <details><summary>{many(hidden.length, 'folder')} you don't want</summary>
             {hidden.map((f) => <div key={f.path} className="found-hidden"><span>{f.path}</span><button className="btn btn-sm" onClick={() => hide(f, false)}>Show again</button></div>)}</details>}

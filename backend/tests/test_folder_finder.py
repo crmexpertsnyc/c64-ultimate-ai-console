@@ -42,6 +42,15 @@ def test_not_the_whole_of_downloads(tmp_path):
     assert find(tmp_path, ["Downloads"]) == {"Downloads": 7, "Downloads/C64": 4}
 
 
+def test_a_folder_with_one_game(tmp_path):
+    """Downloads often come as one folder a game, with a single disk in it."""
+    put(tmp_path, "Downloads/quest/Quest.d64", "Downloads/quest/readme.txt", "Downloads/pair/P1.d64", "Downloads/pair/P2.d64",
+        "Downloads/Loose.d64", "Downloads/tool/tool.prg", "Downloads/work/x.d64", "Downloads/work/main.py", "Downloads/a.docx")
+    assert find(tmp_path, ["Downloads"]) == {"Downloads/quest": 1, "Downloads/pair": 2}
+    put(tmp_path, *(f"Games/{a}/{a}.d64" for a in ("Alpha", "Bravo", "Delta")))
+    assert find(tmp_path, ["Downloads"])["Games"] == 3                  # together, when a folder holds them
+
+
 def test_a_stick_with_other_things_is_not_suggested_whole(tmp_path):
     put(tmp_path, *(f"Old PC/C64/G{i}.d64" for i in range(30)), *(f"Tunes/T{i}.sid" for i in range(9)),
         *(f"Old PC/Taxes/t{i}.xlsx" for i in range(9)))
@@ -58,7 +67,7 @@ def test_other_games_beside_them_are_left_out(tmp_path):
 def test_things_that_only_look_like_c64_files(tmp_path):
     put(tmp_path, *(f"certs/site{i}.crt" for i in range(9)), data=b"-----BEGIN CERTIFICATE-----" * 60)
     put(tmp_path, *(f"watch/app{i}.prg" for i in range(9)), data=b"\0" * 90_000)
-    put(tmp_path, *(f"odd/p{i}.prg" for i in range(4)), "one/single.d64")
+    put(tmp_path, *(f"odd/p{i}.prg" for i in range(4)), "one/single.d64", "one/letter.docx")
     put(tmp_path, *(f"web/node_modules/x/p{i}.d64" for i in range(9)), *(f"Windows/p{i}.d64" for i in range(9)))
     assert find(tmp_path) == {}
     put(tmp_path, "odd/p5.prg")

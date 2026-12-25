@@ -147,6 +147,11 @@ def _enough(files: list[tuple[str, str, int, bool]]) -> bool:
     return len(files) >= (AT_LEAST if any(f[1] in SURE for f in files) else WEAK_AT_LEAST)
 
 
+def _one_game(node: Node, files: list[tuple[str, str, int, bool]]) -> bool:
+    """A folder for a single game: a disk or two that only a C64 uses, and nothing that belongs to something else."""
+    return any(f[1] in SURE for f in files) and not node.other
+
+
 def _any(nodes: list[Node], test: Callable[[str], bool]) -> bool:
     return any(test(n.path) or _any(n.kids, test) for n in nodes)
 
@@ -161,6 +166,8 @@ def suggest(node: Node, general: Callable[[str], bool]) -> list[Node]:
     if not general(node.path) and not _any(node.kids, general):
         # a folder that is called C64 may hold more of other things, such as tools
         if _enough(files) and len(files) >= node.other * (1 if C64_NAME.search(os.path.basename(node.path)) else 10):
+            return [node]
+        if _one_game(node, files):
             return [node]
         if not files and node.zipped() >= WEAK_AT_LEAST and node.zipped() >= node.other:
             return [node]
