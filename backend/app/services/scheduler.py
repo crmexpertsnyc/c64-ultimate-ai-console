@@ -262,6 +262,9 @@ def build(container) -> Scheduler:  # noqa: ANN001, C901
     if collect is not None:
         sch.add(Job("auto-collect", "Automatic downloads", "releases", HOUR, collect.run_timed, available=collect.why_not,
                     note="Your wish list and rules, within your limits. Files go to the library on this PC"))
+        sch.add(Job("auto-copy", "Copy new downloads to the C64", "releases", 15 * MIN, collect.copy.run,
+                    available=collect.copy.why_not,
+                    note="Only into the folder you chose on Play → Automatic downloads, and never while a game runs"))
     bbs = getattr(c, "bbs", None)
     if bbs is not None:
         sch.add(Job("bbs-directory", "BBS directory", "bbs", 7 * DAY, bbs.refresh,

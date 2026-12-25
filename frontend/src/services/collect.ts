@@ -8,13 +8,21 @@ export type ItemState = 'waiting' | 'done' | 'owned' | 'refused' | 'failed' | 's
 export interface CollectItem {
   id: number; title: string; source: Source; why: string; url: string | null; state: ItemState; note: string | null
   size: number; gameId: number | null; at: number
+  c64: { state: CopyState; note: string | null } | null
 }
+export type CopyState = 'waiting' | 'copied' | 'conflict' | 'failed' | 'skipped'
+/** Copies of new downloads on the C64's stick. `asks`: downloads that need an answer. */
+export interface AutoCopy {
+  enabled: boolean; volumeId: number | null; folder: string; label: string | null
+  waiting: number; asks: number; copying: boolean; why: string | null
+}
+export interface CopyPlaces { places: { volumeId: number; label: string; folder: string }[]; why: string | null }
 export interface Collect {
   enabled: boolean; sources: Record<Source, boolean>; folder: string
   perDay: number; mbPerDay: number; mbTotal: number; hourFrom: number; hourTo: number
   running: boolean; last: { at: number; text: string; errors: string[] } | null
   usage: { today: number; bytesToday: number; bytesTotal: number }
-  wishes: Wish[]; rules: Rule[]; states: Partial<Record<ItemState, number>>; timetable: boolean; catalogReady: boolean
+  wishes: Wish[]; rules: Rule[]; states: Partial<Record<ItemState, number>>; timetable: boolean; catalogReady: boolean; c64: AutoCopy
 }
 export type Changes = Partial<Pick<Collect, 'enabled' | 'folder' | 'perDay' | 'mbPerDay' | 'mbTotal' | 'hourFrom' | 'hourTo'>> & { sources?: Partial<Record<Source, boolean>> }
 
@@ -31,4 +39,7 @@ export const collect = {
   activity: (offset = 0) => get<{ total: number; items: CollectItem[] }>(`${at}/activity${qs({ offset, limit: 30 })}`),
   retry: (id: number) => post<Collect>(`${at}/activity/${id}/retry`),
   skip: (id: number) => post<Collect>(`${at}/activity/${id}/skip`),
+  places: () => get<CopyPlaces>(`${at}/c64`),
+  copyTo: (c: { enabled: boolean; volumeId?: number; folder?: string }) => request<Collect>('PUT', `${at}/c64`, c),
+  copyAnswer: (id: number, what: 'retry' | 'rename' | 'skip') => post<Collect>(`${at}/activity/${id}/copy`, { do: what }),
 }
