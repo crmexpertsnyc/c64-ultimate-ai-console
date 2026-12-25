@@ -2,8 +2,8 @@
 
     wish / rule / folder → waiting → fetched → checked → library on this PC
 
-Off until switched on, and each source is off until switched on. Nothing is ever sent to the C64 from here, and nothing
-that exists is replaced or deleted. No AI or agent can reach this service.
+Off until switched on, and each source is off until switched on. Nothing that exists is replaced or deleted. Copies for
+the C64's stick are a separate switch and a separate step (``auto_copy.py``). No AI or agent can reach this service.
 """
 
 from __future__ import annotations
@@ -29,6 +29,7 @@ from app.models.db import Game, Media, NewsItem
 
 from . import tidy
 from .assembly64 import Assembly64Error
+from .auto_copy import AutoCopy
 from .catalog import MAX_FILES, MAX_TOTAL_BYTES, TooLarge
 from .imports import FileTooLarge, ImportError_
 from .tidy import exact_key
@@ -46,6 +47,7 @@ WAIT_FOR_DISKS = 6 * HOUR             # "Disk 1" alone: give the others time to 
 DEFAULTS: dict[str, Any] = {
     "enabled": False, "sources": {"csdb": False, "catalog": False, "folder": False}, "folder": "", "folderSince": 0,
     "perDay": 5, "mbPerDay": 50, "mbTotal": 1000, "hourFrom": 0, "hourTo": 0,
+    "c64": {"enabled": False, "volumeId": None, "folder": ""},
 }
 
 
@@ -106,6 +108,7 @@ class CollectService:
         self.pause = 2.0                          # seconds between downloads: polite to the sites
         self._task: asyncio.Task | None = None
         self._hashes: dict[tuple, str] = {}
+        self.copy = AutoCopy(self)
 
     # ------------------------------------------------------------ settings
     def settings(self) -> dict[str, Any]:
@@ -116,7 +119,7 @@ class CollectService:
 
     def configure(self, changes: dict[str, Any]) -> dict[str, Any]:
         now = self.settings()
-        new = {**now, **{k: v for k, v in changes.items() if k in DEFAULTS and k not in ("sources", "folderSince")}}
+        new = {**now, **{k: v for k, v in changes.items() if k in DEFAULTS and k not in ("sources", "folderSince", "c64")}}
         new["sources"] = {**now["sources"], **(changes.get("sources") or {})}
         if new["folder"] != now["folder"]:
             new["folder"] = self._good_folder(new["folder"]) if new["folder"] else ""
@@ -126,6 +129,10 @@ class CollectService:
             new["folderSince"] = time.time()      # only what arrives from now on
         if new["enabled"] and not any(new["sources"].values()):
             raise ValueError("Switch on at least one source first.")
+        return self.save(new)
+
+    def save(self, changes: dict[str, Any]) -> dict[str, Any]:
+        new = {**self.settings(), **changes}
         with self.c.sf() as s:
             row = s.get(CollectSettings, 1)
             if row is None:
@@ -246,7 +253,8 @@ class CollectService:
                      for r in s.scalars(select(CollectRule).order_by(CollectRule.id))]
         out = {k: v for k, v in self.settings().items() if k != "folderSince"}
         return {**out, "running": self.running, "last": self.last, "usage": self.usage(), "wishes": wishes, "rules": rules,
-                "states": states, "timetable": bool(self.c.settings.NEWS_MONITOR), "catalogReady": self.c.catalog.configured}
+                "states": states, "c64": self.copy.summary(),
+                "timetable": bool(self.c.settings.NEWS_MONITOR), "catalogReady": self.c.catalog.configured}
 
     def activity(self, offset: int = 0, limit: int = 30) -> dict[str, Any]:
         with self.c.sf() as s:
@@ -256,7 +264,7 @@ class CollectService:
                 CollectItem.id.desc()).offset(offset).limit(limit))
             return {"total": total, "items": [
                 {"id": i.id, "title": i.title, "source": i.source, "why": i.why, "url": i.url, "state": i.state, "note": i.note,
-                 "size": i.size, "gameId": i.game_id, "at": i.done_at or i.created_at} for i in rows]}
+                 "size": i.size, "gameId": i.game_id, "at": i.done_at or i.created_at, "c64": self.copy.shown(i)} for i in rows]}
 
     # ------------------------------------------------------------ a run
     def start_run(self) -> None:
@@ -265,19 +273,21 @@ class CollectService:
         if self.running:
             raise RuntimeError("It is already checking.")
         self.running = True                       # from this moment, so the page follows along
-        self._task = asyncio.create_task(self._run(), name="auto-collect")
+        self._task = asyncio.create_task(self._run(any_hour=True), name="auto-collect")
 
     async def stop(self) -> None:
         if self._task and not self._task.done():
             self._task.cancel()
             await asyncio.gather(self._task, return_exceptions=True)
+        await self.copy.stop()
 
     async def run_timed(self) -> str:
+        return await self.run() if self.in_hours() else "outside your hours"
+
+    def in_hours(self) -> bool:
         cfg = self.settings()
         hour, a, b = datetime.now().hour, cfg["hourFrom"], cfg["hourTo"]
-        if a != b and not (a <= hour < b if a < b else hour >= a or hour < b):
-            return "outside your hours"
-        return await self.run()
+        return a == b or (a <= hour < b if a < b else hour >= a or hour < b)
 
     async def run(self) -> str:
         if self.running or not self.settings()["enabled"]:
@@ -285,7 +295,7 @@ class CollectService:
         self.running = True
         return await self._run()
 
-    async def _run(self) -> str:
+    async def _run(self, any_hour: bool = False) -> str:
         errors: list[str] = []
         got: Counter = Counter()
         try:
@@ -303,6 +313,11 @@ class CollectService:
                                          got["refused"] and f"{got['refused']} refused",
                                          got["failed"] and f"{got['failed']} could not be fetched") if t) or "nothing new"
             self.last = {"at": time.time(), "text": text, "errors": errors[:3]}
+        if self.copy.why_not() is None:           # a problem with the C64 is no problem of the downloads
+            try:
+                text += f"; {await self.copy.run(any_hour)}"
+            except Exception:  # noqa: BLE001
+                log.exception("copying downloads to the C64")
         return text + (f"; {errors[0]}" if errors else "")
 
     # -- finding
@@ -474,6 +489,7 @@ class CollectService:
                 raise Owned(have[0])
 
         same = await asyncio.to_thread(self._library, exact_key(item.title))
+        before = self.copy.newest_file()
         state, note, game_id = "done", "Another version of a game you have" if same else None, None
         try:
             async with self.c.audit.action("auto-collect", "collect.fetch", item.title, {"key": item.key}) as rec:
@@ -494,7 +510,7 @@ class CollectService:
             state = "failed" if item.tries + 1 >= MAX_TRIES else "waiting"
             start = "Could not be fetched" if state == "failed" else "Will try again"
             note = f"{start}: {exc if known else type(exc).__name__}"[:300]
-        self._finish(item.id, state, note, game_id, size[0])
+        self._finish(item.id, state, note, game_id, size[0], before)
         return "later" if state == "waiting" else state
 
     async def _get(self, item: CollectItem, room: int, check) -> int:  # noqa: ANN001
@@ -518,7 +534,7 @@ class CollectService:
             name, data = "game.zip", buf.getvalue()
         return await self.c.imports.import_bytes(name, data, title=item.title, source="folder")
 
-    def _finish(self, iid: int, state: str, note: str | None, game_id: int | None, size: int) -> None:
+    def _finish(self, iid: int, state: str, note: str | None, game_id: int | None, size: int, before: int = 0) -> None:
         now = time.time()
         with self.c.sf() as s:
             i = s.get(CollectItem, iid)
@@ -532,6 +548,8 @@ class CollectService:
                 i.next_at = 0.0 if later else now + HOUR * 4 ** (i.tries - 1)
             else:
                 i.done_at = now
+                if state == "done":
+                    self.copy.mark(s, i, before)
             w = s.get(CollectWish, i.wish_id) if i.wish_id else None
             if w and state in ("done", "owned"):
                 w.state, w.note, w.game_id = "have", "In your library", game_id

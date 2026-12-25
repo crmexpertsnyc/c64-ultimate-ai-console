@@ -34,6 +34,14 @@ export function Joystick({ port, enabled, onPortChange, singleFire = false, port
     input.joy([d], 'release', port)
   }, [port])
 
+  // Let go on the old port first, or what is held there would stay held on the C64.
+  const changePort = (p: number) => {
+    if (p === port) return
+    heldRef.current.forEach((d) => release(d))
+    onPortChange(p)
+  }
+  const other = port === 1 ? 2 : 1
+
   // Physical keyboard → joystick when capture is on.
   useEffect(() => {
     if (!capture || !enabled) return
@@ -91,7 +99,7 @@ export function Joystick({ port, enabled, onPortChange, singleFire = false, port
           {[1, 2].map((p) => (
             <button key={p} role="radio" aria-checked={port === p} className={`seg-btn ${port === p ? 'on' : ''}`}
               disabled={!ports.includes(p)} title={ports.includes(p) ? undefined : 'Not wired on the joystick bridge'}
-              onClick={() => onPortChange(p)}>Port {p}</button>
+              onClick={() => changePort(p)}>Port {p}</button>
           ))}
         </div>
         <label className="toggle">
@@ -99,6 +107,11 @@ export function Joystick({ port, enabled, onPortChange, singleFire = false, port
           Arrow keys + Space
         </label>
       </div>
+      {enabled && ports.includes(other) && (
+        <button className="btn btn-sm joy-other" onClick={() => changePort(other)}
+          title="Each game listens to one of the C64's two joystick ports. This changes the port the app uses, for on-screen, keyboard and PC joysticks.">
+          Nothing moving? Try port {other}</button>
+      )}
       <div className="joy-body">
         <div className="dpad">
           {btn('up', '▲')}

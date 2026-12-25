@@ -13,6 +13,7 @@ import hashlib
 import logging
 import secrets
 import time
+from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -91,6 +92,8 @@ class Platform:
         self._plans: dict[str, dict[str, Any]] = {}
         self._write_lock = asyncio.Lock()       # one new file at a time, whoever asks
         self._cancel: set[int] = set()
+        # why a file of an automatic copy must wait (set by auto_copy.py); without it such a job copies nothing
+        self.auto_hold: Callable[[int, str], str | None] = lambda volume_id, folder: "automatic copies are not set up"
         self._was_there: set[int] = set()       # volumes connected at the last look, for "on connect"
         self._synced_media: dict[int, int] = {}  # rule → newest file it has seen, for "on import"
         self._recover()
@@ -358,6 +361,13 @@ class Platform:
         vol = self._volumes.get(v.id)
         return vol.root if vol else v.root.partition("#")[0]
 
+    async def there_now(self) -> list[tuple[int, str, Volume]]:
+        """All storage that is connected at this moment: id, name, storage."""
+        await self.refresh(force=True)
+        with self.sf() as s:
+            return [(v.id, v.label, self._volumes[v.id]) for v in s.scalars(select(StorageVolume).order_by(StorageVolume.id))
+                    if v.id in self._volumes]
+
     async def volume(self, volume_id: int, sure: bool = False) -> Volume:
         """The storage, if it is connected. `sure` looks at a stick again: it could have been swapped seconds ago."""
         await self.refresh()
@@ -623,12 +633,17 @@ class Platform:
             j.state = "running"
             ids = list(s.scalars(select(TransferItem.id).where(TransferItem.job_id == job_id, TransferItem.state == "queued")
                                  .order_by(TransferItem.id)))
-            volume_id, source, agreed = j.volume_id, j.source, j.allow_interrupt
+            volume_id, source, agreed, folder = j.volume_id, j.source, j.allow_interrupt, j.folder
             s.commit()
         async with self.c.audit.action(source, "files.copy", None, {"job": job_id, "files": len(ids)}) as rec:
+            waits = False
             for item_id in ids:
                 if job_id in self._cancel:
                     break
+                if source == "auto-collect" and (held := self.auto_hold(volume_id, folder)):
+                    self._set(item_id, state="interrupted", error=held)
+                    waits = True
+                    continue
                 started = time.monotonic()
                 try:
                     with may_reset(agreed):
@@ -644,7 +659,7 @@ class Platform:
                 self._set(item_id, seconds=round(time.monotonic() - started, 2))
             self._finish(job_id)
             state = self.job(job_id)["state"]
-            rec.success = state in ("completed", "canceled")
+            rec.success = waits or state in ("completed", "canceled")
             rec.set_response({"job": job_id, "state": state})
 
     async def _source_bytes(self, origin: dict[str, Any]) -> bytes:

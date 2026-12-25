@@ -119,10 +119,11 @@ export function useGamepad({ joystickMode, joystickPort, singleFire = false, onC
     let prev = new Set<PadAction>()
     const nextRepeat: Partial<Record<PadAction, number>> = {}
     const joyHeld = new Set<string>()
+    let heldPort = state.current.joystickPort // where joyHeld is held
 
     const releaseJoystick = () => {
       if (joyHeld.size) {
-        sendJoystick(state.current.joystickPort, [])
+        sendJoystick(heldPort, [])
         joyHeld.clear()
       }
     }
@@ -171,9 +172,14 @@ export function useGamepad({ joystickMode, joystickPort, singleFire = false, onC
         // Joystick passthrough: mirror the pad onto the C64 joystick.
         const want = new Set([...held].map((a) => JOY[a]).filter(Boolean)
           .map((j) => (state.current.singleFire && j!.startsWith('fire') ? 'fire' : j)) as string[])
+        // Port switched while something is held: let go on the old port, then hold it on the new one.
+        if (state.current.joystickPort !== heldPort) {
+          releaseJoystick()
+          heldPort = state.current.joystickPort
+        }
         const changed = want.size !== joyHeld.size || [...want].some((j) => !joyHeld.has(j))
         if (changed) {
-          sendJoystick(state.current.joystickPort, [...want])
+          sendJoystick(heldPort, [...want])
           joyHeld.clear()
           want.forEach((j) => joyHeld.add(j))
         }

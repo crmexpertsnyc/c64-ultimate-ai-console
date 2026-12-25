@@ -14,3 +14,5 @@
 .col-refused, .col-failed { color: var(--warn); }
 .col-ask { border-left: 3px solid var(--warn); padding-left: .75rem; }
 @media (max-width: 640px) { .col-row.col-act { flex-direction: column; } .col-row.col-act > :first-child { width: 100%; } }
+.col-c64 { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); gap: .75rem; margin-top: .75rem; }
+.col-c64 .col-wide { grid-column: 1 / -1; margin: 0; }

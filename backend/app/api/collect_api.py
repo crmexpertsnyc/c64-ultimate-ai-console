@@ -9,6 +9,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import BaseModel, Field
 
 from app.container import Container
+from app.services.storage import StorageError
 
 from .bbs_api import is_admin
 from .deps import get_container
@@ -39,6 +40,16 @@ class CollectChanges(BaseModel):
     mbTotal: int | None = Field(None, ge=10, le=100_000)
     hourFrom: int | None = Field(None, ge=0, le=23)
     hourTo: int | None = Field(None, ge=0, le=23)
+
+
+class CollectC64(BaseModel):
+    enabled: bool
+    volumeId: int | None = None
+    folder: str | None = Field(None, max_length=300)
+
+
+class CollectCopyAnswer(BaseModel):
+    do: Literal["retry", "rename", "skip"]
 
 
 class CollectWishBody(BaseModel):
@@ -74,6 +85,25 @@ async def collect_status(c: Container = Depends(admin)):
 @router.patch("", summary="Switch automatic downloads or a source on or off, set the folder and the limits")
 async def collect_change(body: CollectChanges, c: Container = Depends(admin)):
     return _do(c, c.collect.configure, body.model_dump(exclude_none=True))
+
+
+@router.get("/c64", summary="Approved folders on the sticks in the C64 now, for automatic copies")
+async def collect_c64_places(c: Container = Depends(admin)):
+    return await c.collect.copy.places()
+
+
+@router.put("/c64", summary="Copy new downloads to one folder on the C64's stick, or stop doing that")
+async def collect_c64(body: CollectC64, c: Container = Depends(admin)):
+    try:
+        await c.collect.copy.change(body.enabled, body.volumeId, body.folder)
+    except StorageError as exc:
+        raise HTTPException(400, str(exc)) from exc
+    return c.collect.summary()
+
+
+@router.post("/activity/{item_id}/copy", summary="One download's copy: try again, use another name, or don't copy it")
+async def collect_copy_answer(item_id: int, body: CollectCopyAnswer, c: Container = Depends(admin)):
+    return _do(c, c.collect.copy.answer, item_id, body.do)
 
 
 @router.post("/run", summary="Check now (within the limits)")

@@ -225,7 +225,7 @@ export function StreamPage() {
         <div className={canKeyboard ? 'play-controls' : ''}>
           {canJoystick && (
             <Card title={viaBridge ? '🕹 Joystick (via joystick bridge)' : 'Joystick'}>
-              <Joystick port={port} enabled onPortChange={(p) => api.joystickPort(p)} singleFire={viaBridge}
+              <Joystick port={port} enabled onPortChange={(p) => { api.joystickPort(p).catch((e) => toast(errorMessage(e), 'error')) }} singleFire={viaBridge}
                 ports={viaBridge ? status?.input?.bridge?.ports ?? [2] : [1, 2]} />
               <p className="muted small">Tick "Arrow keys + Space" to play with your PC keyboard, or plug in a gamepad.</p>
             </Card>
