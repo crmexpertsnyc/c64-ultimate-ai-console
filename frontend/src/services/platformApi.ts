@@ -1,4 +1,4 @@
-import { get, post, qs, request } from './api'
+import { ApiError, get, post, qs, request } from './api'
 
 export interface Volume {
   id: number; label: string; root: string; kind: 'local' | 'ultimate' | 'teensyrom' | 'simulator' | null
@@ -68,6 +68,10 @@ export interface DiskChoice { kind: 'disk' | 'save'; id: number; label: string; 
 export interface DrivePlan { disks: number; choices: DiskChoice[]; driveB: DiskChoice | null; problems: string[]; ready: boolean; now: Record<string, string> }
 export interface Duplicates { kept: number; files: { key: string; volume: string; size: number; paths: string[] }[]; titles: { id: number; title: string; format: string }[][] }
 
+/** Nothing was read, because reading a TeensyROM can reset the C64 and nobody agreed to that yet. */
+export const needsReset = (e: unknown) => e instanceof ApiError && e.kind === 'resets'
+export const RESET_OK = 'I know this can reset the C64 and stop what is running'
+
 export const platformApi = {
   drivePlan: (game: number) => get<DrivePlan>(`/api/games/${game}/disk-plan`),
   chooseDriveB: (game: number, c: { kind: string; id: number } | null) => request<DrivePlan>('PUT', `/api/games/${game}/disk-plan`, c ?? {}),
@@ -88,9 +92,11 @@ export const platformApi = {
   snapshotExport: (id: string) => get<unknown>(`/api/hardware/settings/snapshots/${id}`),
   snapshotImport: (doc: unknown) => post('/api/hardware/settings/snapshots/import', doc),
   compare: (id: string) => get<{ sameFirmware: boolean; differences: SettingDiff[] }>(`/api/hardware/settings/snapshots/${id}/compare`),
-  browse: (volumeId: number, path: string) => get<{ path: string; entries: Entry[] }>(`/api/files${qs({ volumeId, path })}`),
+  browse: (volumeId: number, path: string, allowInterrupt = false) =>
+    get<{ path: string; entries: Entry[] }>(`/api/files${qs({ volumeId, path, allowInterrupt: allowInterrupt || undefined })}`),
   makeFolder: (volumeId: number, path: string) => post('/api/files/folder', { volumeId, path }),
-  importFile: (volumeId: number, path: string) => post<{ gameId: number }>('/api/files/import', { volumeId, path }),
+  importFile: (volumeId: number, path: string, allowInterrupt = false) =>
+    post<{ gameId: number }>('/api/files/import', { volumeId, path, allowInterrupt }),
   planCopy: (b: CopyBody) => post<CopyPlan>('/api/transfers/plan', b),
   copy: (b: CopyBody) => post<Transfer>('/api/transfers', b),
   transfers: () => get<{ items: Transfer[] }>('/api/transfers'),
@@ -98,7 +104,7 @@ export const platformApi = {
   retry: (id: number) => post<Transfer>(`/api/transfers/${id}/retry`),
   locations: (gameId: number) => get<{ locations: Location[] }>(`/api/games/${gameId}/locations`),
   mount: (id: number, drive: string) => post<{ mode: string }>(`/api/locations/${id}/mount`, { drive }),
-  restore: (id: number) => post<{ gameId: number }>(`/api/locations/${id}/restore`),
+  restore: (id: number, allowInterrupt = false) => post<{ gameId: number }>(`/api/locations/${id}/restore`, { allowInterrupt }),
   playCartridge: (id: number) => post(`/api/locations/${id}/play`),
   planDisk: (b: DiskBody) => post<DiskPlan>('/api/disks/plan', b),
   createDisk: (plan: string) => post<{ path: string; verified: string; note: string | null }>('/api/disks', { plan }),

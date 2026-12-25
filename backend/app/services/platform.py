@@ -52,6 +52,7 @@ from .storage import (
     approved_folders,
     clean_path,
     device_name,
+    may_reset,
 )
 
 log = logging.getLogger("c64.platform")
@@ -375,11 +376,12 @@ class Platform:
             raise StorageError("That storage is not connected right now.")
         return vol
 
-    async def browse(self, volume_id: int, path: str = "") -> dict[str, Any]:
+    async def browse(self, volume_id: int, path: str = "", allow_interrupt: bool = False) -> dict[str, Any]:
         vol = await self.volume(volume_id)
         path = clean_path(path, vol.device_names)
         try:
-            entries = await vol.list(path)
+            with may_reset(allow_interrupt):
+                entries = await vol.list(path)
         except FileNotFoundError:
             raise StorageError("That folder is not there.") from None
         with self.sf() as s:
@@ -414,15 +416,21 @@ class Platform:
                  "The file is missing on this PC." if m.missing else None,
                  "sub": device_name(titles.get(m.game_id) or "") if m.game_id in many else ""} for m in rows]
 
-    async def plan(self, volume_id: int, folder: str, *, game_ids: list[int] | None = None,
-                   media_ids: list[int] | None = None, files: list[dict[str, Any]] | None = None) -> dict[str, Any]:
-        """What a copy would do, without doing it. Nothing but folder lists is read from the destination."""
+    async def plan(self, volume_id: int, folder: str, *, allow_interrupt: bool = False, **what: Any) -> dict[str, Any]:
+        """What a copy would do, without doing it. Nothing but folder lists is read, from the destination and the source."""
+        with may_reset(allow_interrupt):
+            return await self._plan(volume_id, folder, **what)
+
+    async def _plan(self, volume_id: int, folder: str, *, game_ids: list[int] | None = None,
+                    media_ids: list[int] | None = None, files: list[dict[str, Any]] | None = None) -> dict[str, Any]:
         vol = await self.volume(volume_id)
         folder = clean_path(folder, vol.device_names)
+        interrupts = vol.interrupts
         with self.sf() as s:
             wanted = self._items_from(s, game_ids or [], media_ids or [])
         for f in files or []:
             src = await self.volume(int(f["volumeId"]))
+            interrupts = interrupts or src.interrupts
             path = clean_path(str(f["path"]), src.device_names)
             entry = await src.find(path)
             wanted.append({"origin": {"volumeId": int(f["volumeId"]), "path": path}, "name": path.rpartition("/")[2],
@@ -476,16 +484,16 @@ class Platform:
             taken.add(f"{target_folder}/{name}".casefold())
             items.append({**w, "path": f"{target_folder}/{name}".strip("/"), "state": state, "note": note})
         copying = [i for i in items if i["state"] in ("new", "check")]
-        return {"volumeId": volume_id, "volume": vol.label, "folder": folder, "blocked": blocked, "interrupts": vol.interrupts,
+        return {"volumeId": volume_id, "volume": vol.label, "folder": folder, "blocked": blocked, "interrupts": interrupts,
                 "items": items, "files": len(copying), "bytes": sum(i["size"] for i in copying)}
 
     async def enqueue(self, volume_id: int, folder: str, *, source: str = "ui", allow_interrupt: bool = False,
                       rename: bool = False, **what: Any) -> dict[str, Any]:
-        plan = await self.plan(volume_id, folder, **what)
+        plan = await self.plan(volume_id, folder, allow_interrupt=allow_interrupt, **what)
         if plan["blocked"]:
             raise StorageError(plan["blocked"])
         if plan["interrupts"] and not allow_interrupt:
-            raise StorageError("Copying to a TeensyROM can reset the C64. Confirm that first.")
+            raise StorageError("Copying to or from a TeensyROM can reset the C64. Confirm that first.")
         chosen = []
         for i in plan["items"]:
             if i["state"] == "conflict" and rename:
@@ -615,7 +623,7 @@ class Platform:
             j.state = "running"
             ids = list(s.scalars(select(TransferItem.id).where(TransferItem.job_id == job_id, TransferItem.state == "queued")
                                  .order_by(TransferItem.id)))
-            volume_id, source = j.volume_id, j.source
+            volume_id, source, agreed = j.volume_id, j.source, j.allow_interrupt
             s.commit()
         async with self.c.audit.action(source, "files.copy", None, {"job": job_id, "files": len(ids)}) as rec:
             for item_id in ids:
@@ -623,7 +631,8 @@ class Platform:
                     break
                 started = time.monotonic()
                 try:
-                    await self._copy(item_id, volume_id)
+                    with may_reset(agreed):
+                        await self._copy(item_id, volume_id)
                 except asyncio.CancelledError:
                     self._set(item_id, state="interrupted", error="The console stopped during this copy.")
                     raise
@@ -722,16 +731,11 @@ class Platform:
             await self.refresh()
         return read()
 
-    def there(self, v: StorageVolume) -> bool:
-        with self.sf() as s:
-            face = s.get(MachineInterface, v.interface_id) if v.interface_id else None
-            return self._there(v, face.kind if face else None)
-
-    def c64_volumes(self, s) -> list[tuple[StorageVolume, bool]]:  # noqa: ANN001
-        """The Ultimate's sticks and SD cards seen so far, and whether each is there now."""
+    def game_volumes(self, s) -> list[tuple[StorageVolume, str, bool]]:  # noqa: ANN001
+        """The storage of the Ultimate and of cartridges seen so far, its place, and whether it is there now."""
         rows = s.execute(select(StorageVolume, MachineInterface.kind).join(
             MachineInterface, MachineInterface.id == StorageVolume.interface_id).order_by(StorageVolume.id))
-        return [(v, self._there(v, kind)) for v, kind in rows if PLACE_OF.get(kind) == "c64"]
+        return [(v, PLACE_OF[kind], self._there(v, kind)) for v, kind in rows if kind in PLACE_OF]
 
     def remember_copy(self, volume_id: int, path: str, data: bytes, game_id: int, media_id: int | None) -> None:
         """A file that was read there and is identical to the library's."""
@@ -819,15 +823,16 @@ class Platform:
             titles = [{"key": "t:" + "-".join(str(g["id"]) for g in t), "games": t} for t in games.values()]
             return {"files": files, "titles": [t["games"] for t in titles if t["key"] not in kept], "kept": len(kept)}
 
-    async def import_to_library(self, volume_id: int, path: str) -> int:
+    async def import_to_library(self, volume_id: int, path: str, allow_interrupt: bool = False) -> int:
         vol = await self.volume(volume_id, sure=True)
         path = clean_path(path, vol.device_names)
-        data = await vol.read(path)
+        with may_reset(allow_interrupt):
+            data = await vol.read(path)
         game_id = await self.c.imports.import_bytes(path.rpartition("/")[2], data, source="storage")
         self._remember(volume_id, path, "copy", len(data), _sha(data), "hash", game_id)
         return game_id
 
-    async def restore(self, location_id: int) -> int:
+    async def restore(self, location_id: int, allow_interrupt: bool = False) -> int:
         """Reads a known copy back into the app when the app's own file is gone. Nothing is written to the C64."""
         loc = next((x for x in self.locations() if x["id"] == location_id and x["role"] == "copy"), None)
         with self.sf() as s:
@@ -835,7 +840,8 @@ class Platform:
             if row is None or not row.media_id or not row.sha256:
                 raise StorageError("The app doesn't know which file this copy is. Nothing was added.")
             media_id, sha = row.media_id, row.sha256
-        data = await (await self.volume(loc["volumeId"], sure=True)).read(loc["path"])
+        with may_reset(allow_interrupt):
+            data = await (await self.volume(loc["volumeId"], sure=True)).read(loc["path"])
         if _sha(data) != sha:
             raise StorageError("The file there has changed since it was copied. Nothing was added.")
         return await self.c.imports.restore(media_id, loc["path"].rpartition("/")[2], data)
@@ -999,7 +1005,8 @@ class Platform:
         q = select(Game.id).order_by(Game.id)
         return list(s.scalars(q.where(Game.favorite.is_(True)) if which == "favorites" else q))
 
-    async def sync_plan(self, volume_id: int, folder: str, which: str, automatic: bool = False) -> dict[str, Any]:
+    async def sync_plan(self, volume_id: int, folder: str, which: str, automatic: bool = False,
+                        allow_interrupt: bool = False) -> dict[str, Any]:
         with self.sf() as s:
             ids = self._selection(s, which)
             if automatic and which == "all":    # what automatic downloads fetched goes to a C64 only when a person says so
@@ -1012,12 +1019,13 @@ class Platform:
             media = [m.id for m in s.scalars(select(Media).where(Media.game_id.in_(ids)).order_by(Media.id))
                      if m.id not in done]
             already = len([m for m in s.scalars(select(Media.id).where(Media.game_id.in_(ids))) if m in done])
-        plan = await self.plan(volume_id, folder, media_ids=media[:MAX_ITEMS])
+        plan = await self.plan(volume_id, folder, media_ids=media[:MAX_ITEMS], allow_interrupt=allow_interrupt)
         return {**plan, "already": already, "later": max(0, len(media) - MAX_ITEMS), "mediaIds": media[:MAX_ITEMS]}
 
     async def sync(self, volume_id: int, folder: str, which: str, source: str = "ui",
                    allow_interrupt: bool = False) -> dict[str, Any] | None:
-        plan = await self.sync_plan(volume_id, folder, which, automatic=source == "system")
+        plan = await self.sync_plan(volume_id, folder, which, automatic=source == "system",
+                                    allow_interrupt=allow_interrupt)
         if plan["blocked"]:
             raise StorageError(plan["blocked"])
         if not plan["files"]:

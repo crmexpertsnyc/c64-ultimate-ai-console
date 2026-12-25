@@ -34,7 +34,7 @@ from app.config import ConfigStore
 from app.container import Container
 from app.logging_setup import setup_logging
 from app.services.launcher import LaunchError
-from app.services.storage import StorageError
+from app.services.storage import NeedsReset, StorageError
 from app.ultimate.client import (
     UltimateAuthError,
     UltimateConnectionError,
@@ -136,7 +136,7 @@ def create_app(config: ConfigStore | None = None, start_device: bool = True) -> 
 
     @app.exception_handler(StorageError)
     async def _storage(_: Request, exc: StorageError):
-        return err(400, exc, "storage")
+        return err(400, exc, "resets" if isinstance(exc, NeedsReset) else "storage")
 
     @app.exception_handler(ValueError)
     async def _value(_: Request, exc: ValueError):

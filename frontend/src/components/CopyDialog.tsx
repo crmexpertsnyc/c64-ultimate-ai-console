@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { api, errorMessage } from '../services/api'
-import { platformApi } from '../services/platformApi'
+import { RESET_OK, needsReset, platformApi } from '../services/platformApi'
 import type { CopyBody, CopyPlan, SyncBody } from '../services/platformApi'
 import { Modal, Spinner, formatBytes } from './common'
 import { useToast } from './Toasts'
@@ -35,13 +35,15 @@ export function CopyDialog({ body, sync, onClose, onStarted, play, kind }: {
   const [interrupt, setInterrupt] = useState(false)
   const [playAfter, setPlayAfter] = useState(false)
   const [busy, setBusy] = useState(false)
+  const [ask, setAsk] = useState(false)       // reading the folders there needs the person's word first
   const key = JSON.stringify(body ?? sync)
   useEffect(() => {
     let live = true
-    const p = JSON.parse(key)
-    ;(sync ? platformApi.syncPlan(p) : platformApi.planCopy(p)).then((r) => live && setPlan(r)).catch((e) => live && setProblem(errorMessage(e)))
+    const p = { ...JSON.parse(key), allowInterrupt: interrupt }
+    ;(sync ? platformApi.syncPlan(p) : platformApi.planCopy(p)).then((r) => live && setPlan(r))
+      .catch((e) => live && (needsReset(e) ? setAsk(true) : setProblem(errorMessage(e))))
     return () => { live = false }
-  }, [key, sync])
+  }, [key, sync, interrupt])
   const conflicts = plan?.items.filter((i) => i.state === 'conflict').length ?? 0
   const count = (plan?.files ?? 0) + (rename && !sync ? conflicts : 0)
   const start = async () => {
@@ -61,7 +63,8 @@ export function CopyDialog({ body, sync, onClose, onStarted, play, kind }: {
       <button className="btn btn-primary" disabled={busy || !plan || !!plan.blocked || !count || (plan.interrupts && !interrupt)} onClick={start}>
         {count === 1 ? 'Copy 1 file' : `Copy ${count} files`}</button>}>
       {problem && <div className="banner banner-bad" role="alert">{problem}</div>}
-      {!plan && !problem && <Spinner />}
+      {!plan && !problem && (!ask || interrupt) && <Spinner />}
+      {ask && !plan && <p>To see what is there already, the app has to read the TeensyROM first.</p>}
       {plan && <>
         {plan.blocked && <div className="banner banner-warn">{plan.blocked}</div>}
         <p>To “{plan.folder || '/'}”, {formatBytes(plan.bytes)}.{plan.already ? ` ${plan.already} already there.` : ''}{plan.later ? ` ${plan.later} more after this round.` : ''} Every copy is read back and compared. Nothing is replaced or deleted.</p>
@@ -75,8 +78,8 @@ export function CopyDialog({ body, sync, onClose, onStarted, play, kind }: {
         </ul>
         {conflicts > 0 && !sync && <label className="toggle"><input type="checkbox" checked={rename} onChange={(e) => setRename(e.target.checked)} /> Copy files with a taken name under a new name</label>}
         {play && !plan.blocked && <label className="toggle"><input type="checkbox" checked={playAfter} onChange={(e) => setPlayAfter(e.target.checked)} /> Play it when it is copied</label>}
-        {plan.interrupts && <label className="toggle"><input type="checkbox" checked={interrupt} onChange={(e) => setInterrupt(e.target.checked)} /> I know this can reset the C64 and stop what is running</label>}
       </>}
+      {(ask || plan?.interrupts) && <label className="toggle"><input type="checkbox" checked={interrupt} onChange={(e) => setInterrupt(e.target.checked)} /> {RESET_OK}</label>}
     </Modal>
   )
 }
