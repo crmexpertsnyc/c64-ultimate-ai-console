@@ -32,6 +32,7 @@ import { DevicesPage } from './pages/DevicesPage'
 import { FilesPage } from './pages/FilesPage'
 import { OldDisksPage } from './pages/OldDisksPage'
 import { CollectPage } from './pages/CollectPage'
+import { FinderPage } from './pages/FinderPage'
 import { StickPage } from './pages/StickPage'
 import { TidyPage } from './pages/TidyPage'
 import { StudioPage } from './pages/StudioPage'
@@ -110,6 +111,7 @@ createRoot(document.getElementById('root')!).render(
                 <Route path="files" element={<FilesPage />} />
                 <Route path="files/old-disks" element={<OldDisksPage />} />
                 <Route path="downloads" element={<CollectPage />} />
+                <Route path="on-this-pc" element={<FinderPage />} />
                 <Route path="stick" element={<StickPage />} />
                 <Route path="tidy" element={<TidyPage />} />
                 <Route path="studio" element={<StudioPage />} />

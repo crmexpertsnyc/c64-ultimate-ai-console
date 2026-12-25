@@ -11,6 +11,7 @@ const SETTINGS: Item = { to: '/settings', label: 'Settings', icon: '⚙' }
 const GROUPS: Group[] = [
   { id: 'play', label: 'Play', icon: '🎮', items: [
     { to: '/library', label: 'Library', icon: '▤', hint: 'Your games', also: ['/games'] },
+    { to: '/on-this-pc', label: 'Games on this PC', icon: '🔎', hint: 'Find folders with C64 games and add the ones you want' },
     { to: '/tidy', label: 'Tidy my games', icon: '🧹', hint: 'See what is in your folders: copies, versions, gaps' },
     { to: '/catalog', label: 'Find games', icon: '⌕', hint: 'The online catalog', also: ['/assembly64'] },
     { to: '/downloads', label: 'Auto downloads', icon: '⤓', hint: 'Wish list and rules: new games come to your library by themselves' },
