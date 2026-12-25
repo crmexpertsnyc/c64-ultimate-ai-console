@@ -6,11 +6,13 @@ Local branch `feat/complete-workflows-public`, from `a835dd4`. Nothing was pushe
 - **State:** all 123 rows of [FEATURE_MATRIX.md](FEATURE_MATRIX.md) are finished: 10 kept, 113 done. All simulated.
 - **Commits:** `07ddc48` matrix, `da08f77` S, `756e2ab` A to C, `7aec14d` D, `3561af8` E and F, `0b3e60c` G to I, `99d0d85` J
   and K, `5a9fa0b` L, `b4bc6e8` M to O, then the journeys and these documents.
-- **Checks:** 920 server tests, 43 page tests, ruff, types, lint, web build and API coverage pass (baseline: 713 and 27). The
+- **Checks:** 935 server tests, 43 page tests, ruff, types, lint, web build and API coverage pass (baseline: 713 and 27). The
   Windows app was built and passed its 40 smoke checks; the installer was not built, because NSIS is not on this PC.
 - **Open:** the [hardware test sheet](TEST_MATRIX.md#hardware-test-sheet-complete-workflows); settings on a real C64 stay
   read-only until step H7.
 - **Next step:** the owner decides how this reaches `main`.
+- **USB sticks:** two sticks in the same port are told apart by their contents. Save disks, working copies and restores look
+  again before they touch a stick (`test_stick`: save_disks_follow_their_own_stick).
 - **Found by the journeys and fixed:** a damaged ZIP crashed the import; it is refused in words now.
 - **Not looked at in a browser:** the settings dialog with real differences, restoring a save, the disk question over a game's
   picture, and a phone with Web NFC.

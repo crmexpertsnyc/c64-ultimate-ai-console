@@ -80,6 +80,7 @@ class Platform:
         self.c = container
         self.sf = container.sf
         container.launcher.save_disks = self.save_disks
+        container.launcher.save_path = self.save_path
         self.ftp_port = 21
         self.teensy_transport = None            # tests inject a mock
         self._volumes: dict[int, Volume] = {}
@@ -316,7 +317,7 @@ class Platform:
 
     def _volume_dict(self, v: StorageVolume, copies: int = 0) -> dict[str, Any]:
         vol = self._volumes.get(v.id)
-        return {"id": v.id, "interfaceId": v.interface_id, "root": vol.root if vol else v.root.partition("#")[0],
+        return {"id": v.id, "interfaceId": v.interface_id, "root": self._port(v),
                 "label": v.label, "available": v.available,
                 "kind": vol.kind if vol else None, "copies": copies, "lastSeen": _iso(v.last_seen),
                 "interrupts": bool(vol and vol.interrupts),
@@ -349,8 +350,12 @@ class Platform:
     def volume_root(self, volume_id: int) -> str:
         with self.sf() as s:
             v = s.get(StorageVolume, volume_id)
-            vol = self._volumes.get(volume_id)
-            return vol.root if vol else v.root.partition("#")[0] if v else ""
+            return self._port(v) if v else ""
+
+    def _port(self, v: StorageVolume) -> str:
+        """The name the C64 knows it by now. The stored root can end in "#2" when two sticks had the same port."""
+        vol = self._volumes.get(v.id)
+        return vol.root if vol else v.root.partition("#")[0]
 
     async def volume(self, volume_id: int, sure: bool = False) -> Volume:
         """The storage, if it is connected. `sure` looks at a stick again: it could have been swapped seconds ago."""
@@ -750,7 +755,7 @@ class Platform:
                 if loc.profile_id not in (None, profile_id()) or (only_kind and kind != only_kind):
                     continue
                 out.append({"id": loc.id, "gameId": loc.game_id, "mediaId": loc.media_id, "role": loc.role, "path": loc.path,
-                            "volumeId": v.id, "volume": v.label, "devicePath": f"/{v.root}/{loc.path}", "kind": kind,
+                            "volumeId": v.id, "volume": v.label, "devicePath": f"/{self._port(v)}/{loc.path}", "kind": kind,
                             "available": self._there(v, kind),
                             "size": loc.size, "verified": loc.verified, "lastSeen": _iso(loc.last_seen)})
             return out
@@ -771,6 +776,14 @@ class Platform:
         """This person's writable disks of a game that can go in a drive now."""
         return [x for x in self.locations(game_id) if x["role"] == "save" and x["available"]
                 and x["kind"] in ("ultimate", "simulator") and x["path"].rpartition(".")[2].lower() in DISK_FORMATS]
+
+    async def save_path(self, location_id: int) -> str:
+        """Where a save disk is right now, after a look that its own stick is still in. The game writes to this disk."""
+        loc = next((x for x in self.locations() if x["id"] == location_id and x["role"] == "save"), None)
+        if loc is None:
+            raise StorageError("That save disk is not there.")
+        vol = await self.volume(loc["volumeId"], sure=True)
+        return f"/{vol.root}/{loc['path']}"
 
     def only_on(self, kind: str) -> list[dict[str, Any]]:
         """Games whose only copy is on one kind of storage (their files on this PC are gone)."""

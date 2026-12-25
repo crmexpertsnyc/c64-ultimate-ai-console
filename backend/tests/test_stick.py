@@ -4,6 +4,7 @@ import time
 
 import pytest
 from fake_ftp import FakeFtp
+from helpers import make_d64
 from sqlalchemy import select
 from test_places import _copy, _titles
 from test_storage import PRG, _game, _sim, _volume, _wait
@@ -312,6 +313,47 @@ def test_a_copy_never_goes_to_a_stick_that_was_just_swapped(app_client, tmp_path
         with pytest.raises(StorageError):
             c.portal.call(lambda: p.make_folder(usb["id"], "C64Console"))
         assert [f for f in _sim(c).files if f.startswith("/Usb0/")] == ["/Usb0/theirs.txt"]
+
+
+def test_save_disks_follow_their_own_stick(app_client, tmp_path):
+    """Two sticks in one port, the second with a save disk of the same name: nothing is read, written or inserted there."""
+    with app_client(HARDWARE_WRITES=True) as c:
+        gid = _game(c, tmp_path, "Alpha.d64", make_d64("ALPHA", [("ALPHA", b"\x01\x08x")]), "Alpha")
+        box = c.app.state.container
+        box.vault.PAUSE = 0
+        _put(c, {"/Usb0/first.txt": b"1"})
+        c.post("/api/machines/refresh")
+        _pull(c)
+        _insert(c, ({f"/Usb0/second{i}.txt": b"2" for i in range(3)}, set()))                 # this one is stored as "Usb0#2"
+        usb = _volume(c)
+        media = c.get(f"/api/games/{gid}").json()["media"][0]["id"]
+        made = c.post(f"/api/games/{gid}/vault/working-copy",
+                      json={"mediaId": media, "volumeId": usb["id"], "folder": "C64Console"}).json()
+        full, url = f"/Usb0/{made['path']}", f"/api/games/{gid}/vault/disks/{made['locationId']}"
+        assert full in _sim(c).files
+        assert box.platform.locations(gid)[0]["devicePath"] == full     # never the app's own "Usb0#2"
+        version = c.post(url, json={}).json()["id"]
+        assert c.post(f"/api/games/{gid}/play", json={"wait": True}).json()["status"] == "done"
+        save = next(d for d in box.launcher.session.disks if d["role"] == "save")["diskNumber"]
+        assert c.post(f"/api/session/disk/{save}").json()["inserted"] == "confirmed"
+        assert c.post("/api/session/disk/1?confirm=true").status_code == 200
+
+        mine = _pull(c)
+        theirs = {full: make_d64("THEIRS", [("SAVE", b"\x01\x08y")]), **{f"/Usb0/theirs{i}.txt": b"3" for i in range(3)}}
+        sent = []
+        box.device.client.listeners.append(lambda r: sent.append(r.path))
+        for path, body in ((f"/api/session/disk/{save}", {}), (url, {}), (f"/api/vault/versions/{version}/restore", {}),
+                           (f"/api/games/{gid}/vault/working-copy",
+                            {"mediaId": media, "volumeId": usb["id"], "folder": "C64Console"})):
+            _insert(c, mine)
+            assert _volume(c)["id"] == usb["id"]
+            _pull(c)
+            _put(c, theirs)                                             # swapped; the app has not looked again yet
+            sent.clear()
+            r = c.post(path, json=body)
+            assert r.status_code in (400, 404, 409), (path, r.text)
+            assert {p: d for p, d in _sim(c).files.items() if p.startswith("/Usb0/")} == theirs
+            assert not [p for p in sent if "mount" in p]
 
 
 T = "Dec 24 04:12"

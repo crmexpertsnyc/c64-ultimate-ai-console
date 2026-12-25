@@ -149,9 +149,11 @@ def test_2_find_play_swap_save_and_restore(app_client, tmp_path):
         first = c.post(url, json={"label": "Round 1"}).json()
         files[full] = disk("ROUND TWO")
         assert c.post(url, json={}).json()["id"] != first["id"]
+        folders = set(_sim(c).folders)
     with app_client(HARDWARE_WRITES=True) as c:  # closed and opened again; the simulated stick keeps its files
         _sim(c).files.update(files)
-        _volume(c)
+        _sim(c).folders |= folders
+        c.post("/api/machines/refresh")
         kept = c.get(f"/api/games/{gid}/vault").json()["versions"]
         assert first["id"] in [v["id"] for v in kept] and len(kept) == 2
         back = c.post(f"/api/vault/versions/{first['id']}/restore").json()

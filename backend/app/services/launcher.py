@@ -34,6 +34,7 @@ from app.ultimate.input import InputUnsupported
 from .audit import AuditService
 from .device import DeviceService
 from .events import EventHub
+from .storage import StorageError
 
 log = logging.getLogger("c64.launcher")
 
@@ -161,6 +162,7 @@ class Launcher:
         # Called (as background tasks) after a successful launch, e.g. automatic cover art.
         self.after_launch: list = []
         self.save_disks = lambda game_id: []        # set by the platform: writable disks of a game on the C64's storage
+        self.save_path = None                       # set by the platform: where one of them is now, or an error
 
     # ----------------------------------------------------------------- public
     def current_job(self) -> LaunchJob | None:
@@ -266,7 +268,13 @@ class Launcher:
                 self.device.coordinator.use(f"inserting disk {number}", source):
             if self.session is not here:
                 raise LaunchError("Another game was started meanwhile. No disk was changed.")
-            await self._mount(disk["path"], disk["storage"], target, writable=bool(disk.get("writable")))
+            path = disk["path"]
+            if disk.get("locationId") and self.save_path is not None:
+                try:
+                    path = disk["path"] = await self.save_path(disk["locationId"])
+                except (StorageError, OSError) as exc:
+                    raise LaunchError(f"The save disk was not inserted: {exc}") from exc
+            await self._mount(path, disk["storage"], target, writable=bool(disk.get("writable")))
             if target == here.drive:
                 here.current_disk = number
             rec.set_response({"mounted": disk["path"], "disk": number, "inserted": here.inserted})

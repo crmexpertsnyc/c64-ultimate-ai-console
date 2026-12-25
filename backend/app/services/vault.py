@@ -334,7 +334,7 @@ class Vault:
         """Copy a save disk from the C64's storage into the vault. Read twice: a disk that is still changing is refused."""
         pid = profile_id()
         loc = self._location(location_id, game_id)
-        vol = await self.c.platform.volume(loc["volumeId"])
+        vol = await self.c.platform.volume(loc["volumeId"], sure=True)
         fmt = loc["path"].rpartition(".")[2].lower()
         async with (
             self._lock,
@@ -400,7 +400,7 @@ class Vault:
         if fmt not in DISK_SIZES:
             raise VaultError(f"The C64 can't write to a {fmt.upper()}, so a working copy would not help.")
         data = await asyncio.to_thread(path.read_bytes)
-        vol = await self.c.platform.volume(volume_id)
+        vol = await self.c.platform.volume(volume_id, sure=True)
         if vol.kind not in ("ultimate", "simulator"):
             raise VaultError("A working copy must be on the C64's own storage.")
         async with (
@@ -602,7 +602,7 @@ class Vault:
                 home = await self.c.platform.home_volume()
                 slot = f"{home[0]}:{home[1]}/x"
             vid, _, path = slot.partition(":")
-            vol = await self.c.platform.volume(int(vid))
+            vol = await self.c.platform.volume(int(vid), sure=True)
             folder = path.rpartition("/")[0]
             with self.sf() as s:  # the real spelling of the folder
                 spelled = s.scalar(

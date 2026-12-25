@@ -113,6 +113,7 @@ def test_a_writable_disk_leaves_the_drive_only_after_a_yes(quest):
     c, box, gid, _ = quest
     box.device.simulator.files["/Usb0/saves/q.d64"] = disk("save")
     box.launcher.save_disks = lambda g: [{"id": 5, "path": "saves/q.d64", "devicePath": "/Usb0/saves/q.d64"}]
+    box.launcher.save_path = None  # that disk is made up, so the storage does not know it
     c.post(f"/api/games/{gid}/play", json={"wait": True})
     s = c.post("/api/session/disk/91").json()
     assert s["currentDisk"] == 91 and s["inserted"] == "confirmed"
@@ -125,6 +126,7 @@ def test_the_wrong_disk_in_the_drive_is_an_error(quest):
     c, box, gid, _ = quest
     box.device.simulator.files["/Usb0/saves/q.d64"] = disk("save")
     box.launcher.save_disks = lambda g: [{"id": 5, "path": "saves/q.d64", "devicePath": "/Usb0/saves/q.d64"}]
+    box.launcher.save_path = None  # that disk is made up, so the storage does not know it
     c.post(f"/api/games/{gid}/play", json={"wait": True})
     real = box.device.refresh_drives
 

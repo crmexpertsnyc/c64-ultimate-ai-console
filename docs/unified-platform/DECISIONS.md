@@ -26,6 +26,7 @@ Why something new was made, and not an existing part extended.
 | Doctor service | The hardware report lists facts; it has no symptoms, next test or comparison. The doctor reuses its facts |
 | `save_versions` and the vault | The emulator kept one file per game and person, and overwrote it |
 | `former_profiles` | A new person got the number, and with it the saves, of a deleted one |
+| A save disk is looked up by its number, not its path, before it goes in a drive | The path is the same on two sticks in one port, and a game would write into the wrong one |
 | Library disks go into the drive read-only, save disks writable | A game could write into the only copy of an original |
 | `manuals` and an own small PDF text reader | Nothing stored documents; the reader needs no new package. Scanned pages without text are reported, not guessed |
 | `hidden_items` | Hiding belongs to a person; news items are shared and deleted with age |
