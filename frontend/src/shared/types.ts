@@ -62,14 +62,23 @@ export interface InputStatus {
 }
 
 export interface SessionDisk {
-  mediaId: number
+  mediaId: number | null
   diskNumber: number
   label: string | null
   path: string
   storage: string
+  /** As printed: disk 2, side B. */
+  disk?: number | null
+  side?: string | null
+  role?: string | null
+  writable?: boolean
+  locationId?: number
 }
 
 export interface Session {
+  missingDisks?: number[]
+  /** confirmed: the C64 names this disk; sent: it only says that a disk is in. */
+  inserted?: string
   gameId: number | null
   title: string | null
   format: string | null
@@ -134,8 +143,14 @@ export interface GameDetails {
   sources: { n: number; title: string; url: string }[]
 }
 
+/** Where a game is. files: how many of its files are there; null when that isn't known. */
+export interface GamePlace { place: 'app' | 'c64' | 'teensyrom'; connected: boolean; files: number | null; of: number
+  /** From the list of the C64's stick, not compared: looks the same, or only the title is. */
+  match?: 'likely' | 'version' }
+
 export interface Game {
   id: number
+  places?: GamePlace[]
   title: string
   details?: GameDetails | null
   alternateNames: string[]
@@ -161,6 +176,8 @@ export interface Game {
   lastPlayed: string | null
   playCount: number
   sourceRoot: string | null
+  /** What the file name says about the version: "pal, german". */
+  version?: string | null
   media?: Media[]
 }
 
@@ -176,7 +193,7 @@ export interface LaunchJob {
   gameId: number
   title: string
   method: string
-  status: 'running' | 'done' | 'failed'
+  status: 'running' | 'done' | 'failed' | 'canceled'
   steps: LaunchStep[]
   error: string | null
   startedAt: number

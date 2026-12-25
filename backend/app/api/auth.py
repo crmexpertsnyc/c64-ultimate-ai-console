@@ -60,9 +60,13 @@ async def logout(response: Response):
 async def set_password(body: PasswordBody, request: Request, response: Response, c: Container = Depends(get_container)):
     stored = c.settings.APP_PASSWORD_HASH
     # Changing or removing needs the current password, unless you are on this computer.
-    if stored and not auth.is_local(request.scope) and not auth.verify_password(body.current, stored):
-        auth.record_failure(auth.client_id(request.scope))
-        raise HTTPException(403, "The current password is wrong")
+    if stored and not auth.is_local(request.scope):
+        who = auth.client_id(request.scope)
+        if auth.too_many_failures(who):
+            raise HTTPException(429, "Too many wrong passwords — wait a few minutes and try again")
+        if not auth.verify_password(body.current, stored):
+            auth.record_failure(who)
+            raise HTTPException(403, "The current password is wrong")
     if body.new:
         if len(body.new) < 6:
             raise HTTPException(400, "Use at least 6 characters")

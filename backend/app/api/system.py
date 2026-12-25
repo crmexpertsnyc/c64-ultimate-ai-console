@@ -14,9 +14,12 @@ from app.ai.intents import INTENT_HELP, Intent
 from app.container import Container
 from app.library.scanner import scan_root
 from app.services import assembly64 as a64
-from app.version import VERSION
+from app.version import PACKAGED, VERSION
 
 from .deps import get_container, get_source
+
+# settings that open the console to others or skip an approval
+DOORS = ("MCP_", "BBS_AUTO_APPROVE", "BBS_SOURCE_", "BBS_DIAL_ON_C64", "BBS_CHECKS", "EXCHANGE_POINT")
 
 router = APIRouter()
 
@@ -56,9 +59,16 @@ async def get_settings(c: Container = Depends(get_container)):
 
 
 @router.put("/api/settings", tags=["system"], summary="Update settings (persisted to DATA_DIR/settings.json)")
-async def put_settings(changes: dict[str, Any], c: Container = Depends(get_container)):
+async def put_settings(changes: dict[str, Any], request: Request, c: Container = Depends(get_container)):
     from app.config import AUTH_FIELDS
+
+    from .bbs_api import is_admin
     changes = {k: v for k, v in changes.items() if k not in AUTH_FIELDS}  # password: /api/auth only
+    if not is_admin(request.scope, c):      # these decide who gets in, so another device can't change them unasked
+        doors = [k for k, v in changes.items() if k.startswith(DOORS) and v != getattr(c.settings, k, v)]
+        if doors:
+            raise HTTPException(403, f"{', '.join(sorted(doors))} can be changed on the console's own computer, or after "
+                                     "signing in with the console password.")
     try:
         s = await c.apply_settings(changes)
     except ValueError as exc:
@@ -137,8 +147,8 @@ async def mcp_info(request: Request, c: Container = Depends(get_container)):
         "lanUrls": [f"{u}/mcp" for u in others],
         "tokenSet": bool(s.MCP_TOKEN),
         "allowedHosts": s.MCP_ALLOWED_HOSTS,
-        "stdio": {"python": sys.executable, "script": str(backend / "c64_mcp.py"),
-                  "apiBase": f"http://127.0.0.1:{port}"},
+        "stdio": None if PACKAGED else {"python": sys.executable, "script": str(backend / "c64_mcp.py"),
+                                        "apiBase": f"http://127.0.0.1:{port}"},
         "tools": tools,
     }
 
@@ -371,7 +381,7 @@ async def home_import(body: HomeImportBody, c: Container = Depends(get_container
 
     def _scan():
         with c.sf() as s:
-            return scan_root(s, str(cache))
+            return scan_root(s, str(cache), moves=False)
     result = await asyncio.to_thread(_scan)
     return {"ok": True, "path": str(target), "size": len(dl.data), "scan": result.__dict__}
 

@@ -36,6 +36,14 @@ const ANSI_PAD: { label: string; text: string }[] = [
   { label: 'Space', text: ' ' }, { label: 'Y', text: 'Y' }, { label: 'N', text: 'N' }, { label: 'Q', text: 'Q' }, { label: 'Ctrl+C', text: '\x03' },
 ]
 
+type How = 'ok' | 'bad' | 'wait'
+/** Name found, computer reached, board answered: so that a wrong name and a board that is off look different. */
+function steps(state: State, failed: string, answered: boolean): [string, How][] {
+  const name: How = ['name', 'private', 'rules'].includes(failed) ? 'bad' : state === 'connecting' ? 'wait' : 'ok'
+  const line: How = failed ? 'bad' : state === 'connecting' ? 'wait' : 'ok'
+  return [['Name found', name], ['Connected', name === 'bad' ? 'wait' : line], ['Board answers', answered ? 'ok' : line === 'bad' ? 'wait' : state === 'closed' ? 'bad' : 'wait']]
+}
+
 export function BbsTerminal() {
   const { id } = useParams()
   const boardId = Number(id)
@@ -46,11 +54,14 @@ export function BbsTerminal() {
   const [state, setState] = useState<State>('idle')
   const [message, setMessage] = useState('')
   const [pad, setPad] = useState(false)
+  const [step, setStep] = useState('')               // where a connection stopped
+  const [answered, setAnswered] = useState(false)
   const [scale, setScale] = useState(0)             // PETSCII: 0 = fit the width; ANSI uses it as font size steps
   // ANSI is 80 columns: start with a text size that fits the screen (phones), up to 15px
   const [fontSize, setFontSize] = useState(() => Math.max(7, Math.min(15, Math.floor((window.innerWidth - 48) / 49))))
 
   const ws = useRef<WebSocket | null>(null)
+  const keepText = useRef(false)
   const screen = useRef(new PetsciiScreen())
   const canvas = useRef<HTMLCanvasElement | null>(null)
   const wrap = useRef<HTMLDivElement | null>(null)
@@ -138,9 +149,12 @@ export function BbsTerminal() {
   const connect = useCallback(() => {
     if (!board) return
     disconnect()
-    screen.current.reset()
-    xterm.current?.reset()
+    // After a lost line the text stays, so nothing you were reading is gone.
+    if (!keepText.current) { screen.current.reset(); xterm.current?.reset() }
+    keepText.current = true
     setMessage('')
+    setStep('')
+    setAnswered(false)
     setState('connecting')
     const proto = location.protocol === 'https:' ? 'wss:' : 'ws:'
     const s = new WebSocket(`${proto}//${location.host}/ws/bbs/${board.id}?mode=${mode}&cols=${mode === 'petscii' ? COLS : 80}&rows=${mode === 'petscii' ? ROWS : 25}`)
@@ -153,11 +167,12 @@ export function BbsTerminal() {
           if (m.type === 'status') {
             if (m.state === 'connected') { setState('connected'); setMessage(''); input.current?.focus(); xterm.current?.focus() }
             else if (m.state === 'disconnected') { setState('closed'); setMessage(String(m.detail ?? '')) }
-          } else if (m.type === 'error') { setState('error'); setMessage(String(m.detail ?? 'Connection failed')) }
+          } else if (m.type === 'error') { setState('error'); setStep(String(m.step ?? 'connect')); setMessage(String(m.detail ?? 'Connection failed')) }
         } catch { /* ignore malformed control frames */ }
         return
       }
       const bytes = new Uint8Array(ev.data as ArrayBuffer)
+      setAnswered(true)
       if (mode === 'petscii') screen.current.write(bytes)
       else xterm.current?.write(decodeCp437(bytes))
     }
@@ -173,7 +188,7 @@ export function BbsTerminal() {
   }, [board, mode, disconnect])
 
   useEffect(() => () => disconnect(), [disconnect])
-  useEffect(() => { if (state === 'connected') disconnect() }, [mode]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { keepText.current = false; if (state === 'connected') disconnect() }, [mode]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // ---------------------------------------------------------- PETSCII keyboard
   const onKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
@@ -211,7 +226,7 @@ export function BbsTerminal() {
       <div className="bbs-toolbar">
         {live
           ? <button className="btn btn-sm" onClick={disconnect}>⏏ Disconnect</button>
-          : <button className="btn btn-primary btn-sm" onClick={connect} disabled={!board.approved}>▶ Connect</button>}
+          : <button className="btn btn-primary btn-sm" onClick={connect} disabled={!board.approved}>{state === 'idle' ? '▶ Connect' : '↻ Call again'}</button>}
         <label className="small">Mode <select value={mode} onChange={(e) => setMode(e.target.value as Mode)}>
           <option value="petscii">PETSCII (Commodore)</option><option value="ansi">ANSI / ASCII</option></select></label>
         {mode === 'petscii'
@@ -224,7 +239,12 @@ export function BbsTerminal() {
         <button className="btn btn-ghost btn-sm" onClick={copy}>📋 Details</button>
       </div>
 
-      {message && <p className={`bbs-msg ${state === 'error' ? 'is-error' : ''}`}>{message}</p>}
+      {state !== 'idle' && (
+        <ol className="bbs-steps small" aria-label="Connection">
+          {steps(state, step, answered).map(([name, how]) => <li key={name} className={`is-${how}`}>{{ ok: '✓', bad: '✗', wait: '…' }[how]} {name}</li>)}
+        </ol>
+      )}
+      {message && <p role="status" className={`bbs-msg ${state === 'error' ? 'is-error' : ''}`}>{message}</p>}
 
       <div className="bbs-screen-wrap" ref={wrap}>
         {mode === 'petscii' ? (

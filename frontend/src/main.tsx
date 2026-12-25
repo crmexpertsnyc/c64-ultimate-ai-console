@@ -30,6 +30,10 @@ import { StreamPage } from './pages/StreamPage'
 import { DesktopPage } from './pages/DesktopPage'
 import { DevicesPage } from './pages/DevicesPage'
 import { FilesPage } from './pages/FilesPage'
+import { OldDisksPage } from './pages/OldDisksPage'
+import { CollectPage } from './pages/CollectPage'
+import { StickPage } from './pages/StickPage'
+import { TidyPage } from './pages/TidyPage'
 import { StudioPage } from './pages/StudioPage'
 import { SettingsPage } from './pages/SettingsPage'
 import { Troubleshooting } from './pages/Troubleshooting'
@@ -38,6 +42,7 @@ import { CatalogPage } from './pages/CatalogPage'
 import { SetupWizard } from './pages/SetupWizard'
 import { StreamView } from './pages/StreamView'
 import { AuthGate } from './components/SignIn'
+import { BROWSER_PLAY } from './edition'
 import { EmulatorPage } from './pages/EmulatorPage'
 import { EmulatorPicker } from './pages/EmulatorPicker'
 import { GalleryPage } from './pages/GalleryPage'
@@ -80,8 +85,8 @@ createRoot(document.getElementById('root')!).render(
                 <Route index element={<Dashboard />} />
                 <Route path="library" element={<Library />} />
                 <Route path="catalog" element={<CatalogPage />} />
-                <Route path="emulate" element={<EmulatorPicker />} />
-                <Route path="emulate/:id" element={<EmulatorPage />} />
+                <Route path="emulate" element={BROWSER_PLAY ? <EmulatorPicker /> : <Navigate to="/library" replace />} />
+                <Route path="emulate/:id" element={BROWSER_PLAY ? <EmulatorPage /> : <Navigate to="/library" replace />} />
                 <Route path="gallery" element={<GalleryPage />} />
                 <Route path="games/:id" element={<GameDetail />} />
                 <Route path="playlists" element={<PlaylistsPage />} />
@@ -103,6 +108,10 @@ createRoot(document.getElementById('root')!).render(
                 <Route path="stream" element={<StreamPage />} />
                 <Route path="devices" element={<DevicesPage />} />
                 <Route path="files" element={<FilesPage />} />
+                <Route path="files/old-disks" element={<OldDisksPage />} />
+                <Route path="downloads" element={<CollectPage />} />
+                <Route path="stick" element={<StickPage />} />
+                <Route path="tidy" element={<TidyPage />} />
                 <Route path="studio" element={<StudioPage />} />
                 <Route path="settings" element={<SettingsPage />} />
                 <Route path="troubleshooting" element={<Troubleshooting />} />

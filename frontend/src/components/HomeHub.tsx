@@ -1,3 +1,4 @@
+import { BROWSER_PLAY } from '../edition'
 import { useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { api, get } from '../services/api'
@@ -16,6 +17,7 @@ interface Home {
   achievements: Unlock[]
   hardware: { products: NewsItem[]; deals: NewsItem[] }
 }
+interface Fix { gameId: number; title: string; fix: string; from: string }
 type Save = { gameId: number; title: string; coverUrl: string | null; savedAt: number | null; thumb: string | null }
 
 const mon = (iso: string) => new Date(`${iso}T00:00`).toLocaleDateString([], { month: 'short' })
@@ -36,6 +38,8 @@ export function HomeHub() {
   useEffect(() => {
     api.saves().then((r) => setSaves([...r.saves].sort((a, b) => (b.savedAt ?? 0) - (a.savedAt ?? 0)).slice(0, 6))).catch(() => {})
   }, [])
+  const [fixes, setFixes] = useState<Fix[]>([])
+  useEffect(() => { get<{ items: Fix[] }>('/api/home/fixes').then((r) => setFixes(r.items)).catch(() => {}) }, [])
   if (!h) return null
   const tw = h.thisWeek
   const ev = h.events
@@ -44,7 +48,7 @@ export function HomeHub() {
       <UpdateNotice />
       <DailyMoment />
       <p className="muted small home-tour">New here, or looking for something? <button className="link" onClick={startTour}>Take the 1-minute tour</button></p>
-      {saves.length > 0 && (
+      {BROWSER_PLAY && saves.length > 0 && (
         <Card title="▶ Continue playing" className="home-continue" actions={<Link className="btn btn-ghost btn-sm" to="/emulate">Browser Play →</Link>}>
           <div className="home-saves">
             {saves.map((s) => (
@@ -58,6 +62,11 @@ export function HomeHub() {
         </Card>
       )}
 
+      {fixes.length > 0 && (
+        <Card title="Works now">
+          <ul className="home-list">{fixes.map((f) => (
+            <li key={f.gameId}><Link to={`/games/${f.gameId}`}>{f.title}</Link> {f.fix} <span className="muted small">({f.from})</span></li>))}</ul>
+        </Card>)}
       <div className="home-grid">
         <Card title="🆕 This week in C64" actions={<Link className="btn btn-ghost btn-sm" to="/news">All →</Link>}>
           {tw.digest && <p className="home-digest"><strong>🤖 {tw.digest.headline}</strong> <span className="muted small">{tw.digest.intro}</span></p>}

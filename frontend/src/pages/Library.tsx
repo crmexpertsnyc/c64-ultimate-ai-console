@@ -1,13 +1,19 @@
+import { BROWSER_PLAY } from '../edition'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { useNavigate, useSearchParams } from 'react-router-dom'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { Card, Empty, Spinner } from '../components/common'
 import { CoverArt } from '../components/CoverArt'
+import { Places } from '../components/Places'
 import { PlayChoice, PlayModesHint, canPlayInBrowser } from '../components/PlayChoice'
 import { importFile } from '../components/Elsewhere'
 import { useToast } from '../components/Toasts'
 import { useLive } from '../hooks/useLive'
 import { api, errorMessage } from '../services/api'
 import type { DetailsJob, LibraryQuery } from '../services/api'
+import { looksLikeSentence, releases } from '../services/releases'
+import type { Found } from '../services/releases'
+import { FILTERS, isFilter, shownFilters } from '../services/places'
+import type { PlaceCounts } from '../services/places'
 import type { Game } from '../shared/types'
 
 const PAGE = 48
@@ -21,7 +27,14 @@ export function Library() {
   const [q, setQ] = useState(params.get('q') ?? '')
   const navigate = useNavigate()
   const toast = useToast()
-  const { scan, covers, coverVersion } = useLive()
+  const { scan, covers, coverVersion, status } = useLive()
+  const [places, setPlaces] = useState<PlaceCounts | null>(null)
+  const picked = params.get('place')
+  const place = isFilter(picked) ? picked : null
+  const listed = places?.volumes.filter((v) => v.listedAt) ?? []
+  const elsewhere = listed.reduce((n, v) => n + v.notInApp, 0)
+  // Storage was connected or went away: the labels on the games change with it.
+  const storage = places?.volumes.map((v) => `${v.id}${v.connected}`).join() ?? ''
 
   const [details, setDetails] = useState<DetailsJob | null>(null)
   const query: LibraryQuery = useMemo(() => ({
@@ -34,20 +47,32 @@ export function Library() {
     genre: params.get('genre') ?? undefined,
     category: params.get('category') ?? undefined,
     multiplayer: params.get('multiplayer') === '1' ? true : undefined,
+    unplayed: params.get('unplayed') === '1',
+    no_joystick: params.get('keyboard') === '1',
     joystick_port: params.get('port') ? Number(params.get('port')) : undefined,
+    fits: params.get('fits') ?? undefined,
+    place: isFilter(params.get('place')) ? params.get('place') as keyof typeof FILTERS : undefined,
     offset: Number(params.get('offset') ?? 0),
     limit: PAGE,
   }), [params])
 
+  const [understood, setUnderstood] = useState<Found | null>(null)
   useEffect(() => {
     let cancelled = false
     setLoading(true)
-    api.library(query)
-      .then((r) => { if (!cancelled) { setItems(r.items); setTotal(r.total) } })
+    const ask = async () => {                      // "two player games from 1986" is a question, "bruce lee" a title
+      const found = query.q && looksLikeSentence(query.q) ? await releases.ask(query.q).catch(() => null) : null
+      const r = found?.filters ? found : await api.library(query)
+      return { r, found: found?.filters ? found : null }
+    }
+    ask()
+      .then(({ r, found }) => { if (!cancelled) { setItems(r.items); setTotal(r.total); setUnderstood(found) } })
       .catch((e) => toast(errorMessage(e), 'error'))
       .finally(() => !cancelled && setLoading(false))
     return () => { cancelled = true }
-  }, [query, toast, scan?.running, coverVersion, details?.running])
+  }, [query, toast, scan?.running, coverVersion, details?.running, storage])
+
+  useEffect(() => { api.places().then(setPlaces).catch(() => {}) }, [scan?.running, status?.connected])
 
   useEffect(() => { api.facets().then(setFacets).catch(() => {}) }, [scan?.running, details?.running])
 
@@ -129,7 +154,7 @@ export function Library() {
     for (const f of Array.from(files ?? [])) {
       try {
         const id = await importFile(f)
-        toast(`⬆ ${f.name} added — play it 📺 on your C64 or 💻 in the browser`, 'ok')
+        toast(`⬆ ${f.name} added — play it 📺 on your C64${BROWSER_PLAY ? ' or 💻 in the browser' : ''}`, 'ok')
         navigate(`/games/${id}`)
       } catch (e) {
         toast(errorMessage(e), 'error')
@@ -164,13 +189,21 @@ export function Library() {
       <PlayModesHint />
 
       <div className="filters">
-        <input className="search" placeholder="Search title or publisher…" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search" />
+        <input className="search" placeholder="Search, or ask: two player games from 1986" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search" />
         <button className={`chip ${query.favorites ? 'on' : ''}`} onClick={() => toggle('favorites')}>★ Favorites</button>
         <button className={`chip ${query.recent ? 'on' : ''}`} onClick={() => toggle('recent')}>⟲ Recently played</button>
         <button className={`chip ${query.multiplayer ? 'on' : ''}`} onClick={() => toggle('multiplayer')}>👥 Multiplayer</button>
+        <button className={`chip ${query.unplayed ? 'on' : ''}`} onClick={() => toggle('unplayed')}>Never played</button>
+        <button className={`chip ${query.no_joystick ? 'on' : ''}`} onClick={() => toggle('keyboard')} title="Games whose details say they work from the keyboard">No joystick needed</button>
         <select value={params.get('format') ?? ''} onChange={(e) => set('format', e.target.value || null)} aria-label="Format">
           <option value="">All formats</option>
           {facets?.formats.map((f) => <option key={f} value={f}>{f.toUpperCase()}</option>)}
+        </select>
+        <select value={params.get('fits') ?? ''} onChange={(e) => set('fits', e.target.value || null)} aria-label="Runs on">
+          <option value="">Runs on anything</option>
+          <option value="c64u">Runs on a C64 Ultimate</option>
+          <option value="teensyrom">Runs from a TeensyROM</option>
+          <option value="browser">Runs in the browser</option>
         </select>
         <select value={params.get('category') ?? ''} onChange={(e) => set('category', e.target.value || null)} aria-label="Category">
           <option value="">All types</option>
@@ -197,7 +230,35 @@ export function Library() {
         </select>
       </div>
 
-      {loading && !items.length ? <div className="center"><Spinner /></div> : items.length === 0 ? (
+      {places && (
+        <div className="place-row" role="group" aria-label="Where the game is">
+          <span className="muted small">Where:</span>
+          <button className={`chip ${place ? '' : 'on'}`} onClick={() => set('place', null)}>Everywhere</button>
+          {shownFilters(places.counts, place).map((f) => (
+            <button key={f} className={`chip ${place === f ? 'on' : ''}`} aria-pressed={place === f}
+              onClick={() => set('place', place === f ? null : f)}>{FILTERS[f]}<b>{places.counts[f]}</b></button>))}
+        </div>)}
+      {place && place !== 'app' && place !== 'nowhere' && (
+        <p className="muted small place-note">
+          {place.endsWith('teensyrom') ? 'Only copies this app made or added are known. Games that were already on your TeensyROM are not listed yet.'
+            : !listed.length ? <>Only copies this app made or added are known. <Link to="/stick">Read what's on your C64's stick</Link> to see the rest.</>
+              : <>{elsewhere > 0 ? `${elsewhere.toLocaleString()} more ${elsewhere === 1 ? 'title is' : 'titles are'} on your C64 and not in your app. ` : "Everything found on your C64 is also in your library. "}
+                <Link to="/stick">See the list</Link>, read on {new Date(listed[0].listedAt!).toLocaleDateString()}.</>}
+          {places?.volumes.filter((v) => !v.connected && place.endsWith(v.place)).map((v) => (
+            <span key={v.id}> {v.label} is not connected{v.lastSeen && `, last seen ${new Date(v.lastSeen).toLocaleDateString()}`}.</span>))}
+        </p>)}
+
+      {understood && <p className="small" role="status">{understood.text}</p>}
+      {!!understood?.duplicates?.length && (
+        <Card title="In your library more than once">
+          <p className="muted small">These files have exactly the same contents. Nothing is deleted here. <Link to="/tidy">Tidy my games</Link> makes a clean copy.</p>
+          <ul className="file-list">{understood.duplicates.map((d) => (
+            <li key={d[0].id}>{d.map((g) => <Link key={g.id} to={`/games/${g.id}`}>{g.title}</Link>)}
+              <button className="btn btn-sm btn-ghost" onClick={() => releases.ignore(d.map((g) => g.id))
+                .then(() => setUnderstood({ ...understood, duplicates: understood.duplicates!.filter((x) => x !== d) }))
+                .catch((e) => toast(errorMessage(e), 'error'))}>Keep both</button></li>))}</ul>
+        </Card>)}
+      {loading && !items.length ? <div className="center"><Spinner /></div> : items.length === 0 ? (understood ? null :
         <Card>
           <Empty>
             No titles match. {total === 0 && !params.toString() && (
@@ -215,11 +276,12 @@ export function Library() {
               <div className="game-meta">
                 <button className="game-title" onClick={() => navigate(`/games/${g.id}`)}>{g.title}</button>
                 <div className="muted small">
-                  {[g.publisher, g.year, g.format.toUpperCase(), g.numDisks > 1 ? `${g.numDisks} disks` : null].filter(Boolean).join(' · ')}
+                  {[g.publisher, g.year, g.format.toUpperCase(), g.numDisks > 1 ? `${g.numDisks} disks` : null, g.version].filter(Boolean).join(' · ')}
                 </div>
+                <Places places={g.places} />
               </div>
               <div className="game-actions">
-                <PlayChoice onC64={() => play(g)} onBrowser={() => navigate(`/emulate/${g.id}`)}
+                <PlayChoice onC64={() => play(g)} onBrowser={() => navigate(`/emulate/${g.id}`)} format={g.format} noFile={!!g.places && !g.places.some((p) => p.place === 'app')}
                   browserOk={canPlayInBrowser(g.format, g.category)} />
                 <button className={`btn btn-ghost btn-sm fav ${g.favorite ? 'on' : ''}`} onClick={() => favorite(g)}
                   aria-label={g.favorite ? 'Remove favorite' : 'Add favorite'}>{g.favorite ? '★' : '☆'}</button>
@@ -229,7 +291,7 @@ export function Library() {
         </div>
       )}
 
-      {total > PAGE && (
+      {total > PAGE && !understood && (
         <div className="pager">
           <button className="btn" disabled={offset === 0} onClick={() => set('offset', String(Math.max(0, offset - PAGE)))}>← Prev</button>
           <span className="muted">{offset + 1}–{Math.min(total, offset + PAGE)} of {total}</span>

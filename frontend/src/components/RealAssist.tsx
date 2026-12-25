@@ -3,6 +3,12 @@ import { api, errorMessage } from '../services/api'
 import { analyze, keyLabel } from '../services/startAnalyzer'
 import type { Analysis, InputProfileInfo, ScreenSample } from '../services/startAnalyzer'
 import type { InputSignals } from '../services/autoInput'
+import { useLive } from '../hooks/useLive'
+import { DiskPromptWatch, mayChange } from '../services/diskPrompt'
+import type { Seen } from '../services/diskPrompt'
+import { doctorApi } from '../services/doctorApi'
+import { DiskQuestion, diskName, insertDisk } from './Disks'
+import type { AutoDisks } from './Disks'
 import { Copilot } from './Copilot'
 import { HintPanel } from './HintPanel'
 import { useToast } from './Toasts'
@@ -62,6 +68,42 @@ export function RealAssist({ connected, readsCloseMenu }: { connected: boolean; 
   const profile = useRef<{ gameId: number | null; info: InputProfileInfo | null }>({ gameId: null, info: null })
   const basicSince = useRef(0)
   const best = useRef<number | null>(null)
+  // the disk the game asks for: a suggestion, or done by itself when the player allowed it for this session
+  const { session } = useLive()
+  const live = useRef(session)
+  live.current = session
+  const watch = useRef(new DiskPromptWatch())
+  const [ask, setAsk] = useState<Seen | null>(null)
+  const [auto, setAuto] = useState<AutoDisks>({ change: false, key: false })
+  const autoNow = useRef(auto)
+  autoNow.current = auto
+  const [tested, setTested] = useState(false)
+  const testedNow = useRef(false)
+  testedNow.current = tested
+  useEffect(() => {
+    setAuto({ change: false, key: false }); setAsk(null); setTested(false); watch.current = new DiskPromptWatch()
+    if (session?.gameId) doctorApi.compat(session.gameId).then((c) => setTested(c.verdict === 'worked')).catch(() => {})
+  }, [session?.gameId, session?.startedAt])
+  const insert = useRef<(n: number, key: string | null, self: boolean) => Promise<void>>(async () => {})
+  insert.current = async (n, key, self) => {
+    const s = live.current
+    const disk = s?.disks.find((d) => d.diskNumber === n)
+    const current = s?.disks.find((d) => d.diskNumber === s.currentDisk)
+    if (!s || !disk || (self && current?.writable)) return
+    watch.current.handled()
+    setAsk(null)
+    try {
+      const after = await insertDisk(disk, current)
+      if (!after) return
+      if (after.gameId !== s.gameId || after.currentDisk !== n) throw new Error('Another disk is in the drive. Look at the C64.')
+      setTested(true)
+      toast(`${diskName(disk)} is in the drive`, 'ok')
+      if (self && autoNow.current.key && key && after.inserted === 'confirmed') await pressOnC64(key)
+    } catch (e) {
+      setAuto({ change: false, key: false })            // any doubt: back to asking
+      toast(errorMessage(e), 'error')
+    }
+  }
 
   useEffect(() => {
     if (!reading) return
@@ -77,6 +119,15 @@ export function RealAssist({ connected, readsCloseMenu }: { connected: boolean; 
         }
         sample.current = r.sample
         setP(r)
+        {
+          const s = live.current
+          const disks = (s?.disks ?? []).map((d) => ({ number: d.diskNumber, disk: d.disk ?? null, side: d.side ?? null, role: d.role }))
+          const text = r.sample.mode === 'text' ? r.sample.staticText : ''
+          const seen = disks.length ? watch.current.update({ at: r.sample.at, text }, disks, s?.currentDisk ?? null, Date.now()) : null
+          setAsk(seen)
+          if (mayChange(seen, { allowed: autoNow.current.change, tested: testedNow.current, loading: false,
+            writable: !!s?.disks.find((d) => d.diskNumber === s.currentDisk)?.writable }) && seen?.answer.ok) void insert.current(seen.answer.number, seen.prompt.key, true)
+        }
         if (r.gameId !== profile.current.gameId) {
           profile.current = { gameId: r.gameId, info: null }
           best.current = null
@@ -176,6 +227,9 @@ export function RealAssist({ connected, readsCloseMenu }: { connected: boolean; 
             onClick={openCopilot} title="Text adventure co-pilot — types commands on the C64">🧭 Co-pilot</button>
         </span>
       </div>
+      <DiskQuestion seen={paused ? null : ask} auto={auto} setAuto={setAuto} canAuto={tested}
+        names={(n) => { const d = session?.disks.find((x) => x.diskNumber === n); return d ? diskName(d) : `disk ${n}` }}
+        onInsert={(n) => void insert.current(n, null, false)} onClose={() => { watch.current.handled(); setAsk(null) }} />
       {act && analysis?.state !== 'gameplay' && <p className="muted small" style={{ margin: '.2rem 0 0' }}>{act.reason}</p>}
       {panel === 'hint' && gameId && <HintPanel gameId={gameId} screen={() => sample.current} onClose={() => setPanel(null)} />}
       {panel === 'copilot' && gameId && (

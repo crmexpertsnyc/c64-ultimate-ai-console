@@ -7,10 +7,12 @@ import ipaddress
 import json
 import shutil
 import socket
+import subprocess
 import time
 from typing import Any
 
 _TAILSCALE_NET = ipaddress.ip_network("100.64.0.0/10")
+NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)      # Windows: no console window flashing up in the installed app
 _ts_cache: tuple[float, str | None] = (0.0, None)
 
 
@@ -48,7 +50,8 @@ async def _tailscale_name() -> str | None:
     if exe:
         try:
             proc = await asyncio.create_subprocess_exec(
-                exe, "status", "--json", stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL)
+                exe, "status", "--json", stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL,
+                creationflags=NO_WINDOW)
             out, _ = await asyncio.wait_for(proc.communicate(), 3)
             dns = json.loads(out or b"{}").get("Self", {}).get("DNSName", "")
             name = dns.split(".")[0] or None
@@ -72,7 +75,8 @@ async def _tailscale_https(port: int) -> str | None:
     if exe:
         try:
             proc = await asyncio.create_subprocess_exec(
-                exe, "serve", "status", "--json", stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL)
+                exe, "serve", "status", "--json", stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL,
+                creationflags=NO_WINDOW)
             out, _ = await asyncio.wait_for(proc.communicate(), 3)
             web = (json.loads(out or b"{}") or {}).get("Web") or {}
             for hostport, cfg in web.items():

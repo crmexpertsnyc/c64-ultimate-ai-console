@@ -11,7 +11,10 @@ from sqlalchemy.orm import Session, selectinload
 
 from app.models.db import Game, LibraryRoot, Media
 
-from .scanner import normalize_key
+from .formats import FITS
+from .places import PlaceFilter
+from .places import condition as place_condition
+from .scanner import SAVE_DISK, normalize_key
 from .titles import loose_key
 
 EDITABLE_GAME_FIELDS = {
@@ -38,6 +41,7 @@ def game_to_dict(g: Game, include_media: bool = True) -> dict[str, Any]:
         "notes": g.notes, "tags": g.tags or [], "coverUrl": g.cover_url, "favorite": g.favorite,
         "lastPlayed": g.last_played.isoformat() if g.last_played else None, "playCount": g.play_count,
         "sourceRoot": g.source_root,
+        "version": (g.extra or {}).get("version"),  # what the file name says: "pal, cr flt"
         "details": (g.extra or {}).get("details"),  # ✨ Fill in details: description, style tags, sources
     }
     if include_media:
@@ -54,6 +58,26 @@ _API_TO_FIELD = {
 }
 
 
+def correct_disk(g: Game, m: Media, number: int, label: str | None, save: bool) -> str | None:
+    """A person's own numbering. Two disks that trade places swap their numbers; every correction survives a scan."""
+    role = "save" if save else None
+    if save and not any(x.id != m.id and (x.info or {}).get("role") != "save" and not x.missing for x in g.media):
+        return "This is the only disk of the game, so it can't be a save disk."
+    if save:
+        number = SAVE_DISK + sum(x.id != m.id and (x.info or {}).get("role") == "save" for x in g.media)
+    for other in g.media if not save else ():
+        if other.id != m.id and other.disk_number == number and not other.missing and (other.info or {}).get("role") != "save":
+            other.disk_number = m.disk_number if m.disk_number < SAVE_DISK else max(x.disk_number for x in g.media
+                                                                                    if x.disk_number < SAVE_DISK) + 1
+            other.info = {**(other.info or {}), "mine": {"number": other.disk_number, "label": other.label}}
+            break
+    m.disk_number, m.label = number, (label or "").strip() or None
+    m.info = {**(m.info or {}), "role": role, "mine": {"number": number, "label": m.label}}
+    playable = [x for x in g.media if (x.info or {}).get("role") != "save"]
+    g.num_disks = max(len(playable), max((x.disk_number for x in playable), default=1), 1)
+    return None
+
+
 class LibraryRepository:
     def __init__(self, session: Session):
         self.s = session
@@ -64,6 +88,8 @@ class LibraryRepository:
     def search(self, q: str = "", *, favorites: bool = False, recent: bool = False, fmt: str | None = None,
                publisher: str | None = None, year: int | None = None, genre: str | None = None,
                category: str | None = None, multiplayer: bool | None = None, joystick_port: int | None = None,
+               place: PlaceFilter | None = None, unplayed: bool = False, no_joystick: bool = False,
+               year_from: int | None = None, year_to: int | None = None, fits: str | None = None,
                limit: int = 60, offset: int = 0) -> tuple[list[Game], int]:
         stmt = select(Game).options(selectinload(Game.media))
         if q:
@@ -82,6 +108,8 @@ class LibraryRepository:
             stmt = stmt.where(Game.last_played.is_not(None))
         if fmt:
             stmt = stmt.where(Game.format == fmt)
+        if fits:
+            stmt = stmt.where(Game.format.in_(sorted(FITS[fits])))
         if publisher:
             stmt = stmt.where(func.lower(Game.publisher) == publisher.lower())
         if year:
@@ -90,8 +118,19 @@ class LibraryRepository:
             stmt = stmt.where(func.lower(Game.genre) == genre.lower())
         if category:
             stmt = stmt.where(Game.category == category)
+        if unplayed:
+            stmt = stmt.where(func.coalesce(Game.play_count, 0) == 0, Game.last_played.is_(None), Game.category == "game")
+        if no_joystick:     # only games that are known to work from the keyboard; the port alone is a default, not a fact
+            details = func.lower(func.coalesce(func.json_extract(Game.extra, "$.details.tags"), ""))
+            stmt = stmt.where(or_(details.like("%keyboard needed%"), func.lower(Game.genre) == "text adventure"))
+        if year_from:
+            stmt = stmt.where(Game.year >= year_from)
+        if year_to:
+            stmt = stmt.where(Game.year <= year_to)
         if joystick_port:
             stmt = stmt.where(Game.joystick_port == joystick_port)
+        if place:
+            stmt = stmt.where(place_condition(place))
         if multiplayer is not None:
             multi = or_(Game.players.like("%2%"), Game.players.like("%3%"), Game.players.like("%4%"),
                         Game.players.like("%-%"))
@@ -99,8 +138,8 @@ class LibraryRepository:
         total = self.s.scalar(select(func.count()).select_from(stmt.order_by(None).subquery())) or 0
         order = [Game.last_played.desc()] if recent else [Game.title.asc()]
         games = list(self.s.scalars(stmt.order_by(*order).limit(limit).offset(offset)).unique())
-        no_filters = not (favorites or recent or fmt or publisher or year or genre or category or joystick_port
-                          or multiplayer is not None)
+        no_filters = not (favorites or recent or fmt or publisher or year or genre or category or joystick_port or place
+                          or multiplayer is not None or unplayed or no_joystick or year_from or year_to)
         if q and not games and offset == 0 and no_filters:
             # nothing contains the text literally: fall back to forgiving title matching
             games = [g for g, sc in self.find_best(q, limit=min(limit, 20)) if sc >= 0.7]
@@ -151,6 +190,9 @@ class LibraryRepository:
             if field == "load_command" and value and (len(value) > 80 or "\n" in value):
                 raise ValueError("loadCommand must be a single line of at most 80 characters")
             setattr(game, field, value)
+            mine = set((game.extra or {}).get("userFields") or [])
+            if field not in mine:                   # set (or emptied) by a person: never filled in automatically again
+                game.extra = {**(game.extra or {}), "userFields": sorted(mine | {field})}
             if field == "cover_url":  # a cover chosen by the user is never replaced automatically
                 game.extra = {**(game.extra or {}), "coverSource": "user" if value else None}
             if field == "title":

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Empty, Spinner } from '../components/common'
 import { useToast } from '../components/Toasts'
+import { useDialog } from '../hooks/useDialog'
 import { api, errorMessage } from '../services/api'
 import { hobbyApi, money } from '../services/hobbyApi'
 import type { CollectionItem, CollectionList, ItemInput } from '../services/hobbyApi'
@@ -107,6 +108,7 @@ function ItemForm({ item, wishlist, kinds, conditions, onClose, onSaved }: {
   onClose: () => void; onSaved: () => void
 }) {
   const toast = useToast()
+  const box = useDialog(true, onClose)
   const [f, setF] = useState<ItemInput>(() => item ? {
     kind: item.kind, title: item.title, edition: item.edition, condition: item.condition, boxed: item.boxed, complete: item.complete,
     quantity: item.quantity, serial: item.serial, notes: item.notes, location: item.location, purchase_price: item.purchasePrice,
@@ -132,7 +134,7 @@ function ItemForm({ item, wishlist, kinds, conditions, onClose, onSaved }: {
     } catch (e) { toast(errorMessage(e), 'error') }
   }
   return (
-    <div className="video-overlay" role="dialog" aria-label="Collection item" onClick={onClose}>
+    <div ref={box} className="video-overlay" role="dialog" aria-modal aria-label="Collection item" onClick={onClose}>
       <form className="video-box item-form" onClick={(e) => e.stopPropagation()} onSubmit={(e) => { e.preventDefault(); save() }}>
         <header><strong>{item ? 'Edit item' : f.wishlist ? 'Add to wishlist' : 'Add to collection'}</strong>
           <button type="button" className="btn btn-ghost btn-sm" onClick={onClose}>✕</button></header>

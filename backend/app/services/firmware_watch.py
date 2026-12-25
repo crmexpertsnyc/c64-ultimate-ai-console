@@ -73,6 +73,47 @@ def source_for(product: str | None) -> str:
     return "commodore"                      # the console is made for Commodore's C64 Ultimate
 
 
+# ------------------------------------------------------------------ which file, and what to know first
+# From commodore.net/downloads and its changelogs. Only what is written there: a version that is not named gets no answer.
+GUIDE_READ_ON = "2026-12-24"
+FILE_RULES: tuple[tuple[tuple[int, int], str, str], ...] = (           # (installed major.minor, up to this release, file type)
+    ((1, 0), "1.2.1", ".ue2"), ((1, 1), "1.2.1", ".ue2"), ((1, 2), "1.2.1", ".cfw"))
+RELEASE_NOTES: dict[str, dict[str, Any]] = {
+    "1.2.0": {"date": "2026-09-10", "changes": [
+        "Loads a settings file with the same name before a disk, tape, cartridge or program.",
+        "Skips settings it does not know, with a warning.", "The software drive (IEC) was rewritten."],
+        "warnings": ["Settings saved by an older version may be skipped in part.",
+                     "Games that load through the software drive may behave differently."]},
+    "1.2.1": {"date": "2026-11-07", "changes": [
+        "The software drive can be fully switched off, or used for commands only.",
+        "Fixes lost saves on GMod2 cartridges.", "Pauses the C64 while an EasyFlash cartridge saves."],
+        "warnings": ["Check the IEC Drive setting afterwards: it has new choices.",
+                     "Adding files to a disk while it is in the drive is not safe yet, says the maker."]},
+}
+BACKUP_FIRST = ["Save a settings snapshot on the Devices page. It leaves out passwords and network settings, so note those "
+                "yourself.",
+                "Copy the files on the C64's stick to your PC.", "Let running games and copies finish."]
+RECOVERY = ("The maker's download page gives no recovery steps. Don't switch the C64 off during an update. If it does not start "
+            "afterwards, ask Commodore's support before you try another file.")
+
+
+def update_guide(source: str, installed: str | None, latest: str | None) -> dict[str, Any]:
+    """Which file the maker names for this step, and what to do first. Nothing is downloaded or installed."""
+    have, want = version_key(installed), version_key(latest)
+    file_type = None
+    if source == "commodore" and have and want and want > have:
+        file_type = next((ext for (major, minor), upto, ext in FILE_RULES
+                          if have[:2] == (major, minor) and want == version_key(upto)), None)
+    between = [v for v in RELEASE_NOTES if source == "commodore" and have and have < version_key(v) <= want]
+    reason = (f"The maker names the {file_type} file for going from {installed} to {latest}." if file_type else
+              "The newest version was not looked up yet." if not want else
+              "You have the newest known version." if have and want and have >= want else
+              "The maker names no file for this version, so this app does not guess. Ask the maker.")
+    return {"fileType": file_type, "reason": reason,
+            "changes": [{"version": v, **RELEASE_NOTES[v]} for v in between], "backup": BACKUP_FIRST, "recovery": RECOVERY,
+            "source": SOURCES.get(source, SOURCES["commodore"])["page"], "readOn": GUIDE_READ_ON}
+
+
 # ------------------------------------------------------------------ parsers
 def parse_commodore(page: str) -> dict[str, Any] | None:
     """commodore.net/downloads → {version, changelogUrl} for the highest c64u_vX.Y.Z firmware listed."""
@@ -175,7 +216,8 @@ class FirmwareWatch:
                 "newer": is_newer(latest, installed), "downloadPage": SOURCES[src]["page"],
                 "changelogUrl": st.get("changelogUrl") if same else None,
                 "checkedAt": st.get("checkedAt") if same else None, "source": src,
-                "sourceLabel": SOURCES[src]["label"], "error": st.get("error") if same else None, "note": MANUAL_NOTE}
+                "sourceLabel": SOURCES[src]["label"], "guide": update_guide(src, installed, latest),
+                "error": st.get("error") if same else None, "note": MANUAL_NOTE}
 
     # ------------------------------------------------------------ check
     async def check(self) -> dict[str, Any]:

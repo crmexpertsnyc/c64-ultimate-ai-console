@@ -1,3 +1,4 @@
+import { APP_NAME } from '../edition'
 import { useEffect, useState } from 'react'
 import type { ReactNode } from 'react'
 import { api, errorMessage } from '../services/api'
@@ -50,7 +51,7 @@ function SignInPage() {
     <div className="signin">
       <form className="signin-card" onSubmit={submit}>
         <div className="brand-stripes"><i /><i /><i /><i /></div>
-        <h1>RetroPilot AI</h1>
+        <h1>{APP_NAME}</h1>
         <p className="muted">This console is password protected. Sign in once on this device.</p>
         <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder="Password"
           autoFocus autoComplete="current-password" aria-label="Password" />

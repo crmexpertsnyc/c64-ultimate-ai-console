@@ -1,12 +1,15 @@
+import { BROWSER_PLAY } from '../edition'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { CoverArt, titleArt } from '../components/CoverArt'
 import { WhoIsPlaying } from '../components/ProfileSwitcher'
 import type { Profile } from '../components/ProfileSwitcher'
+import { diskName, insertDisk } from '../components/Disks'
+import { useLive } from '../hooks/useLive'
 import { useToast } from '../components/Toasts'
 import { api, errorMessage } from '../services/api'
 import { currentProfile, setCurrentProfile } from '../services/profile'
-import type { CatalogItem, Game } from '../shared/types'
+import type { CatalogItem, Game, Session } from '../shared/types'
 
 /** One tile on a rail. */
 interface Tile {
@@ -24,6 +27,13 @@ interface Rail { title: string; tiles: Tile[] }
 
 const REPEAT_MS = 180
 
+/** The other disks of the running game, as tiles: the next one first. */
+function tvDisks(s: Session | null) {
+  if (!s?.gameId || s.disks.length < 2) return []
+  const at = s.disks.findIndex((d) => d.diskNumber === s.currentDisk)
+  return [...s.disks.slice(at + 1), ...s.disks.slice(0, Math.max(at, 0))].map((d) => ({ d, title: `Insert ${diskName(d)}` }))
+}
+
 /**
  * 📺 TV / couch mode: a full-screen, 10-foot home screen for the TV, driven by a gamepad, a TV remote or the
  * keyboard. D-pad / arrows move · A / Enter select · B / Esc back. Games play on the real C64 (on the TV) or
@@ -31,6 +41,7 @@ const REPEAT_MS = 180
  */
 export function TvMode() {
   const navigate = useNavigate()
+  const live = useLive()
   const toast = useToast()
   const [who, setWho] = useState<{ profiles: Profile[]; emojis: string[] } | null>(null)
   const [asking, setAsking] = useState(() => { try { return !sessionStorage.getItem('c64.tv.who') } catch { return true } })
@@ -60,6 +71,9 @@ export function TvMode() {
       subtitle: [g.year, g.genre].filter(Boolean).join(' · ') || undefined })
     const picks = recs?.picks ?? []
     const out: Rail[] = [{ title: 'Hello' + (me ? `, ${me.name}` : ''), tiles: [
+      ...tvDisks(live.session).map(({ d, title }): Tile => ({ key: `disk${d.diskNumber}`, title, subtitle: live.session?.title ?? '', action: () => {
+        insertDisk(d, live.session?.disks.find((x) => x.diskNumber === live.session?.currentDisk)).then((r) => { if (r) toast(`${title}: done`, 'ok') }).catch((e) => toast(errorMessage(e), 'error'))
+      } })),
       { key: 'surprise', title: '🎲 Surprise me', subtitle: 'A random pick for you', action: () => {
         const pool = picks.length ? picks : lib.items.map((g) => ({ title: g.title, gameId: g.id, catalog: null, coverUrl: g.coverUrl }))
         const p = pool[Math.floor(Math.random() * pool.length)]
@@ -110,7 +124,7 @@ export function TvMode() {
     } catch (e) { toast(errorMessage(e), 'error') }
   }
   const overlayButtons = open ? [
-    { label: open.resume ? '▶ Continue here' : '💻 Play here', run: () => playHere(open) },
+    ...(BROWSER_PLAY ? [{ label: open.resume ? '▶ Continue here' : '💻 Play here', run: () => playHere(open) }] : []),
     ...(open.gameId || open.catalog ? [{ label: '📺 Play on the C64', run: () => playOnC64(open) }] : []),
     ...(open.gameId ? [{ label: '👍 I like this', run: () => api.rate(open.title, 1, open.gameId).then(() => toast('👍 Noted', 'ok')) }] : []),
     { label: '← Back', run: () => setOpen(null) },

@@ -1,3 +1,5 @@
+import { DiskBar } from '../components/Disks'
+import { BROWSER_PLAY } from '../edition'
 import { useEffect, useState } from 'react'
 import { HomeHub } from '../components/HomeHub'
 import { FirmwareNotice } from '../components/FirmwareNotice'
@@ -28,7 +30,7 @@ export function Dashboard() {
   }, [job?.status])
 
   const [target, setTarget] = useState<'c64' | 'browser'>('c64')
-  useEffect(() => { if (status && !status.connected) setTarget('browser') }, [status?.connected]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (BROWSER_PLAY && status && !status.connected) setTarget('browser') }, [status?.connected]) // eslint-disable-line react-hooks/exhaustive-deps
   const act = async (label: string, fn: () => Promise<unknown>) => {
     try {
       await fn()
@@ -113,16 +115,7 @@ export function Dashboard() {
             <div className="now">
               <div className="now-title">{cur.title}</div>
               <div className="muted">{cur.format?.toUpperCase()}{cur.diskCount > 1 ? ` · disk ${cur.currentDisk} of ${cur.diskCount}` : ''}</div>
-              {cur.diskCount > 1 && (
-                <div className="disk-pills">
-                  {cur.disks.map((d) => (
-                    <button key={d.mediaId} className={`pill ${d.diskNumber === cur.currentDisk ? 'on' : ''}`}
-                      onClick={() => act(`Disk ${d.diskNumber} inserted`, () => api.sessionDisk(d.diskNumber))}>
-                      Disk {d.diskNumber}{d.label ? ` · ${d.label}` : ''}
-                    </button>
-                  ))}
-                </div>
-              )}
+              <DiskBar />
               {cur.gameId && <button className="btn btn-ghost" onClick={() => navigate(`/games/${cur.gameId}`)}>Details →</button>}
             </div>
           ) : <div className="muted">Nothing launched yet. Try “Play Bruce Lee”.</div>}
@@ -178,18 +171,7 @@ export function Dashboard() {
         {cur?.diskCount ? (
           <>
             <p>{cur.title} — {cur.diskCount} disk{cur.diskCount > 1 ? 's' : ''}</p>
-            <div className="disk-pills">
-              {cur.disks.map((d) => (
-                <button key={d.mediaId} className={`pill ${d.diskNumber === cur.currentDisk ? 'on' : ''}`}
-                  onClick={() => act(`Disk ${d.diskNumber} inserted`, () => api.sessionDisk(d.diskNumber))}>
-                  Disk {d.diskNumber}
-                </button>
-              ))}
-            </div>
-            <div className="row-actions">
-              <button className="btn" onClick={() => act('Previous disk', api.previousDisk)}>◀ Previous</button>
-              <button className="btn" onClick={() => act('Next disk', api.nextDisk)}>Next ▶</button>
-            </div>
+            <DiskBar big />
           </>
         ) : <p className="muted">No disk game is active. Start one from the library.</p>}
         <hr />
@@ -206,8 +188,8 @@ export function Dashboard() {
         <div className="seg play-target" role="radiogroup" aria-label="Where to play">
           <button role="radio" aria-checked={target === 'c64'} className={`seg-btn ${target === 'c64' ? 'on' : ''}`}
             disabled={!status?.connected} title={C64_TIP} onClick={() => setTarget('c64')}>📺 On my C64</button>
-          <button role="radio" aria-checked={target === 'browser'} className={`seg-btn ${target === 'browser' ? 'on' : ''}`}
-            title={BROWSER_TIP} onClick={() => setTarget('browser')}>💻 In browser</button>
+          {BROWSER_PLAY && <button role="radio" aria-checked={target === 'browser'} className={`seg-btn ${target === 'browser' ? 'on' : ''}`}
+            title={BROWSER_TIP} onClick={() => setTarget('browser')}>💻 In browser</button>}
         </div>
         {recent.length ? (
           <div className="shelf">

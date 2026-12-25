@@ -1,3 +1,4 @@
+import { BROWSER_PLAY } from '../edition'
 import { useCallback, useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 
@@ -8,7 +9,7 @@ import { useNavigate } from 'react-router-dom'
 export const TOUR_EVENT = 'c64-tour-start'
 const DONE_KEY = 'c64.tour.done'
 
-const STEPS: { to: string; icon: string; title: string; text: string }[] = [
+const ALL_STEPS: { to: string; icon: string; title: string; text: string }[] = [
   { to: '/', icon: '◉', title: 'Welcome to your C64 console',
     text: 'This is Home: what\'s new in the C64 world, games to continue, events near you, and a new C64 moment every day. The tour takes about a minute.' },
   { to: '/library', icon: '📚', title: 'Your library',
@@ -30,6 +31,7 @@ const STEPS: { to: string; icon: string; title: string; text: string }[] = [
   { to: '/settings', icon: '⚙', title: 'Settings',
     text: 'Connection, AI assistant, remote access and a password for your console live here. Have fun — and you can take this tour again from Home anytime.' },
 ]
+const STEPS = ALL_STEPS.filter((s) => BROWSER_PLAY || s.to !== '/emulate')
 
 export function startTour(): void {
   window.dispatchEvent(new Event(TOUR_EVENT))

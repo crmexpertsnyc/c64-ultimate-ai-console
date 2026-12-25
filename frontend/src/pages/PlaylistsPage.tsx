@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { Card, Empty, Spinner } from '../components/common'
+import { ChallengesCard } from '../components/CommunityCards'
 import { CoverArt, titleArt } from '../components/CoverArt'
 import { ElsewhereLinks } from '../components/Elsewhere'
 import type { ElsewhereResult } from '../components/Elsewhere'
@@ -70,6 +71,7 @@ function PlaylistList() {
         </div>
         <p className="muted small">The AI picks real C64 games — from your library and taste first — puts them in a good order, and notes players, time and controllers for each.</p>
       </Card>
+      <ChallengesCard />
       {!data ? <Spinner /> : !data.playlists.length ? <Empty>No playlists yet — make one above.</Empty> : (
         <div className="playlist-grid">
           {data.playlists.map((p) => (

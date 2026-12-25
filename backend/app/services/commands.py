@@ -6,6 +6,7 @@ This is the only place natural-language commands turn into device actions.
 from __future__ import annotations
 
 import logging
+import re
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -28,6 +29,24 @@ from .device import DeviceService
 from .launcher import Launcher, LaunchError
 
 log = logging.getLogger("c64.commands")
+
+
+_NUMBERS = {w: n for n, w in enumerate(("one", "two", "three", "four", "five", "six", "seven", "eight", "nine"), 1)}
+
+
+def spoken_disk(text: str, disk: int | None) -> tuple[int | None, str | None, bool]:
+    """"Disk 2 side B, done saving" → (2, "B", True). ``disk`` is what the sentence reader made of it."""
+    t = text.lower()
+    side = re.search(r"\b(?:side|seite)\s+([ab12]|one|two)\b", t)
+    m = re.search(rf"\bdis[kc](?:ette)?\s+(?:number\s+)?(\d{{1,2}}|{'|'.join(_NUMBERS)}|[a-d])\b", t)
+    done = bool(re.search(r"\b(?:done|finished) saving\b|\blight is off\b", t))
+    if side:
+        letter = {"1": "A", "one": "A", "2": "B", "two": "B"}.get(side[1], side[1].upper())
+        n = m and (int(m[1]) if m[1].isdigit() else _NUMBERS.get(m[1]) or ord(m[1]) - 96)
+        return n or None, letter, done
+    if m and m[1].isdigit():
+        return int(m[1]), None, done
+    return (disk or 1), None, done
 
 
 @dataclass
@@ -58,6 +77,10 @@ class CommandRouter:
         self.audit = audit
         self.ask = None  # AskService, set by the container
         self.storage = None  # StorageCommands, set by the container
+        self.releases = None  # Releases, set by the container (versions, sentences with filters)
+        self.manuals = None  # Manuals, set by itself (own manuals, quick card)
+        self.sentences = None  # Sentences, set by itself (controls, saves, fixes, will it run)
+        self.doctor = None  # Doctor, set by itself ("why won't this game load?")
         self.taste = None  # TasteService, set by the container (searches and questions teach recommendations)
 
     async def handle_text(self, text: str, *, source: str = "command", context: dict[str, Any] | None = None,
@@ -66,6 +89,13 @@ class CommandRouter:
         context.setdefault("currentGame", self.launcher.session.title)
         if self.storage is not None and (r := await self.storage.handle(text, source, confirm)) is not None:
             return CommandResult(r["ok"], r["message"], data=r.get("data"), needs_confirmation=bool(r.get("confirm")))
+        if self.doctor is not None and (why := await self.doctor.sentence(text, context)) is not None:
+            return CommandResult(True, why["message"], data=why["data"])
+        if self.sentences is not None and (told := await self.sentences.answer(text, context)) is not None:
+            return CommandResult(True, told["message"], data=told["data"])
+        if self.releases is not None and (found := self.releases.sentence(text)) is not None:
+            return CommandResult(True, found["text"], data=found.get("duplicates") or found["items"],
+                                 interpretation={"filters": found["filters"], "source": "rules"})
         intent, meta = await self.engine.interpret(text, context, use_ai=use_ai)
         if self.taste is not None and intent.intent in (IntentType.PLAY_GAME, IntentType.SEARCH_GAME, IntentType.ASK):
             self.taste.record("ask" if intent.intent == IntentType.ASK else "search", text=text,
@@ -109,7 +139,7 @@ class CommandRouter:
         dev = self.device
         t = i.intent
         if t == IntentType.ASK:
-            return await self._ask(i)
+            return await self._ask(i, ctx)
         if t in (IntentType.PLAY_GAME, IntentType.PLAY_SID, IntentType.PLAY_MOD):
             return await self._play(i, source, cmd, ctx)
         if t == IntentType.SEARCH_GAME:
@@ -132,13 +162,15 @@ class CommandRouter:
                                          online_candidates=[_online_dict(r) for r in found[:8]])
             return CommandResult(True, f"Found {total} match{'es' if total != 1 else ''} for “{i.game}”.", data=data)
         if t == IntentType.MOUNT_DISK:
-            session = await self.launcher.mount_disk(i.disk or 1, source, cmd)
-            return CommandResult(True, f"Disk {i.disk} of {session['title']} inserted in drive A.", data=session)
+            disk, side, done = spoken_disk(cmd or "", i.disk)
+            session = await self.launcher.mount_named(disk, side, source, cmd, confirm=done)
+            what = " ".join(x for x in (f"Disk {disk}" if disk else "", f"side {side}" if side else "") if x)
+            return CommandResult(True, f"{what[:1].upper()}{what[1:]} of {session['title']} is in drive A.", data=session)
         if t == IntentType.NEXT_DISK:
-            session = await self.launcher.next_disk(source, cmd)
+            session = await self.launcher.next_disk(source, cmd, confirm=spoken_disk(cmd or "", None)[2])
             return CommandResult(True, f"Disk {session['currentDisk']} of {session['title']} inserted.", data=session)
         if t == IntentType.PREVIOUS_DISK:
-            session = await self.launcher.previous_disk(source, cmd)
+            session = await self.launcher.previous_disk(source, cmd, confirm=spoken_disk(cmd or "", None)[2])
             return CommandResult(True, f"Disk {session['currentDisk']} of {session['title']} inserted.", data=session)
         if t == IntentType.RESET:
             await dev.release_all_inputs("reset")
@@ -275,19 +307,33 @@ class CommandRouter:
                     return CommandResult(False, f"Which one did you mean for “{i.game}”?",
                                          candidates=[game_to_dict(g, include_media=False) for g, _ in matches[:5]])
                 game = top
+                if self.releases is not None and (better := self.releases.preferred(top.id)) != top.id:
+                    game = repo.get(better) or top          # the version a person chose
             game_id, title = game.id, game.title
         job = await self.launcher.launch(game_id, source=source, user_command=cmd)
         verb = "Playing" if i.intent != IntentType.PLAY_GAME else "Launching"
         return CommandResult(True, f"{verb} {title} ({job.method.replace('_', ' ')}).", data={"job": job.to_dict()})
 
-    async def _ask(self, i: Intent) -> CommandResult:
+    async def _ask(self, i: Intent, ctx: dict[str, Any] | None = None) -> CommandResult:
         """A question: answered by the AI (with web search when configured). No machine action."""
         from .ask import AskError
         if self.ask is None:
             return CommandResult(False, "Ask mode is not available.")
+        own, about = None, []
+        if self.manuals is not None:            # the person's manuals and the game's card come first: no cost, nothing sent
+            text = i.text or ""
+            own = await self.manuals.answer(text, ctx)
+            if own is None or not own["sure"]:
+                card = self.manuals.from_card(text, ctx)
+                own = card if card and (card["sure"] or not self.ask.provider.configured) else own
+            if own and own["sure"]:
+                return CommandResult(True, own["answer"], data={"ask": own})
+            about = self.manuals.situation(self.manuals.current(ctx))
         try:
-            result = await self.ask.ask(i.text or "")
+            result = await self.ask.ask(i.text or "", about)
         except AskError as exc:
+            if own:
+                return CommandResult(True, own["answer"], data={"ask": own})
             return CommandResult(False, str(exc))
         return CommandResult(True, result["answer"], data={"ask": result})
 

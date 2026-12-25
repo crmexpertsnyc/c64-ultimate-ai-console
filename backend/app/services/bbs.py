@@ -18,9 +18,9 @@ import time
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import delete, select, update
 
-from app.models.bbs import BbsBoard, BbsImportRun, BbsUserData
+from app.models.bbs import BbsBoard, BbsCall, BbsImportRun, BbsUserData
 from app.services import bbs_art, bbs_net
 from app.services.bbs_sources import SOURCES, Record, SourceError, normalize_host
 
@@ -42,6 +42,9 @@ def _iso(dt: datetime | None) -> str | None:
 
 def _aware(dt: datetime | None) -> datetime | None:
     return dt.replace(tzinfo=UTC) if dt is not None and dt.tzinfo is None else dt
+
+
+CALLS_KEPT = 200          # per person
 
 
 class RelayLimits:
@@ -183,6 +186,7 @@ class BbsService:
                 "lastImport": {"at": _iso(last.at), "results": last.results} if last else None,
                 "lastCheckAt": _iso(last_ok), "total": total,
                 "dialOnC64": bool(getattr(self.settings, "BBS_DIAL_ON_C64", False)),
+                "checks": bool(getattr(self.settings, "BBS_CHECKS", False)),
                 "autoApprove": bool(getattr(self.settings, "BBS_AUTO_APPROVE", False))}
 
     # ------------------------------------------------------------ import
@@ -240,7 +244,8 @@ class BbsService:
                         updated += 1
                 s.commit()
             seen[name] = set(dedup)
-            results[name] = {"records": len(dedup), "added": added, "updated": updated}
+            results[name] = {"records": len(dedup), "added": added, "updated": updated,
+                             "skipped": getattr(records, "skipped", 0)}
         if seen:                                               # boards that dropped off every list that just ran
             with self.c.sf() as s:
                 for b in s.scalars(select(BbsBoard)):
@@ -368,6 +373,47 @@ class BbsService:
             s.commit()
             return {"favorite": u.favorite, "notes": u.notes or "", "lastConnectedAt": _iso(u.last_connected_at)}
 
+    # ------------------------------------------------------------ calls
+    def begin_call(self, board_id: int, way: str) -> int:
+        """Notes a call: which board, when and from where. Never what was typed or read."""
+        from app.profiles import profile_id
+        with self.c.sf() as s:
+            row = BbsCall(board_id=board_id, profile_id=profile_id(), way=way)
+            s.add(row)
+            s.flush()
+            old = s.scalars(select(BbsCall.id).where(BbsCall.profile_id == profile_id()).order_by(BbsCall.id.desc())
+                            .offset(CALLS_KEPT)).all()
+            if old:
+                s.execute(delete(BbsCall).where(BbsCall.id.in_(old)))
+            s.commit()
+            return row.id
+
+    def end_call(self, call_id: int, result: str, seconds: float = 0) -> None:
+        with self.c.sf() as s:
+            row = s.get(BbsCall, call_id)
+            if row:
+                row.result, row.seconds = result[:200], int(seconds)
+                s.commit()
+
+    def calls(self, limit: int = 50) -> list[dict[str, Any]]:
+        from app.profiles import profile_id
+        with self.c.sf() as s:
+            rows = s.execute(select(BbsCall, BbsBoard.name).join(BbsBoard, BbsBoard.id == BbsCall.board_id)
+                             .where(BbsCall.profile_id == profile_id()).order_by(BbsCall.id.desc()).limit(limit)).all()
+            return [{"id": r.id, "boardId": r.board_id, "name": name, "at": _iso(r.at), "way": r.way, "result": r.result,
+                     "seconds": r.seconds} for r, name in rows]
+
+    def forget_calls(self) -> int:
+        from app.profiles import profile_id
+        with self.c.sf() as s:
+            n = s.execute(delete(BbsCall).where(BbsCall.profile_id == profile_id())).rowcount
+            s.execute(update(BbsUserData).where(BbsUserData.profile_id == profile_id()).values(last_connected_at=None))
+            s.commit()
+            return n
+
+    def why_no_checks(self) -> str | None:
+        return None if getattr(self.settings, "BBS_CHECKS", False) else "waits for your yes on the BBS page, under Manage"
+
     # ------------------------------------------------------------ reachability
     async def check_one(self, board_id: int) -> dict[str, Any]:
         b = self.board(board_id)
@@ -410,6 +456,8 @@ class BbsService:
 
     async def check_due(self, limit: int = CHECKS_PER_RUN, spacing: float = CHECK_SPACING) -> dict[str, Any]:
         """A few boards per run, oldest first, never more often than weekly (backing off on failures)."""
+        if self.why_no_checks():
+            return {"checked": 0, "off": True}
         if self._checking:
             return {"checked": 0}
         self._checking = True

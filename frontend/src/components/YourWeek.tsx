@@ -1,3 +1,4 @@
+import { BROWSER_PLAY } from '../edition'
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { api, errorMessage } from '../services/api'
@@ -60,7 +61,7 @@ export function YourWeek() {
               <li key={i} className={c.done ? 'done' : ''}>
                 <label><input type="checkbox" checked={c.done} onChange={(e) => tick(i, e.target.checked)} />
                   <span><strong>{c.game}</strong>: {c.challenge}{c.tip && <span className="muted small"> — tip: {c.tip}</span>}</span></label>
-                {c.gameId && <button className="btn btn-ghost btn-sm" onClick={() => navigate(`/emulate/${c.gameId}`)}>▶ Play</button>}
+                {BROWSER_PLAY && c.gameId && <button className="btn btn-ghost btn-sm" onClick={() => navigate(`/emulate/${c.gameId}`)}>▶ Play</button>}
               </li>
             ))}
           </ul>

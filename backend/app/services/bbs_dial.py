@@ -177,6 +177,15 @@ class C64Dialer:
                 pass
 
     async def hang_up(self) -> dict[str, Any]:
+        """Types +++ and ATH, so only while the terminal program is what runs on the C64."""
+        if self.busy:
+            raise DialError("the console is dialing now. Wait until it is done.")
+        if not self.c.device.connected or self.c.device.simulator is not None:
+            raise DialError("the console isn't connected to a real C64 Ultimate")
+        gid = self.terminal_game_id()
+        if gid is None or self.c.launcher.session.game_id != gid:
+            raise DialError("the terminal program was not started from here, so nothing was typed on the C64. "
+                            "In your terminal program type +++, wait, then ATH.")
         await self.sleep(1.2)                         # guard time before and after the escape sequence
         await self._type("+++", enter=False)
         await self.sleep(2.5)

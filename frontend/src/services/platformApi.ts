@@ -27,8 +27,8 @@ export interface Transfer {
   id: number; state: string; source: string; volume: string; folder: string; createdAt: string; bytes: number; bytesDone: number; items: TransferItem[]
 }
 export interface Location {
-  id: number; gameId: number | null; role: 'copy' | 'save' | 'blank'; path: string; volumeId: number; volume: string; kind: string
-  available: boolean; size: number; verified: string
+  id: number; gameId: number | null; mediaId: number | null; role: 'copy' | 'save' | 'blank'; path: string; volumeId: number; volume: string; kind: string
+  available: boolean; size: number; verified: string; lastSeen: string | null
 }
 export interface DiskPlan { plan: string; volume: string; path: string; format: string; bytes: number; game: string | null; tracks: number | null }
 export interface DiskBody { volumeId: number; folder: string; name: string; format: string; tracks?: number; label?: string; gameId?: number }
@@ -46,17 +46,27 @@ export interface SettingItem {
 export interface Snapshot { id: string; product: string; firmware: string; items: number }
 export interface SettingDiff { category: string; name: string; saved: unknown; current: unknown; gone: boolean }
 export interface Problem { row: number; message: string; warning: boolean }
-export interface Project { id: string; name: string; source: string; gameId: number | null; updatedAt: string; history: { at: string; size: number }[]; check: Problem[] }
+export type Language = 'basic-v2' | 'asm6502'
+export interface Block { name: string; start: number; size: number }
+export interface Details {
+  check: Problem[]; size: number | null; symbols: { name: string; value: number }[]
+  memory: { areas: { name: string; start: number; end: number; fixed: boolean }[]; warnings: string[] }
+}
+export interface TryResult { output: string; stopped: string; registers: Record<string, number> | null }
+export interface Project { id: string; name: string; source: string; gameId: number | null; updatedAt: string; history: { at: string; size: number }[]; check: Problem[]; language: Language; blocks: Block[] }
 export interface AgentRequest {
   id: string; kind: string; summary: string; source: string; state: string; expires: number; result: { error?: string } | null
 }
-export interface NfcCard { id: number; label: string; text: string; gameId: number | null; fileThere: boolean; fitsNtag213: boolean }
+export interface NfcCard { id: number; label: string; text: string; gameId: number | null; fileThere: boolean; fitsNtag213: boolean
+  collectionId?: number | null; checkedAt?: string | null; picture: boolean; instead: { locationId: number; text: string }[] }
+export interface NfcScan { known: boolean; message: string; locationId?: number | null; ways: { how: 'teensyrom' | 'c64u'; label: string }[] }
+export interface FormatRow { format: string; name: string; c64u: boolean; teensyrom: boolean; browser: boolean }
 export interface SyncBody { volumeId: number; folder: string; selection: string; automatic?: boolean; trigger?: string; allowInterrupt?: boolean }
 export interface SyncRule { id: number; volumeId: number; folder: string; selection: string; automatic: boolean; trigger: string; lastRun: string | null }
 
 export interface DiskChoice { kind: 'disk' | 'save'; id: number; label: string; format: string; number: number | null }
 export interface DrivePlan { disks: number; choices: DiskChoice[]; driveB: DiskChoice | null; problems: string[]; ready: boolean; now: Record<string, string> }
-export interface Duplicates { files: { volume: string; size: number; paths: string[] }[]; titles: { id: number; title: string; format: string }[][] }
+export interface Duplicates { kept: number; files: { key: string; volume: string; size: number; paths: string[] }[]; titles: { id: number; title: string; format: string }[][] }
 
 export const platformApi = {
   drivePlan: (game: number) => get<DrivePlan>(`/api/games/${game}/disk-plan`),
@@ -88,6 +98,7 @@ export const platformApi = {
   retry: (id: number) => post<Transfer>(`/api/transfers/${id}/retry`),
   locations: (gameId: number) => get<{ locations: Location[] }>(`/api/games/${gameId}/locations`),
   mount: (id: number, drive: string) => post<{ mode: string }>(`/api/locations/${id}/mount`, { drive }),
+  restore: (id: number) => post<{ gameId: number }>(`/api/locations/${id}/restore`),
   playCartridge: (id: number) => post(`/api/locations/${id}/play`),
   planDisk: (b: DiskBody) => post<DiskPlan>('/api/disks/plan', b),
   createDisk: (plan: string) => post<{ path: string; verified: string; note: string | null }>('/api/disks', { plan }),
@@ -96,19 +107,39 @@ export const platformApi = {
   rules: () => get<{ rules: SyncRule[] }>('/api/sync/rules'),
   addRule: (b: SyncBody) => post('/api/sync/rules', b),
   removeRule: (id: number) => request('DELETE', `/api/sync/rules/${id}`),
-  projects: () => get<{ projects: { id: string; name: string; updatedAt: string }[] }>('/api/projects'),
+  projects: () => get<{ projects: { id: string; name: string; updatedAt: string; language: Language }[] }>('/api/projects'),
   project: (id: string) => get<Project>(`/api/projects/${id}`),
-  createProject: (name: string) => post<Project>('/api/projects', { name }),
+  createProject: (name: string, language: Language = 'basic-v2', source?: string) => post<Project>('/api/projects', { name, language, source }),
+  importProgram: async (file: File): Promise<Project & { imported: { exact: boolean; machineCode: number } }> => {
+    const res = await fetch(`/api/projects/import-file?name=${encodeURIComponent(file.name)}`, { method: 'POST', body: file, headers: { 'X-C64-Source': 'ui' } })
+    const body = await res.json().catch(() => ({}))
+    if (!res.ok) throw new Error(body.detail || 'The file could not be read.')
+    return body
+  },
+  renumber: (source: string, start: number, step: number) => post<{ source: string; missing: number[] }>('/api/projects/renumber', { source, start, step }),
+  draw: (kind: string, data: unknown, line: number) => post<{ source: string; block: Block | null }>('/api/projects/draw', { kind, data, line }),
+  tryProgram: (source: string, language: Language, inputs: string[]) => post<TryResult>('/api/projects/try', { source, language, inputs }),
+  assist: (source: string, language: Language, question: string) => post<{ answer: string; source: string | null; check: Problem[]; sent: string }>('/api/projects/assist', { source, language, question }),
   importProject: (doc: unknown) => post<Project>('/api/projects/import', doc),
-  saveProject: (id: string, b: { name?: string; source?: string }) => request<Project>('PUT', `/api/projects/${id}`, b),
+  saveProject: (id: string, b: { name?: string; source?: string; blocks?: Block[]; seen?: string }) => request<Project>('PUT', `/api/projects/${id}`, b),
   projectVersion: (id: string, i: number) => get<{ source: string }>(`/api/projects/${id}/versions/${i}`),
-  checkBasic: (source: string) => post<{ check: Problem[] }>('/api/projects/check', { source }),
+  checkText: (source: string, language: Language, blocks: Block[]) => post<Details>('/api/projects/check', { source, language, blocks }),
   projectToLibrary: (id: string) => post<{ gameId: number }>(`/api/projects/${id}/library`),
   loadProject: (id: string) => post<{ message: string }>(`/api/projects/${id}/load`),
   agentRequests: () => get<{ requests: AgentRequest[]; passwordSet: boolean }>('/api/agent/requests'),
   approve: (id: string) => post<AgentRequest>(`/api/agent/requests/${id}/approve`),
   decline: (id: string) => post<AgentRequest>(`/api/agent/requests/${id}/decline`),
-  cards: () => get<{ cards: NfcCard[] }>('/api/nfc/cards'),
+  cards: () => get<{ cards: NfcCard[]; damaged: string | null }>('/api/nfc/cards'),
+  newCards: () => post<{ kept: string }>('/api/nfc/cards/start-new'),
+  scanCard: (text: string) => post<NfcScan>('/api/nfc/scan', { text }),
+  tapCard: (text: string, how: string) => post<{ started: boolean; message: string }>('/api/nfc/tap', { text, how }),
+  changeCard: (id: number, b: { label?: string; locationId?: number; collectionId?: number }) => request<NfcCard>('PATCH', `/api/nfc/cards/${id}`, b),
+  checkCard: (id: number, text: string) => post<{ same: boolean; message: string; want?: string; read?: string; at?: number }>(`/api/nfc/cards/${id}/check`, { text }),
+  cardPicture: async (id: number, file: File | null) => {
+    const res = await fetch(`/api/nfc/cards/${id}/picture`, { method: 'PUT', body: file ?? '', headers: { 'X-C64-Source': 'ui' } })
+    if (!res.ok) throw new Error((await res.json().catch(() => null))?.detail ?? 'The picture could not be saved.')
+  },
+  formats: () => get<{ formats: FormatRow[] }>('/api/formats'),
   addCard: (locationId: number, label: string) => post<NfcCard>('/api/nfc/cards', { locationId, label }),
   importCards: (doc: unknown) => post<{ added: number }>('/api/nfc/cards/import', doc),
   removeCard: (id: number) => request('DELETE', `/api/nfc/cards/${id}`),

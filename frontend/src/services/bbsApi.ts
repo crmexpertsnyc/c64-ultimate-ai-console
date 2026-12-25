@@ -43,17 +43,20 @@ export interface BbsList {
   counts: Record<'pending' | 'approved' | 'rejected', number>
   setupPending: boolean
   sources: BbsSourceInfo[]
-  lastImport: { at: string; results: Record<string, { records?: number; added?: number; updated?: number; error?: string }> } | null
+  lastImport: { at: string; results: Record<string, { records?: number; added?: number; updated?: number; skipped?: number; error?: string }> } | null
   lastCheckAt: string | null
   total: number
   dialOnC64: boolean
   autoApprove: boolean
+  checks: boolean            // may the console contact boards by itself?
   admin: boolean
 }
 
 export interface BbsQuery { q?: string; terminal?: 'petscii' | 'ansi'; favorites?: boolean; reachable?: boolean; review?: string }
 
 export interface BbsHardware { dialOnC64: boolean; modem: Record<string, string | number | boolean> | null; error: string | null; terminalGameId: number | null; dialing: boolean }
+
+export interface BbsCall { id: number; boardId: number; name: string; at: string; way: 'browser' | 'c64'; result: string | null; seconds: number }
 
 export interface DialResult { ok: boolean; steps: string[]; error?: string }
 
@@ -75,6 +78,8 @@ export const bbsApi = {
   installTerminal: () => post<{ gameId: number; added: boolean }>('/api/bbs/c64/install-terminal'),
   dialC64: (id: number) => post<DialResult>(`/api/bbs/boards/${id}/dial-c64`),
   hangUp: () => post<{ ok: boolean }>('/api/bbs/c64/hang-up'),
+  calls: () => get<{ calls: BbsCall[] }>('/api/bbs/calls'),
+  forgetCalls: () => request<{ removed: number }>('DELETE', '/api/bbs/calls'),
   check: (id: number) => post<Bbs>(`/api/bbs/boards/${id}/check`),
 }
 

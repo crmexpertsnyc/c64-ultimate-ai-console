@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from typing import Any, Literal
+
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
 
@@ -21,6 +23,7 @@ class PlayBody(BaseModel):
     composer: str | None = Field(None, max_length=120)
     song: int | None = Field(None, ge=1, le=256, description="sub-tune (1-based); default: the tune's start song")
     stationId: int | None = None
+    after: str | None = Field(None, max_length=20, description="next in a list: the turn it follows")
 
 
 class StationBody(BaseModel):
@@ -38,9 +41,10 @@ async def status(c: Container = Depends(get_container)):
 
 @router.get("/api/jukebox/search", summary="Search HVSC tunes by title and/or composer")
 async def search(q: str = Query("", max_length=60), composer: str = Query("", max_length=40),
-                 c: Container = Depends(get_container)):
+                 chip: Literal["", "6581", "8580"] = "", first: int | None = Query(None, ge=1980, le=2100),
+                 last: int | None = Query(None, ge=1980, le=2100), own: bool = False, c: Container = Depends(get_container)):
     try:
-        return {"tunes": await c.jukebox.search(q, composer)}
+        return {"tunes": await c.jukebox.search(q, composer, chip, first, last, own)}
     except JukeboxError as exc:
         raise _http(exc) from exc
 
@@ -49,7 +53,7 @@ async def search(q: str = Query("", max_length=60), composer: str = Query("", ma
 async def play(body: PlayBody, c: Container = Depends(get_container), source: str = Depends(get_source)):
     try:
         return await c.jukebox.play(body.id, body.category, title=body.title, composer=body.composer,
-                                    song=body.song, station_id=body.stationId, source=source)
+                                    song=body.song, station_id=body.stationId, source=source, after=body.after)
     except JukeboxError as exc:
         raise _http(exc) from exc
 
@@ -65,6 +69,54 @@ async def stop(c: Container = Depends(get_container), source: str = Depends(get_
 @router.get("/api/jukebox/history", summary="The last 30 tunes played")
 async def history(c: Container = Depends(get_container)):
     return {"plays": c.jukebox.history()}
+
+
+@router.delete("/api/jukebox/history", summary="Forget what you played")
+async def forget_history(c: Container = Depends(get_container)):
+    return {"removed": c.jukebox.forget_history()}
+
+
+class ListBody(BaseModel):
+    name: str | None = Field(None, max_length=80)
+    tracks: list[dict[str, Any]] | None = Field(None, max_length=500)
+
+
+class TuneBody(BaseModel):
+    tune: dict[str, Any]
+    on: bool = True
+
+
+def _do(fn, *args):  # noqa: ANN001, ANN202
+    try:
+        return fn(*args)
+    except JukeboxError as exc:
+        raise _http(exc) from exc
+
+
+@router.get("/api/jukebox/lists", summary="Your favorites, queue and playlists")
+async def lists(c: Container = Depends(get_container)):
+    return {"lists": c.jukebox.lists()}
+
+
+@router.post("/api/jukebox/lists", summary="Make a playlist")
+async def make_list(body: ListBody, c: Container = Depends(get_container)):
+    return _do(c.jukebox.make_list, body.name or "")
+
+
+@router.put("/api/jukebox/lists/{list_id}", summary="Rename a list, or save its tunes in a new order")
+async def save_list(list_id: int, body: ListBody, c: Container = Depends(get_container)):
+    return _do(c.jukebox.save_list, list_id, body.name, body.tracks)
+
+
+@router.post("/api/jukebox/lists/{list_id}/tune", summary="Add a tune to a list, or take it out")
+async def list_tune(list_id: int, body: TuneBody, c: Container = Depends(get_container)):
+    return _do(c.jukebox.add_tune, list_id, body.tune, body.on)
+
+
+@router.delete("/api/jukebox/lists/{list_id}", summary="Remove a playlist (favorites and queue are emptied)")
+async def drop_list(list_id: int, c: Container = Depends(get_container)):
+    _do(c.jukebox.drop_list, list_id)
+    return {"ok": True}
 
 
 @router.get("/api/jukebox/stations", summary="Saved stations, plus suggested prompts")

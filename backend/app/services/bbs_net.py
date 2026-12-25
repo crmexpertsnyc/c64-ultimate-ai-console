@@ -31,6 +31,12 @@ _TEREDO = ipaddress.ip_network("2001::/32")
 
 
 class DestinationError(Exception):
+    """``step``: rules | name | private | refused | silent | connect. It says where the connection stopped."""
+
+    def __init__(self, message: str, step: str = "rules"):
+        super().__init__(message)
+        self.step = step
+
     pass
 
 
@@ -83,12 +89,12 @@ async def resolve_destination(host: str, port: int, resolver: Resolver = system_
     try:
         addrs = await resolver(host, port)
     except (OSError, TimeoutError) as exc:
-        raise DestinationError(f"couldn't look up {host}") from exc
+        raise DestinationError(f"couldn't look up {host}", "name") from exc
     if not addrs:
-        raise DestinationError(f"{host} has no address")
+        raise DestinationError(f"{host} has no address", "name")
     bad = [a for a in addrs if not is_public_address(a)]
     if bad:                          # one private answer is enough to refuse (a rebinding / split-horizon trick)
-        raise DestinationError(f"{host} points to a private or reserved address — refused")
+        raise DestinationError(f"{host} points to a private or reserved address — refused", "private")
     return addrs
 
 
@@ -110,7 +116,9 @@ async def connect_pinned(host: str, port: int, *, resolver: Resolver = system_re
             return reader, writer, ip
         except (OSError, TimeoutError) as exc:
             last = exc
-    raise DestinationError(f"couldn't connect to {host}:{port} ({type(last).__name__ if last else 'no address'})")
+    raise DestinationError(f"couldn't connect to {host}:{port} ({type(last).__name__ if last else 'no address'})",
+                           "refused" if isinstance(last, ConnectionRefusedError) else "silent" if isinstance(last, TimeoutError)
+                           else "connect")
 
 
 # ------------------------------------------------------------------ telnet

@@ -58,7 +58,7 @@ The command bar understands questions as well as commands: "what are the best C6
 * `WEB_SEARCH_MODEL` is the Claude model for answers that use web results; blank = `AI_MODEL`. Guides, details, picks and
   event research search only with Brave, and use this model too.
 * Every game the answer names is matched to your library, else to the Assembly64 catalog, and shown
-  with **📺 On my C64 / 💻 In browser** buttons.
+  with **📺 Play on C64 / 💻 Play in browser** buttons.
 * Asking never performs a machine action — playing is always a separate click.
 
 ### What it costs
@@ -75,7 +75,7 @@ is in neither your library nor the catalog — or a Catalog search finds nothing
 Lemon64**) — the console searches those sites (needs the Brave key) and shows what each offers:
 
 * **CSDb release** — fetched automatically (Assembly64 mirrors CSDb releases under the same id; otherwise
-  **⬇ Add from CSDb** downloads the release file from csdb.dk). Then 📺 On my C64 / 💻 In browser.
+  **⬇ Add from CSDb** downloads the release file from csdb.dk). Then 📺 Play on C64 / 💻 Play in browser.
 * **itch.io** — **▶ Play on itch.io ↗** (the game's browser build, on itch) or **🛒 Get it on itch.io ↗**
   (buy / name your price / download). itch.io pages cannot be embedded, and buying there supports the developer.
 * **Lemon64** — link to the game page.

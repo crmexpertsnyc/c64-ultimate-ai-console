@@ -1,3 +1,4 @@
+import type { PlaceCounts, PlaceFilter } from './places'
 import type { InputProfileInfo } from './startAnalyzer'
 import { currentProfile } from './profile'
 import type {
@@ -52,6 +53,7 @@ export interface SoftPatchStatus {
 }
 export interface SoftPatchCopy { version: string; file: string; folder: string; date: string; notesUrl: string; sha256: string }
 
+export const patch = <T,>(p: string, b?: unknown) => request<T>('PATCH', p, b ?? {})
 export const post = <T,>(p: string, b?: unknown) => request<T>('POST', p, b ?? {})
 
 export interface DetailsJob { running: boolean; done: number; total: number; filled: number; errors: number; current: string | null; lastError?: string | null }
@@ -66,7 +68,11 @@ export interface LibraryQuery {
   genre?: string
   category?: string
   multiplayer?: boolean
+  unplayed?: boolean
+  no_joystick?: boolean
   joystick_port?: number
+  place?: PlaceFilter
+  fits?: string
   limit?: number
   offset?: number
 }
@@ -116,6 +122,7 @@ export const api = {
   screen: () => get<{ available: boolean; lines: string[] | null }>('/api/device/screen'),
 
   library: (q: LibraryQuery) => get<{ total: number; items: Game[] }>(`/api/library${qs(q as Record<string, unknown>)}`),
+  places: () => get<PlaceCounts>('/api/library/places'),
   facets: () => get<{ formats: string[]; publishers: string[]; years: number[]; genres: string[]; categories: string[] }>('/api/library/facets'),
   stats: () => get<{ games: number; media: number; favorites: number; roots: { path: string; lastScan: string | null; fileCount: number; lastError: string | null }[] }>('/api/library/stats'),
   scan: (paths: string[]) => post<any>('/api/library/scan', { paths }),
@@ -128,7 +135,7 @@ export const api = {
   mountGame: (id: number, disk: number) => post<{ session: Session }>(`/api/games/${id}/mount`, { disk }),
 
   currentSession: () => get<{ session: Session; job: LaunchJob | null }>('/api/current-session'),
-  sessionDisk: (n: number) => post<Session>(`/api/session/disk/${n}`),
+  sessionDisk: (n: number, confirm = false) => post<Session>(`/api/session/disk/${n}${confirm ? '?confirm=true' : ''}`),
   nextDisk: () => post<Session>('/api/session/next-disk'),
   previousDisk: () => post<Session>('/api/session/previous-disk'),
 
@@ -199,7 +206,7 @@ export const api = {
   fillDetails: (id: number) => post<{ gameId: number; filled: string[]; description: string | null; tags: string[]; genre: string | null }>(`/api/games/${id}/details`, {}),
   fillAllDetails: (onlyMissing = true) => post<DetailsJob>('/api/library/details', { onlyMissing }),
   detailsJob: () => get<DetailsJob>('/api/library/details'),
-  hint: (id: number, body: { screen: string; question?: string; level: number; previous?: string[] }) =>
+  hint: (id: number, body: { screen: string; question?: string; level: number; simple?: boolean; previous?: string[] }) =>
     post<{ hint: string; level: number; confidence: string; sources: { n: number; title: string; url: string }[]; webSearch: boolean }>(`/api/games/${id}/hint`, body),
   copilot: (id: number, transcript: string, notes: { map?: Record<string, string[]>; inventory?: string[] }) =>
     post<import('../components/Copilot').CopilotReply>(`/api/games/${id}/copilot`, { transcript, notes }),
@@ -281,7 +288,7 @@ export function errorMessage(e: unknown): string {
 export interface AccessUrl { url: string; kind: 'custom' | 'secure' | 'lan' | 'tailscale' | 'hostname' | 'other'; label: string; primary: boolean }
 export interface AccessInfo { port: number; urls: AccessUrl[]; localOnly: boolean; viewingFrom: string | null }
 
-export interface SaveInfo { exists: boolean; size?: number; savedAt?: number; device?: string; kind?: 'auto' | 'manual'; hasThumb?: boolean }
+export interface SaveInfo { exists: boolean; size?: number; savedAt?: number; device?: string; kind?: 'auto' | 'manual'; hasThumb?: boolean; fits?: boolean | null }
 
 export interface AuthStatus { enabled: boolean; local: boolean; signedIn: boolean; remoteDevices?: number }
 

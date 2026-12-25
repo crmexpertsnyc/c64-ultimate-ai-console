@@ -42,6 +42,14 @@ MAX_UP = 2 * 1024 * 1024
 MAX_FRAME = 4096
 READ_CHUNK = 4096
 WATCH_EVERY = 5.0
+HELP = {
+    "name": "The name is not known on the internet. The board may have moved or closed, or this computer is offline.",
+    "refused": "The computer is there, but no board answers on this port. It may be off, or use another port.",
+    "silent": "Nothing answered in time. The board may be down or busy. Try again later.",
+    "private": "Boards may only be on the public internet.",
+    "rules": "This address can't be used for boards.",
+    "connect": "The board may be down, or busy — try again later.",
+}
 
 
 def idle_seconds(c: Container) -> float:
@@ -174,6 +182,7 @@ async def dial_c64(board_id: int, c: Container = Depends(get_container)):
         res = await c.bbs.dialer.dial(b.host, b.port)
     except DialError as exc:
         raise HTTPException(409, str(exc)) from exc
+    c.bbs.end_call(c.bbs.begin_call(board_id, "c64"), "connected" if res.get("ok") else res.get("error") or "failed")
     if res.get("ok"):
         c.bbs.set_user(board_id, connected=True)
     return res
@@ -181,7 +190,21 @@ async def dial_c64(board_id: int, c: Container = Depends(get_container)):
 
 @router.post("/api/bbs/c64/hang-up", summary="Hang up the C64's modem (+++ then ATH)")
 async def hang_up(c: Container = Depends(get_container)):
-    return await c.bbs.dialer.hang_up()
+    from app.services.bbs_dial import DialError
+    try:
+        return await c.bbs.dialer.hang_up()
+    except DialError as exc:
+        raise HTTPException(409, str(exc)) from exc
+
+
+@router.get("/api/bbs/calls", summary="Your last calls (when and how long, never what was typed)")
+async def calls(c: Container = Depends(get_container)):
+    return {"calls": c.bbs.calls()}
+
+
+@router.delete("/api/bbs/calls", summary="Forget your calls")
+async def forget_calls(c: Container = Depends(get_container)):
+    return {"removed": c.bbs.forget_calls()}
 
 
 # ------------------------------------------------------------------ admin
@@ -265,9 +288,9 @@ async def relay(ws: WebSocket, board_id: int, mode: str = "ansi", protocol: str 
         with contextlib.suppress(Exception):
             await ws.send_text(json.dumps({"type": "status", "state": state, **extra}))
 
-    async def fail(detail: str, code: int = 1000) -> None:
+    async def fail(detail: str, code: int = 1000, step: str | None = None) -> None:
         with contextlib.suppress(Exception):
-            await ws.send_text(json.dumps({"type": "error", "detail": detail}))
+            await ws.send_text(json.dumps({"type": "error", "detail": detail, **({"step": step} if step else {})}))
             await ws.close(code=code)
 
     b = svc.board(board_id)
@@ -282,13 +305,17 @@ async def relay(ws: WebSocket, board_id: int, mode: str = "ansi", protocol: str 
         await fail(reason, 4429)
         return
     writer: asyncio.StreamWriter | None = None
+    call = svc.begin_call(board_id, "browser")
+    began, outcome = time.monotonic(), "closed"
     try:
         await status("connecting", host=b.host, port=b.port)
         try:
             reader, writer, _ip = await bbs_net.connect_pinned(b.host, b.port, resolver=svc.resolver,
                                                                 opener=svc.opener, timeout=CONNECT_TIMEOUT)
         except bbs_net.DestinationError as exc:
-            await fail(f"Couldn't connect: {exc}. The board may be down, or busy — try again later.")
+            outcome = {"name": "name not found", "private": "not allowed", "rules": "not allowed", "refused": "refused",
+                       "silent": "no answer"}.get(exc.step, "no connection")
+            await fail(f"Couldn't connect: {exc}. {HELP.get(exc.step, HELP['connect'])}", step=exc.step)
             return
         use_telnet = (protocol if protocol in ("telnet", "raw") else b.protocol) == "telnet"
         tn = bbs_net.TelnetClient("PETSCII" if mode == "petscii" else "ANSI", max(20, min(cols, 255)),
@@ -380,6 +407,7 @@ async def relay(ws: WebSocket, board_id: int, mode: str = "ansi", protocol: str 
                 with contextlib.suppress(BaseException):
                     await t
         if ended != "closed":
+            outcome = ended
             await status("disconnected", detail=ended)
             with contextlib.suppress(Exception):
                 await ws.close()
@@ -387,6 +415,8 @@ async def relay(ws: WebSocket, board_id: int, mode: str = "ansi", protocol: str 
         pass
     finally:
         svc.limits.release(sid)
+        with contextlib.suppress(Exception):
+            svc.end_call(call, outcome, time.monotonic() - began)
         if writer is not None:
             writer.close()
             with contextlib.suppress(Exception):

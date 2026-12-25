@@ -51,11 +51,14 @@ class AuditService:
         self.keep = keep
         self.recent: deque[dict[str, Any]] = deque(maxlen=100)
         self.recent_calls: deque[dict[str, Any]] = deque(maxlen=200)
+        self.watchers: list[Any] = []          # called with each finished device call (a dict); must be quick
 
     def on_client_call(self, rec: CallRecord) -> None:
         entry = asdict(rec)
         entry["ts"] = time.time()
         self.recent_calls.append(entry)
+        for watch in self.watchers:
+            watch(entry)
         calls = _current.get()
         if calls is not None:
             calls.append({k: entry[k] for k in ("operation", "method", "path", "status", "elapsed_ms", "ok", "errors")})

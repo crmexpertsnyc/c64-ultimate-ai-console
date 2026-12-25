@@ -83,6 +83,8 @@ EDITABLE_FIELDS = {
     "BBS_SOURCE_OASIS",
     "BBS_AUTO_APPROVE",
     "BBS_DIAL_ON_C64",
+    "BBS_CHECKS",
+    "EXCHANGE_POINT",
     "BBS_IDLE_MINUTES",
     "BBS_MAX_SESSIONS",
     "EBAY_CLIENT_ID",
@@ -186,6 +188,10 @@ class Settings(BaseSettings):
     BBS_MAX_SESSIONS: int = 4            # browser-terminal sessions open at once (2 per device)
     # "Dial on my C64" stays off until a real hardware test passes (docs/bbs.md → hardware checklist)
     BBS_DIAL_ON_C64: bool = False
+    # Contact boards by itself: a daily look which ones answer, and pictures from their web pages. Off until allowed.
+    BBS_CHECKS: bool = False
+    # Let others on this network leave files with "worked / did not work" results here, and fetch the approved ones.
+    EXCHANGE_POINT: bool = False
 
     # --- AI ---------------------------------------------------------------
     AI_PROVIDER: Literal["none", "openai", "openwebui", "vllm", "ollama", "anthropic"] = "anthropic"

@@ -1,3 +1,4 @@
+import { BROWSER_PLAY } from '../edition'
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useLive } from '../hooks/useLive'
@@ -72,7 +73,7 @@ export function LivePanel() {
           </button>
           <button className="btn btn-ghost btn-sm" onClick={copyObs} title={obsUrl}>🔗 OBS link</button>
           {!liveReady && <button className="link small" onClick={() => navigate('/settings#streaming')}>Set up streaming</button>}
-          {!st.ffmpeg && <span className="error-text small">ffmpeg not found</span>}
+          {!st.ffmpeg && <span className="error-text small">{BROWSER_PLAY ? 'ffmpeg not found' : 'Recording needs ffmpeg, which this version does not include'}</span>}
         </div>
       )}
       {st.error && !st.running && <div className="error-text small">Last session ended with an error: {st.error}</div>}

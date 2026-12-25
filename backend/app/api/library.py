@@ -11,6 +11,7 @@ from pydantic import BaseModel, Field
 
 from app.container import Container
 from app.library.formats import DISK_FORMATS, EMULATOR_FORMATS
+from app.library.places import PlaceFilter, counts, places
 from app.library.repository import LibraryRepository, game_to_dict
 
 from .deps import get_container, get_source
@@ -38,13 +39,28 @@ async def library(
     q: str = "", favorites: bool = False, recent: bool = False, format: str | None = None,
     publisher: str | None = None, year: int | None = None, genre: str | None = None, category: str | None = None,
     multiplayer: bool | None = None, joystick_port: int | None = Query(None, ge=1, le=2),
+    place: PlaceFilter | None = Query(None, description="Where the game is, as far as the console knows"),
+    fits: Literal["c64u", "teensyrom", "browser"] | None = Query(None, description="Only file types this device can start"),
+    unplayed: bool = Query(False, description="Games that were never started from the console"),
+    no_joystick: bool = Query(False, description="Only games known to work from the keyboard"),
+    year_from: int | None = None, year_to: int | None = None,
     limit: int = Query(60, ge=1, le=500), offset: int = Query(0, ge=0), c: Container = Depends(get_container),
 ):
     with c.sf() as s:
         games, total = LibraryRepository(s).search(
             q, favorites=favorites, recent=recent, fmt=format, publisher=publisher, year=year, genre=genre,
-            category=category, multiplayer=multiplayer, joystick_port=joystick_port, limit=limit, offset=offset)
-        return {"total": total, "items": [game_to_dict(g, include_media=True) for g in games]}
+            category=category, multiplayer=multiplayer, joystick_port=joystick_port, place=place, unplayed=unplayed,
+            no_joystick=no_joystick, fits=fits, year_from=year_from, year_to=year_to, limit=limit, offset=offset)
+        where = places(s, games, c.device.connected)
+        return {"total": total, "items": [{**game_to_dict(g, include_media=True), "places": where[g.id]} for g in games]}
+
+
+@router.get("/api/library/places", summary="How many games are in the app, on the C64 and on a TeensyROM")
+async def library_places(c: Container = Depends(get_container)):
+    await c.stick.refresh_matches()
+    volumes = await c.platform.copy_volumes()
+    with c.sf() as s:
+        return {"counts": counts(s), "volumes": volumes}
 
 
 @router.get("/api/library/facets")
@@ -106,7 +122,7 @@ async def get_game(game_id: int, c: Container = Depends(get_container)):
         g = LibraryRepository(s).get(game_id)
         if not g:
             raise HTTPException(404, "game not found")
-        return game_to_dict(g)
+        return {**game_to_dict(g), "places": places(s, [g], c.device.connected)[g.id]}
 
 
 @router.patch("/api/games/{game_id}", summary="Edit metadata")
@@ -136,6 +152,14 @@ async def toggle_favorite(game_id: int, c: Container = Depends(get_container)):
         return {"favorite": g.favorite}
 
 
+@router.post("/api/launches/{job_id}/cancel", summary="Stop a start: nothing more is sent to the C64")
+async def cancel_start(job_id: str, c: Container = Depends(get_container)):
+    try:
+        return c.launcher.cancel(job_id).to_dict()
+    except LookupError as exc:
+        raise HTTPException(404, str(exc)) from exc
+
+
 @router.post("/api/games/{game_id}/play", summary="Launch a game (returns a launch job)")
 async def play(game_id: int, body: PlayBody | None = None, c: Container = Depends(get_container),
                source: str = Depends(get_source)):
@@ -151,10 +175,31 @@ async def mount_game(game_id: int, body: MountGameBody, c: Container = Depends(g
                      source: str = Depends(get_source)):
     if not c.device.connected:
         raise HTTPException(503, "C64 Ultimate not connected")
-    job = await c.launcher.launch(game_id, disk=body.disk, method="mount_only", source=source, wait=True)
-    if job.status == "failed":
+    job = await c.launcher.insert_only(game_id, body.disk, source)
+    if job and job.status == "failed":
         raise HTTPException(409, job.error or "mount failed")
-    return {"job": job.to_dict(), "session": c.launcher.session.to_dict()}
+    return {"job": job.to_dict() if job else None, "session": c.launcher.session.to_dict()}
+
+
+class DiskBody(BaseModel):
+    number: int = Field(..., ge=1, le=60)
+    label: str | None = Field(None, max_length=100)
+    save: bool = Field(False, description="This is a save disk: the game never starts from it")
+
+
+@router.patch("/api/games/{game_id}/disks/{media_id}", summary="Correct a disk's number, label or kind (kept after a scan)")
+async def correct_disk(game_id: int, media_id: int, body: DiskBody, c: Container = Depends(get_container),
+                       _: str = Depends(get_source)):
+    from app.library.repository import correct_disk as fix
+    with c.sf() as s:
+        g = LibraryRepository(s).get(game_id)
+        m = next((x for x in g.media if x.id == media_id), None) if g else None
+        if m is None:
+            raise HTTPException(404, "There is no such disk in this game.")
+        if problem := fix(g, m, body.number, body.label, body.save):
+            raise HTTPException(409, problem)
+        s.commit()
+        return game_to_dict(g)
 
 
 # ------------------------------------------------------------------- session
@@ -165,19 +210,32 @@ async def current_session(c: Container = Depends(get_container)):
 
 
 @router.post("/api/session/disk/{number}", summary="Insert disk N of the current game")
-async def session_disk(number: int, drive: Literal["a", "b"] | None = None, c: Container = Depends(get_container),
-                       source: str = Depends(get_source)):
-    return await c.launcher.mount_disk(number, source, drive=drive)
+async def session_disk(number: int, drive: Literal["a", "b"] | None = None, confirm: bool = False,
+                       c: Container = Depends(get_container), source: str = Depends(get_source)):
+    return await c.launcher.mount_disk(number, source, drive=drive, confirm=confirm)
+
+
+class PrintedDisk(BaseModel):
+    disk: int | None = Field(None, ge=1, le=60)
+    side: Literal["A", "B"] | None = None
+    confirm: bool = Field(False, description="The drive light is off, so a save disk may be taken out")
+
+
+@router.post("/api/session/disk", summary="Insert a disk by what is printed on it (disk 2, side B)")
+async def session_printed(body: PrintedDisk, c: Container = Depends(get_container), source: str = Depends(get_source)):
+    if body.disk is None and body.side is None:
+        raise HTTPException(422, "Say which disk or side.")
+    return await c.launcher.mount_named(body.disk, body.side, source, confirm=body.confirm)
 
 
 @router.post("/api/session/next-disk")
-async def session_next(c: Container = Depends(get_container), source: str = Depends(get_source)):
-    return await c.launcher.next_disk(source)
+async def session_next(confirm: bool = False, c: Container = Depends(get_container), source: str = Depends(get_source)):
+    return await c.launcher.next_disk(source, confirm=confirm)
 
 
 @router.post("/api/session/previous-disk")
-async def session_prev(c: Container = Depends(get_container), source: str = Depends(get_source)):
-    return await c.launcher.previous_disk(source)
+async def session_prev(confirm: bool = False, c: Container = Depends(get_container), source: str = Depends(get_source)):
+    return await c.launcher.previous_disk(source, confirm=confirm)
 
 
 @router.get("/api/jobs")
@@ -199,6 +257,7 @@ async def job(job_id: str, c: Container = Depends(get_container)):
 @router.get("/api/games/{game_id}/emulator", summary="Files for playing a title in the browser emulator")
 async def emulator_files(game_id: int, c: Container = Depends(get_container)):
     from app.models.db import Game
+    from app.services.launcher import printed
 
     with c.sf() as s:
         g = s.get(Game, game_id)
@@ -208,6 +267,8 @@ async def emulator_files(game_id: int, c: Container = Depends(get_container)):
             return Path(m.path).stem + ".prg" if m.format.lower() == "p00" else Path(m.path).name
 
         files = [{"mediaId": m.id, "name": name(m), "format": m.format.lower(), "disk": m.disk_number,
+                  "label": m.label, "role": (m.info or {}).get("role"),
+                  **dict(zip(("printedDisk", "side"), printed(m.label, m.disk_number), strict=True)),
                   "url": f"/api/media/{m.id}/file/{name(m)}"}
                  for m in g.media
                  if m.storage == "local" and not m.missing and m.format.lower() in EMULATOR_FORMATS]
@@ -305,6 +366,15 @@ def _save_paths(c: Container, game_id: int) -> tuple[Path, Path, Path]:
     return folder / f"{game_id}.state", folder / f"{game_id}.json", folder / f"{game_id}.png"
 
 
+def _meta(path: Path) -> dict:
+    import json
+    try:
+        out = json.loads(path.read_text())
+        return out if isinstance(out, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
 def _game_exists(c: Container, game_id: int) -> None:
     from app.models.db import Game
     with c.sf() as s:
@@ -314,8 +384,6 @@ def _game_exists(c: Container, game_id: int) -> None:
 
 @router.get("/api/saves", summary="Browser Play: this profile's games with a save to continue (newest first)")
 async def list_saves(c: Container = Depends(get_container)):
-    import json
-
     from app.models.db import Game
     from app.profiles import DEFAULT, profile_id
     pid = profile_id()
@@ -325,7 +393,7 @@ async def list_saves(c: Container = Depends(get_container)):
         if not state.stem.isdigit():
             continue
         meta = state.with_suffix(".json")
-        info = json.loads(meta.read_text()) if meta.is_file() else {}
+        info = _meta(meta)
         with c.sf() as s:
             g = s.get(Game, int(state.stem))
             if not g:
@@ -339,36 +407,30 @@ async def list_saves(c: Container = Depends(get_container)):
 
 @router.get("/api/games/{game_id}/save/info", summary="Browser Play: is there a save to resume?")
 async def save_info(game_id: int, c: Container = Depends(get_container)):
-    import json
     state, meta, thumb = _save_paths(c, game_id)
     if not state.is_file():
         return {"exists": False}
-    info = json.loads(meta.read_text()) if meta.is_file() else {}
-    return {"exists": True, "size": state.stat().st_size, "hasThumb": thumb.is_file(), **info}
+    info = _meta(meta)
+    return {"exists": True, "fits": c.vault.fits(game_id, info.pop("release", None)),
+            "size": state.stat().st_size, "hasThumb": thumb.is_file(), **info}
 
 
 @router.put("/api/games/{game_id}/save", summary="Browser Play: store the emulator state (raw bytes)")
 async def put_save(game_id: int, request: Request, c: Container = Depends(get_container)):
-    import json
-    import time
+    import asyncio
+
+    from app.services.vault import VaultError
     _game_exists(c, game_id)
     data = await request.body()
     if not data or len(data) > MAX_SAVE_BYTES:
         raise HTTPException(413 if data else 400, "save state missing or too large")
-    state, meta, thumb = _save_paths(c, game_id)
-    # Keep the previous save as a backup (an automatic save must never destroy a good manual one).
-    for p in (state, meta, thumb):
-        if p.is_file():
-            p.replace(p.with_name(p.stem + ".prev" + p.suffix))
-    tmp = state.with_suffix(".tmp")
-    tmp.write_bytes(data)
-    tmp.replace(state)  # never leave a half-written save behind
-    meta.write_text(json.dumps({
-        "savedAt": time.time(),
-        "device": (request.headers.get("x-save-device") or "")[:60],
-        "core": (request.headers.get("x-save-core") or "")[:60],
-        "kind": "auto" if request.headers.get("x-save-kind") == "auto" else "manual",
-    }))
+    head = request.headers
+    try:
+        await asyncio.to_thread(c.vault.save_state, game_id, data, (head.get("x-save-device") or "")[:60],
+                                (head.get("x-save-core") or "")[:60], "auto" if head.get("x-save-kind") == "auto" else "manual")
+    except VaultError as exc:
+        raise HTTPException(507, str(exc)) from exc
+    c.vault.sync_soon()
     return {"ok": True, "size": len(data)}
 
 
@@ -378,15 +440,19 @@ async def put_save_thumb(game_id: int, request: Request, c: Container = Depends(
     if not data.startswith(b"\x89PNG") or len(data) > 2 * 1024 * 1024:
         raise HTTPException(400, "PNG expected")
     _save_paths(c, game_id)[2].write_bytes(data)
+    c.vault.set_thumb(game_id, data)
     return {"ok": True}
 
 
 @router.get("/api/games/{game_id}/save", include_in_schema=False)
-async def get_save(game_id: int, c: Container = Depends(get_container)):
+async def get_save(game_id: int, anyway: bool = False, c: Container = Depends(get_container)):
     from fastapi.responses import FileResponse
-    state = _save_paths(c, game_id)[0]
+    state, meta, _ = _save_paths(c, game_id)
     if not state.is_file():
         raise HTTPException(404, "no save")
+    if not anyway and c.vault.fits(game_id, _meta(meta).get("release")) is False:
+        raise HTTPException(409, "This save was made with other files of the game, so it would probably crash. "
+                                 "Your saves are kept on the game's page.")
     return FileResponse(state, media_type="application/octet-stream", headers={"Cache-Control": "no-store"})
 
 
@@ -401,8 +467,7 @@ async def get_save_thumb(game_id: int, c: Container = Depends(get_container)):
 
 @router.delete("/api/games/{game_id}/save", summary="Browser Play: forget the save (start fresh)")
 async def delete_save(game_id: int, c: Container = Depends(get_container)):
-    for p in _save_paths(c, game_id):
-        p.unlink(missing_ok=True)
+    c.vault.forget_state(game_id)
     return {"ok": True}
 
 

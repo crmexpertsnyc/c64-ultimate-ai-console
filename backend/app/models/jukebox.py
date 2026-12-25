@@ -28,6 +28,7 @@ class JukeboxPlay(Base):
     __tablename__ = "jukebox_plays"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    profile_id: Mapped[int] = mapped_column(Integer, default=1)
     entry_id: Mapped[str] = mapped_column(String(64))
     category: Mapped[int] = mapped_column(Integer)
     title: Mapped[str] = mapped_column(String(200))
@@ -37,3 +38,15 @@ class JukeboxPlay(Base):
     songs: Mapped[int | None] = mapped_column(Integer, nullable=True)
     station_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
     played_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, index=True)
+
+
+class JukeboxList(Base):
+    """A person's own list of tunes, in their order: favorites, the queue, or a playlist with a name."""
+    __tablename__ = "jukebox_lists"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    profile_id: Mapped[int] = mapped_column(Integer, default=1, index=True)
+    kind: Mapped[str] = mapped_column(String(10), default="list")          # favorites | queue | list
+    name: Mapped[str] = mapped_column(String(80))
+    tracks: Mapped[list[dict[str, Any]]] = mapped_column(JSON, default=list)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)

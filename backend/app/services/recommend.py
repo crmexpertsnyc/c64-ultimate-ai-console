@@ -24,6 +24,8 @@ from typing import Any
 from sqlalchemy import select
 
 from app.ai.providers import AIProviderError, extract_json
+from app.library.formats import browser_playable
+from app.library.places import places
 from app.library.titles import title_key
 from app.models.db import Game
 from app.profiles import DEFAULT, profile_id
@@ -229,7 +231,7 @@ class RecommendService:
                         reason, because, score = f"From the same era as {lg.title}.", [lg.title], 1
                 picks.append((score, {"title": g.title, "reason": reason, "because": because, "kind": "match",
                                       "gameId": g.id, "catalog": None, "coverUrl": g.cover_url,
-                                      "browserOk": True, "matchedTitle": g.title}))
+                                      "browserOk": browser_playable(g.format, g.category), "matchedTitle": g.title}))
         picks.sort(key=lambda t: -t[0])
         return {"summary": None, "picks": [p for _, p in picks[:MAX_PICKS]], "ai": False, "webSearch": False,
                 "model": None, "note": note}
@@ -246,7 +248,10 @@ class RecommendService:
                 last = g.last_played.replace(tzinfo=UTC) if g.last_played and g.last_played.tzinfo is None else g.last_played
                 if last and last > cutoff:
                     continue
-                out.append({"title": g.title, "gameId": g.id, "coverUrl": g.cover_url, "why": x["why"]})
+                where = places(s, [g], True)[g.id]
+                out.append({"title": g.title, "gameId": g.id, "coverUrl": g.cover_url, "why": x["why"],
+                            "browserOk": browser_playable(g.format, g.category),
+                            "places": [{"place": p["place"], "connected": p["connected"]} for p in where]})
                 if len(out) >= 6:
                     break
         return out

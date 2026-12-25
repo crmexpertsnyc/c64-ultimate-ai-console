@@ -16,6 +16,8 @@ import asyncio
 import hashlib
 import logging
 import re
+import zipfile
+import zlib
 from pathlib import Path
 from typing import Any
 from urllib.parse import unquote, urlparse
@@ -28,8 +30,8 @@ from app.library.scanner import scan_root
 from app.library.titles import tidy_title, title_key
 from app.models.db import Game, Media
 
-from .assembly64 import PLAYABLE_ORDER, safe_cache_path
-from .catalog import MAX_TOTAL_BYTES, extract_playable
+from .assembly64 import PLAYABLE_ORDER, Assembly64Error, safe_cache_path
+from .catalog import MAX_TOTAL_BYTES, by_number, extract_playable
 
 log = logging.getLogger("c64.imports")
 
@@ -38,6 +40,10 @@ DOWNLOAD_HOSTS = {"csdb.dk", "www.csdb.dk"}
 
 
 class ImportError_(Exception):
+    pass
+
+
+class FileTooLarge(ImportError_):
     pass
 
 
@@ -86,9 +92,16 @@ class ImportService:
                     return existing
             folder.mkdir(parents=True, exist_ok=True)
             if ext == "zip":
-                extracted = await asyncio.to_thread(extract_playable, data, folder)
+                why = "the archive contains no C64 file the console can play"
+                try:
+                    extracted = await asyncio.to_thread(extract_playable, data, folder)
+                except (Assembly64Error, zipfile.BadZipFile, RuntimeError, NotImplementedError, zlib.error, EOFError) as exc:
+                    extracted, why = [], "the archive is damaged or can't be opened"      # a password, an unknown method
+                    log.info("archive %s refused: %s", name, exc)
                 if not extracted:
-                    raise ImportError_("the archive contains no C64 file the console can play")
+                    if not any(folder.iterdir()):
+                        folder.rmdir()
+                    raise ImportError_(why)
             else:
                 safe_cache_path(folder, name).write_bytes(data)
             game_id = await asyncio.to_thread(self._index, folder, display, source, url)
@@ -101,6 +114,11 @@ class ImportService:
 
     async def import_url(self, url: str, title: str | None = None) -> int:
         """Direct download — CSDb only (other sites are opened by the user, who then drops the file in)."""
+        filename, data, url = await self.download(url)
+        return await self.import_bytes(filename, data, title=title, source="csdb", url=url)
+
+    async def download(self, url: str, max_bytes: int = MAX_TOTAL_BYTES) -> tuple[str, bytes, str]:
+        """A CSDb file or release page → (file name, contents, the file's address). Saves nothing."""
         u = urlparse(url)
         if u.scheme != "https" or (u.hostname or "").lower() not in DOWNLOAD_HOSTS:
             raise ImportError_("automatic downloads are only made from CSDb (https://csdb.dk)")
@@ -108,17 +126,42 @@ class ImportService:
             release = _CSDB_RELEASE.match(url)
             if release:  # a release page: ask CSDb's webservice for the release's download file
                 url = await _csdb_download_link(client, release.group(1))
+            data = bytearray()
             try:
-                r = await client.get(url)
+                async with client.stream("GET", url) as r:
+                    final = urlparse(str(r.url))
+                    if (final.hostname or "").lower() not in DOWNLOAD_HOSTS:
+                        raise ImportError_("the download left CSDb; open it in your browser instead")
+                    if r.status_code != 200:
+                        raise ImportError_(f"download failed (HTTP {r.status_code})")
+                    async for chunk in r.aiter_bytes():
+                        data += chunk
+                        if len(data) > max_bytes:
+                            raise FileTooLarge("the file is too large")
             except httpx.HTTPError as exc:
                 raise ImportError_(f"download failed: {type(exc).__name__}") from exc
-        final = urlparse(str(r.url))
-        if (final.hostname or "").lower() not in DOWNLOAD_HOSTS:
-            raise ImportError_("the download left CSDb; open it in your browser instead")
-        if r.status_code != 200 or not r.content:
-            raise ImportError_(f"download failed (HTTP {r.status_code})")
-        filename = unquote(final.path.rsplit("/", 1)[-1]) or "game"
-        return await self.import_bytes(filename, r.content, title=title, source="csdb", url=url)
+        if not data:
+            raise ImportError_("download failed (empty file)")
+        return unquote(final.path.rsplit("/", 1)[-1]) or "game", bytes(data), url
+
+    async def restore(self, media_id: int, name: str, data: bytes) -> int:
+        """The file of a game that is gone from this PC, added back from a checked copy. The game keeps its entry."""
+        digest = hashlib.sha1(data).hexdigest()[:10]
+        async with self._lock:
+            with self.sf() as s:
+                m = s.get(Media, media_id)
+                if m is None or not m.missing:
+                    raise ImportError_("this file is already in your app")
+                path = safe_cache_path(self.root / f"{_slug(m.game.title)}-{digest}", name)
+                if s.scalar(select(Media.id).where(Media.path == str(path), Media.id != media_id)):
+                    raise ImportError_("this file is already in your app, as another title")
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_bytes(data)
+                st = path.stat()
+                m.info = {"restoredFrom": m.path, **(m.info or {})}
+                m.path, m.size, m.mtime, m.missing = str(path), st.st_size, st.st_mtime, False
+                s.commit()
+                return m.game_id
 
     def _game_in(self, folder: Path) -> int | None:
         if not folder.is_dir():
@@ -129,7 +172,7 @@ class ImportService:
 
     def _index(self, folder: Path, title: str, source: str, url: str | None) -> int:
         with self.sf() as s:
-            scan_root(s, str(self.root))
+            scan_root(s, str(self.root), moves=False)
             media = list(s.scalars(select(Media).where(Media.path.like(f"{folder}%"))))
             if not media:
                 raise ImportError_("the file could not be added to the library")
@@ -143,7 +186,7 @@ class ImportService:
             main.title, main.normalized_title = title, title_key(title)
             main.tags = sorted(set((main.tags or []) + ["imported", source]))
             main.extra = {**(main.extra or {}), "import": {"source": source, "url": url}}
-            ordered = sorted(main.media, key=lambda m: m.path.lower())
+            ordered = sorted(main.media, key=lambda m: by_number(m.path))
             if len({m.disk_number for m in ordered}) != len(ordered):
                 for n, m in enumerate(ordered, start=1):
                     m.disk_number = n

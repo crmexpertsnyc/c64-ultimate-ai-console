@@ -1,3 +1,4 @@
+import { BROWSER_PLAY } from '../edition'
 import { useCallback, useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { api, errorMessage } from '../services/api'
@@ -35,7 +36,7 @@ export interface TasteProfile {
 }
 export interface Recommendations {
   picks: Pick[]
-  again: { title: string; gameId: number; coverUrl: string | null; why: string[] }[]
+  again: { title: string; gameId: number; coverUrl: string | null; why: string[]; browserOk?: boolean; places?: { place: string; connected: boolean }[] }[]
   summary: string | null
   ai: boolean
   webSearch: boolean
@@ -145,6 +146,7 @@ export function ForYou() {
               <button key={g.gameId} className="shelf-item" onClick={() => navigate(`/games/${g.gameId}`)} title={g.why.join(' · ')}>
                 <CoverArt game={{ id: g.gameId, title: g.title, coverUrl: g.coverUrl, format: '' } as unknown as Game} />
                 <span>{g.title}</span>
+                {g.places && <span className="muted small">{againWhere(g.places, !!g.browserOk)}</span>}
               </button>
             ))}
           </div>
@@ -160,6 +162,14 @@ export function ForYou() {
       {learned && profile && <Learned profile={profile} onClose={() => setLearned(false)} onChanged={() => { setLearned(false); refresh() }} />}
     </Card>
   )
+}
+
+const WHERE: Record<string, string> = { app: 'in the app', c64: 'on your C64', teensyrom: 'on your TeensyROM' }
+/** Where a game can be played again, from the copies that are known. */
+function againWhere(places: { place: string; connected: boolean }[], browser: boolean): string {
+  const here = places.map((p) => `${WHERE[p.place] ?? p.place}${p.connected ? '' : ' (away)'}`)
+  if (browser && BROWSER_PLAY) here.push('in the browser')
+  return here.length ? here.join(', ') : 'its files are missing'
 }
 
 /** Everything the console has learned — visible and removable. */

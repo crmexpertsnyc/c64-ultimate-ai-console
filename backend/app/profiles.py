@@ -13,7 +13,7 @@ import contextvars
 import logging
 from typing import Any
 
-from sqlalchemy import delete, select
+from sqlalchemy import delete, func, select
 
 from app.models.db import Profile, Rating, TasteEvent
 
@@ -64,7 +64,10 @@ class ProfileService:
                 raise ValueError(f"there is already a profile called {name}")
             if len(self._ids) >= 12:
                 raise ValueError("up to 12 profiles")
-            p = Profile(name=name, emoji=(emoji or "🙂")[:8], color=_color(color), kids=kids)
+            from app.models.vault import FormerProfile
+            # A removed person's number is never used again: their saves are stored under it.
+            newest = max(s.scalar(select(func.max(Profile.id))) or 0, s.scalar(select(func.max(FormerProfile.id))) or 0)
+            p = Profile(id=newest + 1, name=name, emoji=(emoji or "🙂")[:8], color=_color(color), kids=kids)
             s.add(p)
             s.commit()
             self._ids.add(p.id)
@@ -90,7 +93,7 @@ class ProfileService:
             return _dict(p)
 
     def delete(self, pid: int) -> None:
-        """Remove a profile and its taste history (its saves stay on disk in their own folder)."""
+        """Remove a profile and its taste history (its saves stay, and nobody else gets them)."""
         if pid == DEFAULT:
             raise ValueError("the first profile can't be deleted")
         with self.sf() as s:
@@ -99,6 +102,8 @@ class ProfileService:
                 return
             s.execute(delete(TasteEvent).where(TasteEvent.profile_id == pid))
             s.execute(delete(Rating).where(Rating.profile_id == pid))
+            from app.models.vault import FormerProfile
+            s.merge(FormerProfile(id=pid, name=p.name))
             s.delete(p)
             s.commit()
         self._ids.discard(pid)

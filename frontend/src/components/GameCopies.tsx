@@ -1,27 +1,44 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { Link } from 'react-router-dom'
 import { errorMessage } from '../services/api'
 import { platformApi } from '../services/platformApi'
 import type { DrivePlan, Location, Volume } from '../services/platformApi'
+import { stick } from '../services/stick'
+import type { StickTitle } from '../services/stick'
+import type { PlaceName } from '../services/places'
 import type { Game } from '../shared/types'
 import { api } from '../services/api'
 import { BlankDisk } from './BlankDisk'
 import { Card } from './common'
 import { CopyDialog } from './CopyDialog'
+import { PlaceLabel } from './Places'
 import { useToast } from './Toasts'
+
+const placeOf = (kind: string): PlaceName | null => (kind === 'teensyrom' ? 'teensyrom' : kind === 'local' ? null : 'c64')
+/** What is known about a copy, in plain words. */
+const compared = (l: Location) => (l.role !== 'copy' ? (l.verified === 'none' ? 'Not checked' : 'Checked')
+  : l.verified === 'hash' ? 'Compared: identical' : l.verified === 'size' ? 'Same size' : 'Not compared')
 
 const ROLE = { copy: 'Copy', save: 'Save disk', blank: 'Blank disk' }
 
-/** Where this game is besides the library, and the disks it saves on. */
-export function GameCopies({ game }: { game: Game }) {
+/** Every known copy of this game with its place, and the disks it saves on. */
+export function GameCopies({ game, onChange }: { game: Game; onChange?: () => void }) {
   const toast = useToast()
   const [locations, setLocations] = useState<Location[]>([])
   const [volumes, setVolumes] = useState<Volume[]>([])
   const [plan, setPlan] = useState<DrivePlan | null>(null)
   const [disk, setDisk] = useState(false)
   const [target, setTarget] = useState<Volume | null>(null)
+  const changed = useRef(onChange)
+  useEffect(() => { changed.current = onChange })
+  const [seen, setSeen] = useState<StickTitle[]>([])
   const load = useCallback(() => {
-    platformApi.locations(game.id).then((r) => setLocations(r.locations)).catch(() => {})
-    platformApi.machines().then((m) => setVolumes(m.volumes)).catch(() => {})
+    stick.titles({ gameId: game.id }).then((r) => setSeen(r.items.filter((t) => t.match !== 'same'))).catch(() => {})
+    // The devices first: looking at them is what tells which copies are connected.
+    platformApi.machines().then((m) => setVolumes(m.volumes)).catch(() => {}).finally(() => {
+      platformApi.locations(game.id).then((r) => setLocations(r.locations)).catch(() => {})
+      changed.current?.()
+    })
     platformApi.drivePlan(game.id).then(setPlan).catch(() => {})
   }, [game.id])
   useEffect(load, [load])
@@ -29,20 +46,31 @@ export function GameCopies({ game }: { game: Game }) {
     try { await fn(); toast(label, 'ok'); load() } catch (e) { toast(errorMessage(e), 'error') }
   }
   const targets = volumes.filter((v) => v.available && v.writable && v.kind !== 'local')
-  if (!locations.length && !targets.length) return null
+  const files = (game.media ?? []).filter((m) => !m.missing)
+  const gone = new Set((game.media ?? []).filter((m) => m.missing).map((m) => m.id))
   return (
-    <Card title="Copies and save disks" actions={<>
+    <Card title="Where this game is" actions={<>
       {targets.map((v) => <button key={v.id} className="btn btn-sm" onClick={() => setTarget(v)}>Copy to {v.label}</button>)}
       {targets.some((v) => v.kind !== 'teensyrom') && <button className="btn btn-sm" onClick={() => setDisk(true)}>New save disk</button>}
     </>}>
-      {!locations.length ? <p className="muted small">Only on this PC so far.</p> : (
-        <ul className="file-list">{locations.map((l) => (
+        <ul className="file-list">
+          {files.map((m) => (
+            <li key={`m${m.id}`}><PlaceLabel place="app" />
+              <span className="path" title={m.path}>{m.path.split(/[\\/]/).pop()}</span>
+              <span className="muted small">This PC</span></li>))}
+          {!files.length && <li><PlaceLabel place="nowhere" text="Not in my app" />
+            <span className="muted small">The file is gone from this PC, so this app can't start the game.</span></li>}
+          {locations.map((l) => (
           <li key={l.id}>
-            <span className="tag">{ROLE[l.role]}</span>
+            {placeOf(l.kind) ? <PlaceLabel place={placeOf(l.kind)!} away={!l.available} /> : <span className="tag">On this PC</span>}
+            {l.role !== 'copy' && <span className="tag">{ROLE[l.role]}</span>}
             <span className="path" title={`${l.volume}: ${l.path}`}>{l.path.split('/').pop()}</span>
-            <span className="muted small">{l.volume}</span>
+            <span className="muted small">{l.volume}{l.lastSeen && `, last checked ${new Date(l.lastSeen).toLocaleDateString()}`}</span>
             <span className={`badge badge-${!l.available ? 'unknown' : l.verified === 'none' ? 'unverified' : 'supported'}`}>
-              {!l.available ? 'Not connected' : l.verified === 'none' ? 'Not checked' : 'Checked'}</span>
+              {!l.available ? 'Not connected' : compared(l)}</span>
+            {l.available && l.role === 'copy' && l.mediaId !== null && gone.has(l.mediaId) && (
+              <button className="btn btn-sm btn-primary" title="Reads this copy and compares it. Nothing changes where the copy is."
+                onClick={() => act('Back in your app', () => platformApi.restore(l.id))}>Add back to my app</button>)}
             {l.available && l.kind === 'teensyrom' && l.role === 'copy' && (<>
               <button className="btn btn-sm" onClick={() => act('Started from the cartridge', () => platformApi.playCartridge(l.id))}>Start from cartridge</button>
               <button className="btn btn-sm" title="Makes the text for an NFC card. The cards are on the Files page."
@@ -51,7 +79,13 @@ export function GameCopies({ game }: { game: Game }) {
               <button key={d} className="btn btn-sm" title={l.role === 'copy' ? 'Read-only' : 'Writable'}
                 onClick={() => act(`In drive ${d.toUpperCase()}`, () => platformApi.mount(l.id, d))}>Insert in {d.toUpperCase()}</button>))}
           </li>))}
-        </ul>)}
+          {seen.map((t) => (
+            <li key={`s${t.id}`}><PlaceLabel place="c64" away={!t.connected} text={t.match === 'likely' ? 'Probably on my C64' : 'Other version on my C64'} />
+              <span className="path" title={t.files.join('\n')}>{t.files.join(', ')}</span>
+              <span className="muted small">{t.volume}</span>
+              <span className="badge badge-unknown">{t.match === 'likely' ? 'Not compared' : 'Same title, other file'}</span></li>))}
+        </ul>
+        {seen.some((t) => t.match === 'likely') && <p className="muted small"><Link to="/stick">Compare it on the C64's stick page</Link> to be sure.</p>}
       {plan && (plan.disks > 1 || plan.choices.some((c) => c.kind === 'save')) && (
         <div className="row-actions">
           <label>Drive B <select value={plan.driveB ? `${plan.driveB.kind}:${plan.driveB.id}` : ''} onChange={(e) => {

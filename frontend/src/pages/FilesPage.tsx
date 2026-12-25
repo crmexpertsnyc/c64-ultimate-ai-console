@@ -3,11 +3,12 @@ import { useNavigate, useSearchParams } from 'react-router-dom'
 import { BlankDisk } from '../components/BlankDisk'
 import { Card, Empty, Spinner, formatBytes } from '../components/common'
 import { CopyDialog } from '../components/CopyDialog'
+import { NfcCards } from '../components/NfcCards'
 import { useToast } from '../components/Toasts'
 import { useVisiblePoll } from '../hooks/useVisiblePoll'
-import { api, errorMessage } from '../services/api'
-import { platformApi, saveJson } from '../services/platformApi'
-import type { AgentRequest, CopyBody, Duplicates, Entry, Machines, NfcCard, SyncBody, SyncRule, Transfer, Volume } from '../services/platformApi'
+import { api, errorMessage, post, request } from '../services/api'
+import { platformApi } from '../services/platformApi'
+import type { AgentRequest, CopyBody, Duplicates, Entry, FormatRow, Machines, SyncBody, SyncRule, Transfer, Volume } from '../services/platformApi'
 import type { Game } from '../shared/types'
 import './platform.css'
 
@@ -131,6 +132,11 @@ export function FilesPage() {
     } catch (e) { toast(errorMessage(e), 'error') }
   }, [toast])
   useEffect(() => { load(); loadJobs().catch(() => {}) }, [load, loadJobs])
+  useEffect(() => {
+    const again = () => { loadJobs().catch(() => {}) }
+    window.addEventListener('waiting-changed', again)
+    return () => window.removeEventListener('waiting-changed', again)
+  }, [loadJobs])
   const active = jobs.some((j) => j.state === 'running' || j.state === 'queued')
   useVisiblePoll(loadJobs, active ? 1500 : 8000)
   const saveFor = params.get('saveDisk')
@@ -158,6 +164,7 @@ export function FilesPage() {
       <div className="page-head"><h1>Files</h1>
         <button className="btn" onClick={() => load(true)}>Look again</button>
         <button className="btn" onClick={() => { setDiskGame(null); setDisk(true) }}>New blank disk</button>
+        <button className="btn" onClick={() => navigate('/files/old-disks')}>Old disks</button>
       </div>
       {Object.entries(m.problems).map(([k, v]) => <div key={k} className="banner banner-warn">{v}</div>)}
 
@@ -211,6 +218,7 @@ export function FilesPage() {
       </div>
       <DuplicatesCard />
       <NfcCards volumes={m.volumes} />
+      <FormatsCard />
 
       <BlankDisk open={disk} onClose={() => setDisk(false)} onDone={() => setStamp((s) => s + 1)} volumes={m.volumes} game={diskGame} />
       {(copy || sync) && <CopyDialog body={copy ?? undefined} sync={sync ?? undefined} onClose={() => { setCopy(null); setSync(null) }}
@@ -223,13 +231,22 @@ const WHEN: Record<string, string> = { daily: 'Every day', connect: 'When the st
 
 function DuplicatesCard() {
   const [d, setD] = useState<Duplicates | null>(null)
-  useEffect(() => { platformApi.duplicates().then(setD).catch(() => {}) }, [])
-  if (!d || (!d.files.length && !d.titles.length)) return null
+  const toast = useToast()
+  const load = useCallback(() => { platformApi.duplicates().then(setD).catch(() => {}) }, [])
+  useEffect(load, [load])
+  if (!d || (!d.files.length && !d.titles.length && !d.kept)) return null
+  const keep = async (key: string, label: string) => {
+    try { await post('/api/hidden', { kind: 'copies', key, label }); load() } catch (e) { toast(errorMessage(e), 'error') }
+  }
+  const again = async () => { try { await request('DELETE', '/api/hidden?kind=copies'); load() } catch (e) { toast(errorMessage(e), 'error') } }
   return (
     <Card title="Double">
       <p className="muted small">Only shown; nothing is removed. The same title can be a different version.</p>
-      <ul>{d.files.map((f) => <li key={f.paths[0]}>{f.volume}, {formatBytes(f.size)}: {f.paths.join(' and ')}</li>)}
-        {d.titles.map((t) => <li key={t[0].id}>{t.map((g, i) => <span key={g.id}>{i > 0 && ' and '}<a href={`/games/${g.id}`}>{g.title} ({g.format.toUpperCase()})</a></span>)} in your library</li>)}</ul>
+      <ul>{d.files.map((f) => <li key={f.paths[0]}>{f.volume}, {formatBytes(f.size)}: {f.paths.join(' and ')}{' '}
+        <button className="btn btn-sm btn-ghost" onClick={() => keep(f.key, f.paths[0])}>Keep both</button></li>)}
+        {d.titles.map((t) => <li key={t[0].id}>{t.map((g, i) => <span key={g.id}>{i > 0 && ' and '}<a href={`/games/${g.id}`}>{g.title} ({g.format.toUpperCase()})</a></span>)} in your library{' '}
+          <button className="btn btn-sm btn-ghost" onClick={() => keep(`t:${t.map((g) => g.id).join('-')}`, t[0].title)}>Keep both</button></li>)}</ul>
+      {d.kept > 0 && <p className="small muted">{d.kept} that you keep are not shown. <button className="linklike" onClick={again}>Show them again</button></p>}
     </Card>)
 }
 
@@ -280,30 +297,15 @@ function StorageSettings({ writesOn, onSaved }: { writesOn: boolean; onSaved: ()
   )
 }
 
-function NfcCards({ volumes }: { volumes: Volume[] }) {
-  const toast = useToast()
-  const [cards, setCards] = useState<NfcCard[]>([])
-  const load = useCallback(() => { platformApi.cards().then((r) => setCards(r.cards)).catch(() => {}) }, [])
-  useEffect(load, [load])
-  if (!cards.length && !volumes.some((v) => v.kind === 'teensyrom')) return null
-  const pick = async (f: File | undefined) => {
-    if (!f) return
-    try { const r = await platformApi.importCards(JSON.parse(await f.text())); toast(`${r.added} cards added`, 'ok'); load() } catch (e) { toast(errorMessage(e), 'error') }
-  }
+/** Which file starts where. The same table decides what a start, a card and the library filter allow. */
+function FormatsCard() {
+  const [rows, setRows] = useState<FormatRow[]>([])
+  useEffect(() => { platformApi.formats().then((r) => setRows(r.formats)).catch(() => {}) }, [])
+  if (!rows.length) return null
+  const mark = (yes: boolean) => (yes ? 'Yes' : <span className="muted">No</span>)
   return (
-    <Card title="NFC cards for the TeensyROM" actions={<>
-      <button className="btn btn-sm" disabled={!cards.length} onClick={() => window.print()}>Print</button>
-      <button className="btn btn-sm" disabled={!cards.length} onClick={() => saveJson('c64-nfc-cards.json', cards)}>Export</button>
-      <label className="btn btn-sm">Import<input type="file" accept="application/json" hidden onChange={(e) => pick(e.target.files?.[0])} /></label>
-    </>}>
-      <p className="muted small">Write the text on a card with the TeensyROM's own menu, or with an NFC app on a phone (one text record). Add a card from a game's page after copying it to the cartridge.</p>
-      <div className="nfc-print">{cards.map((c) => (
-        <div key={c.id} className="nfc-card"><strong>{c.label}</strong><code>{c.text}</code>
-          {c.gameId && <img width={72} height={72} alt="QR code to the game's page" title="Opens the game's page. It does not start the game."
-            src={`/api/access/qr.svg?url=${encodeURIComponent(`${location.origin}/games/${c.gameId}`)}`} />}
-          {!c.fileThere && <span className="badge badge-unverified">File not seen</span>}
-          {!c.fitsNtag213 && <span className="muted small">Too long for an NTAG213</span>}
-          <button className="btn btn-sm" onClick={async () => { await platformApi.removeCard(c.id); load() }}>Remove</button></div>))}</div>
-    </Card>
+    <Card title="What runs where"><details><summary>File types for the C64 Ultimate, a TeensyROM and the browser</summary>
+      <div className="table-wrap"><table><thead><tr><th>File</th><th>C64 Ultimate</th><th>TeensyROM</th><th>Browser</th></tr></thead>
+        <tbody>{rows.map((r) => <tr key={r.format}><td>{r.format.toUpperCase()}, {r.name}</td><td>{mark(r.c64u)}</td><td>{mark(r.teensyrom)}</td><td>{mark(r.browser)}</td></tr>)}</tbody></table></div></details></Card>
   )
 }

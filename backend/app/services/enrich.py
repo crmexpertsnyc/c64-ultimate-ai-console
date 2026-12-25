@@ -79,7 +79,7 @@ class EnrichService:
             g = s.get(Game, game_id)
             for field, value in (("year", year), ("publisher", publisher), ("genre", genre), ("players", players),
                                  ("joystick_port", port)):
-                if value is not None and not getattr(g, field):
+                if value is not None and not getattr(g, field) and field not in ((g.extra or {}).get("userFields") or []):
                     setattr(g, field, value)
                     filled.append(field)
             g.extra = {**(g.extra or {}), "details": {

@@ -92,6 +92,8 @@ export interface FirmwareStatus {
   sourceLabel: string
   error: string | null
   note: string
+  guide: { fileType: string | null; reason: string; changes: { version: string; date: string; changes: string[]; warnings: string[] }[]
+    backup: string[]; recovery: string; source: string; readOn: string }
 }
 
 export const eventsApi = {

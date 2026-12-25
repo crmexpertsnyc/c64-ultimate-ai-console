@@ -13,6 +13,10 @@ from __future__ import annotations
 import struct
 from dataclasses import dataclass
 
+SECTOR_ERRORS = {2: "the sector header was not found", 3: "no signal: the track is empty or worn", 4: "the data was not found",
+                 5: "the data has a wrong checksum", 6: "wrong data code", 7: "the check after writing failed",
+                 8: "the disk was write protected", 9: "the header has a wrong checksum", 10: "the data block is too long",
+                 11: "another disk ID", 15: "the drive was not ready"}
 FILE_TYPES = {0: "DEL", 1: "SEQ", 2: "PRG", 3: "USR", 4: "REL", 5: "CBM"}
 
 
@@ -92,6 +96,31 @@ class DiskImage:
     def disk_name(self) -> str:
         base, rel = self._name_at
         return petscii_to_str(self.data[base + rel: base + rel + 16]) if base + rel + 16 <= len(self.data) else ""
+
+    @property
+    def _layout(self) -> list[tuple[int, int]]:
+        """(track, sectors) for every track this file has room for."""
+        if self.fmt == "d81":
+            return [(t, 40) for t in range(1, 81)]
+        if self.fmt == "d71":
+            return [(t, _d64_sectors(t if t <= 35 else t - 35)) for t in range(1, 71)]
+        sectors = len(self.data) // 256
+        return [(t, _d64_sectors(t)) for t in range(1, 41 if sectors >= 768 else 36)]
+
+    def sectors(self) -> list[tuple[int, int]]:
+        return [(t, s) for t, n in self._layout for s in range(n)]
+
+    def damage(self) -> dict:
+        """What the file itself says about bad sectors. The bytes are written by the tool that read the disk."""
+        places = self.sectors()
+        size, extra = len(places) * 256, len(self.data) - len(places) * 256
+        bad = []
+        if extra == len(places):
+            for (t, s), code in zip(places, self.data[size:], strict=True):
+                if code > 1:                                       # 0 and 1 both mean that nothing went wrong
+                    bad.append({"track": t, "sector": s, "code": code, "why": SECTOR_ERRORS.get(code, f"error {code}")})
+        return {"sectors": len(places), "hasMap": extra == len(places), "missing": max(0, -extra) // 256, "bad": bad,
+                "odd": extra not in (0, len(places)) and extra > 0}
 
     def directory(self, limit: int = 296) -> list[DirEntry]:
         entries: list[DirEntry] = []

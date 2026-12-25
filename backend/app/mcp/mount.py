@@ -2,9 +2,10 @@
 
 Access rules (checked on every request, so changing the token in Settings applies immediately):
 * MCP_TOKEN set  → every request needs ``Authorization: Bearer <token>``; any host may connect.
-* no MCP_TOKEN   → only requests addressed to this machine (localhost / 127.0.0.1 / ::1) or to a
-                   host listed in MCP_ALLOWED_HOSTS; requests carrying a browser Origin from another
-                   site are refused (protects against DNS-rebinding attacks from web pages).
+* no MCP_TOKEN   → only programs on this machine, or requests addressed to a host listed in MCP_ALLOWED_HOSTS
+                   (signed in, when the console has a password). The Host header alone proves nothing: any device
+                   can send "localhost", so the connection itself must come from this machine. Requests carrying a
+                   browser Origin from another site are refused (protects against DNS rebinding from web pages).
 """
 
 from __future__ import annotations
@@ -16,6 +17,7 @@ from typing import Any
 
 from mcp.server.transport_security import TransportSecuritySettings
 
+from app.auth import is_local, signed_in
 from app.config import ConfigStore
 
 log = logging.getLogger("c64.mcp")
@@ -65,6 +67,10 @@ class MCPGuard:
         if host not in allowed:
             return await _deny(send, 403, f"host '{host}' not allowed: set MCP_TOKEN (recommended) or add it to "
                                           "MCP_ALLOWED_HOSTS")
+        if host in LOCAL_HOSTS and not is_local(scope):
+            return await _deny(send, 403, "only programs on the console's own computer may connect without MCP_TOKEN")
+        if not signed_in(self.config, scope):
+            return await _deny(send, 401, "the console has a password: set MCP_TOKEN and send it as a bearer token")
         origin = headers.get("origin")
         if origin:
             o_host = _host_only(origin.split("://", 1)[-1].split("/", 1)[0])

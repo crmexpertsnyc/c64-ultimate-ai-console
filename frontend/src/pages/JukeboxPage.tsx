@@ -4,9 +4,9 @@ import type { FormEvent } from 'react'
 import { Card, Empty, Spinner } from '../components/common'
 import { useToast } from '../components/Toasts'
 import { useLive } from '../hooks/useLive'
-import { errorMessage } from '../services/api'
+import { ApiError, errorMessage } from '../services/api'
 import { jukeboxApi } from '../services/jukeboxApi'
-import type { HistoryPlay, NowPlaying, Station, StationSummary, Tune } from '../services/jukeboxApi'
+import type { HistoryPlay, NowPlaying, Station, StationSummary, Tune, TuneFilter, TuneList } from '../services/jukeboxApi'
 import './jukebox.css'
 
 type SearchBy = 'title' | 'composer'
@@ -24,8 +24,12 @@ function loadDuration(): number {
 
 const mmss = (s: number) => `${Math.floor(s / 60)}:${String(Math.max(0, s) % 60).padStart(2, '0')}`
 
-/** A station being played: which track, and when the next one starts. */
-interface Queue { station: Station; index: number; deadline: number }
+/** A station or a list being played: which track, when the next one starts, and which play that one follows. */
+interface Playable { key: string; name: string; tracks: Tune[]; stationId?: number }
+interface Queue { list: Playable; index: number; deadline: number; turn: string }
+const ofStation = (s: Station): Playable => ({ key: `s${s.id}`, name: s.name, tracks: s.tracks, stationId: s.id })
+const ofList = (l: TuneList): Playable => ({ key: `l${l.id}`, name: l.name, tracks: l.tracks })
+const same = (a: { id: string; category: number }, b: { id: string; category: number }) => a.id === b.id && a.category === b.category
 
 export function JukeboxPage() {
   const toast = useToast()
@@ -49,6 +53,9 @@ export function JukeboxPage() {
   const [open, setOpen] = useState<Station | null>(null)
 
   const [history, setHistory] = useState<HistoryPlay[]>([])
+  const [lists, setLists] = useState<TuneList[]>([])
+  const [openList, setOpenList] = useState<number | null>(null)
+  const [filter, setFilter] = useState<TuneFilter>({})
   const [queue, setQueue] = useState<Queue | null>(null)
   const [trackSeconds, setTrackSeconds] = useState(loadDuration)
   const [tick, setTick] = useState(() => Date.now())
@@ -68,33 +75,37 @@ export function JukeboxPage() {
       .catch(() => {})
     loadStations()
     loadHistory()
+    jukeboxApi.lists().then((r) => setLists(r.lists)).catch(() => {})
   }, [connected, loadStations, loadHistory])
 
   const play = useCallback(async (t: { id: string; category: number; title?: string; composer?: string | null },
-    opts: { song?: number; stationId?: number } = {}) => {
+    opts: { song?: number; stationId?: number; after?: string } = {}): Promise<string | null> => {
     const key = `${t.category}-${t.id}`
     setBusy(key)
     try {
       const r = await jukeboxApi.play({ id: t.id, category: t.category, title: t.title, composer: t.composer,
-        song: opts.song, stationId: opts.stationId })
+        song: opts.song, stationId: opts.stationId, after: opts.after })
       setNow(r.track)
       loadHistory()
-      return true
+      return r.track.turn
     } catch (e) {
       toast(errorMessage(e), 'error')
-      return false
+      // something else was started: this list ends here instead of ending what someone else plays
+      return opts.after && e instanceof ApiError && e.status === 409 ? 'over' : null
     } finally {
       setBusy(null)
     }
   }, [toast, loadHistory])
 
   // ------------------------------------------------------------ station playback (driven from here)
-  const playQueueAt = useCallback(async (station: Station, index: number) => {
+  const playQueueAt = useCallback(async (list: Playable, index: number, after?: string) => {
     // Skip tracks that fail (e.g. a missing file), but don't loop forever.
-    for (let i = index, tries = 0; i < station.tracks.length && tries < 3; i++, tries++) {
-      const t = station.tracks[i]
-      if (await play(t, { stationId: station.id })) {
-        setQueue({ station, index: i, deadline: Date.now() + trackSeconds * 1000 })
+    for (let i = index, tries = 0; i < list.tracks.length && tries < 3; i++, tries++) {
+      const t = list.tracks[i]
+      const turn = await play(t, { stationId: list.stationId, song: t.song ?? undefined, after })
+      if (turn === 'over') break
+      if (turn) {
+        setQueue({ list, index: i, deadline: Date.now() + trackSeconds * 1000, turn })
         return
       }
     }
@@ -103,13 +114,65 @@ export function JukeboxPage() {
 
   const next = useCallback(() => {
     if (!queue) return
-    if (queue.index + 1 >= queue.station.tracks.length) {
+    if (queue.index + 1 >= queue.list.tracks.length) {
       setQueue(null)
-      toast(`📻 End of “${queue.station.name}”`, 'info')
+      toast(`📻 End of “${queue.list.name}”`, 'info')
       return
     }
-    void playQueueAt(queue.station, queue.index + 1)
+    void playQueueAt(queue.list, queue.index + 1, queue.turn)
   }, [queue, playQueueAt, toast])
+
+  // Another page, person or program can end the music: follow what the C64 really does.
+  useEffect(() => {
+    const on = (e: Event) => {
+      const playing = (e as CustomEvent<{ nowPlaying: NowPlaying | null }>).detail.nowPlaying
+      setNow(playing)
+      if (!playing || playing.turn) setQueue((q) => (q && !busy && q.turn !== playing?.turn ? null : q))
+    }
+    window.addEventListener('jukebox', on)
+    return () => window.removeEventListener('jukebox', on)
+  }, [busy])
+
+  // ------------------------------------------------------------ favorites, queue and playlists
+  const keep = (l: TuneList) => setLists((all) => all.map((x) => (x.id === l.id ? l : x)))
+  const act = async (fn: () => Promise<TuneList>, ok?: string) => {
+    try { keep(await fn()); if (ok) toast(ok, 'ok') } catch (e) { toast(errorMessage(e), 'error') }
+  }
+  const favorites = lists.find((l) => l.kind === 'favorites')
+  const isFavorite = (t: { id: string; category: number }) => !!favorites?.tracks.some((x) => same(x, t))
+  const newList = async () => {
+    const name = window.prompt('Name of the new playlist')
+    if (!name?.trim()) return
+    try { const l = await jukeboxApi.makeList(name); setLists((all) => [...all, l]); setOpenList(l.id) } catch (e) { toast(errorMessage(e), 'error') }
+  }
+  const dropList = async (l: TuneList) => {
+    if (!window.confirm(l.kind === 'list' ? `Remove the playlist “${l.name}”?` : `Empty “${l.name}”?`)) return
+    try {
+      await jukeboxApi.dropList(l.id)
+      setLists((all) => (l.kind === 'list' ? all.filter((x) => x.id !== l.id) : all.map((x) => (x.id === l.id ? { ...x, tracks: [] } : x))))
+    } catch (e) { toast(errorMessage(e), 'error') }
+  }
+  const move = (l: TuneList, from: number, by: number) => {
+    const tracks = [...l.tracks]
+    const [t] = tracks.splice(from, 1)
+    tracks.splice(from + by, 0, t)
+    void act(() => jukeboxApi.saveList(l.id, { tracks }))
+  }
+  /** ☆ and “Add to…”: the same two controls on every tune. */
+  const tuneTools = (t: Tune) => (
+    <>
+      <button className="btn btn-sm btn-ghost" disabled={!favorites} aria-pressed={isFavorite(t)}
+        aria-label={isFavorite(t) ? `Remove ${t.title} from favorites` : `Add ${t.title} to favorites`}
+        onClick={() => favorites && void act(() => jukeboxApi.putTune(favorites.id, t, !isFavorite(t)))}>{isFavorite(t) ? '★' : '☆'}</button>
+      <select className="jb-add" value="" aria-label={`Add ${t.title} to a list`} onChange={(e) => {
+        const l = lists.find((x) => x.id === Number(e.target.value))
+        if (l) void act(() => jukeboxApi.putTune(l.id, t), `Added to “${l.name}”`)
+      }}>
+        <option value="">＋</option>
+        {lists.filter((l) => l.kind !== 'favorites').map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
+      </select>
+    </>
+  )
 
   // The auto-advance timer: one tick a second while a station plays.
   const nextRef = useRef(next)
@@ -145,17 +208,19 @@ export function JukeboxPage() {
 
   const changeSong = (song: number) => {
     if (!now) return
-    void play(now, { song, stationId: now.stationId ?? undefined })
+    void play(now, { song, stationId: now.stationId ?? undefined }).then((turn) => {
+      if (turn) setQueue((q) => q && { ...q, turn, deadline: Date.now() + trackSeconds * 1000 })
+    })
   }
 
   // ------------------------------------------------------------ search / stations
   const search = async (e?: FormEvent, text?: string) => {
     e?.preventDefault()
     const q = (text ?? query).trim()
-    if (!q) return
+    if (!q && !filter.own && !filter.chip && !filter.first && !filter.last) return
     setSearching(true)
     try {
-      const r = await jukeboxApi.search(by === 'title' || text ? q : '', by === 'composer' && !text ? q : '')
+      const r = await jukeboxApi.search(by === 'title' || text ? q : '', by === 'composer' && !text ? q : '', filter)
       setTunes(r.tunes)
     } catch (err) {
       toast(errorMessage(err), 'error')
@@ -198,7 +263,7 @@ export function JukeboxPage() {
     try {
       await jukeboxApi.deleteStation(id)
       if (open?.id === id) setOpen(null)
-      if (queue?.station.id === id) setQueue(null)
+      if (queue?.list.stationId === id) setQueue(null)
       loadStations()
     } catch (e) {
       toast(errorMessage(e), 'error')
@@ -231,7 +296,9 @@ export function JukeboxPage() {
             <div className="jb-now-title">🎶 {now.title}</div>
             <div className="muted small">
               {[now.composer, now.released].filter(Boolean).join(' · ') || 'Unknown composer'}
-              {queue && <> · 📻 {queue.station.name} ({queue.index + 1}/{queue.station.tracks.length})</>}
+              {queue && <> · 📻 {queue.list.name} ({queue.index + 1}/{queue.list.tracks.length})</>}
+              {now.chip && <> · made for the {now.chip === 'both' ? '6581 and 8580' : now.chip}</>}
+              {now.by && now.mine === false && <> · started by {now.by}</>}
             </div>
             {queue && (
               <div className="jb-progress" title="Time until the next track">
@@ -269,17 +336,27 @@ export function JukeboxPage() {
               </div>
               <input value={query} onChange={(e) => setQuery(e.target.value)} maxLength={60}
                 placeholder={by === 'title' ? 'e.g. Commando, Wizball, Last Ninja' : 'e.g. Rob Hubbard, Galway, Tel'} aria-label="Search" />
-              <button className="btn btn-primary" type="submit" disabled={searching || !query.trim()}>{searching ? <Spinner /> : 'Search'}</button>
+              <button className="btn btn-primary" type="submit" disabled={searching || (!query.trim() && !filter.own && !filter.chip && !filter.first && !filter.last)}>{searching ? <Spinner /> : 'Search'}</button>
             </form>
-            {tunes && tunes.length === 0 && <Empty>No tunes found. Try a shorter title or just the composer's surname.</Empty>}
+            <div className="chips jb-filter">
+              <button className={`chip ${filter.own ? 'on' : ''}`} aria-pressed={!!filter.own} onClick={() => setFilter({ ...filter, own: !filter.own || undefined })}>📁 Only my files</button>
+              <label className="small muted jb-sub">Chip <select value={filter.chip ?? ''} onChange={(e) => setFilter({ ...filter, chip: e.target.value || undefined })}>
+                <option value="">any</option><option value="6581">6581 (older)</option><option value="8580">8580 (newer)</option></select></label>
+              <label className="small muted jb-sub">Years <input type="number" min={1980} max={2100} value={filter.first ?? ''} aria-label="From year"
+                onChange={(e) => setFilter({ ...filter, first: Number(e.target.value) || undefined })} />–<input type="number" min={1980} max={2100} value={filter.last ?? ''}
+                aria-label="To year" onChange={(e) => setFilter({ ...filter, last: Number(e.target.value) || undefined })} /></label>
+            </div>
+            {filter.chip && <p className="muted small">The chip is known for your own files and for tunes you played before. Other tunes are left out.</p>}
+            {tunes && tunes.length === 0 && <Empty>No tunes found. Try a shorter title, just the composer's surname, or fewer filters.</Empty>}
             {tunes && tunes.length > 0 && (
               <ul className="jb-list">
                 {tunes.map((t) => (
                   <li key={`${t.category}-${t.id}`}>
                     <div className="jb-track">
                       <div className="jb-track-title">{t.title}</div>
-                      <div className="muted small">{[t.composer, t.year, t.source].filter(Boolean).join(' · ')}</div>
+                      <div className="muted small">{[t.composer, t.year, t.chip && t.chip !== 'both' && `SID ${t.chip}`, t.songs && t.songs > 1 && `${t.songs} songs`, t.source].filter(Boolean).join(' · ')}</div>
                     </div>
+                    {tuneTools(t)}
                     <button className="btn btn-sm" disabled={!canPlay || !!busy} onClick={() => { setQueue(null); void play(t) }}>
                       {playLabel(t)}
                     </button>
@@ -289,7 +366,12 @@ export function JukeboxPage() {
             )}
           </Card>
 
-          <Card title="🕘 Recently played">
+          <Card title="🕘 You played" actions={history.length > 0 && (
+            <button className="btn btn-sm btn-ghost" onClick={() => {
+              if (window.confirm('Forget everything you played? Other people keep theirs.')) {
+                jukeboxApi.clearHistory().then(() => setHistory([])).catch((e) => toast(errorMessage(e), 'error'))
+              }
+            }}>Clear</button>)}>
             {history.length === 0 ? <Empty>Nothing played yet.</Empty> : (
               <ul className="jb-list">
                 {history.map((h, i) => (
@@ -300,7 +382,10 @@ export function JukeboxPage() {
                         {[h.composer, h.playedAt && new Date(h.playedAt).toLocaleString()].filter(Boolean).join(' · ')}
                       </div>
                     </div>
-                    <button className="btn btn-sm btn-ghost" disabled={!canPlay || !!busy}
+                    {tuneTools({ id: h.id, category: h.category, title: h.title, composer: h.composer, source: null, song: h.song })}
+                    <a className="btn btn-sm btn-ghost" target="_blank" rel="noopener noreferrer" aria-label={`Look up ${h.title} on CSDb`}
+                      title="Look it up on CSDb" href={`https://csdb.dk/search/?seinsel=sids&search=${encodeURIComponent(h.title)}`}>CSDb ↗</a>
+                    <button className="btn btn-sm btn-ghost" disabled={!canPlay || !!busy} aria-label={`Play ${h.title}`}
                       onClick={() => { setQueue(null); void play(h, { song: h.song ?? undefined }) }}>▶</button>
                   </li>
                 ))}
@@ -310,6 +395,43 @@ export function JukeboxPage() {
         </div>
 
         <div className="jb-col">
+          <Card title="⭐ Your lists" actions={<button className="btn btn-sm" onClick={() => void newList()}>New playlist</button>}>
+            <ul className="jb-stations">
+              {lists.map((l) => (
+                <li key={l.id} className={openList === l.id ? 'open' : ''}>
+                  <div className="jb-station-head">
+                    <button className="jb-station-name" aria-expanded={openList === l.id} onClick={() => setOpenList(openList === l.id ? null : l.id)}>
+                      <strong>{l.kind === 'favorites' ? '★ ' : l.kind === 'queue' ? '⏭ ' : ''}{l.name}</strong>
+                      <span className="muted small">{l.tracks.length} {l.tracks.length === 1 ? 'tune' : 'tunes'}</span>
+                    </button>
+                    <button className="btn btn-sm" disabled={!canPlay || !!busy || !l.tracks.length} aria-label={`Play ${l.name}`}
+                      onClick={() => void playQueueAt(ofList(l), 0)}>▶</button>
+                    {(l.kind === 'list' || l.tracks.length > 0) && <button className="btn btn-sm btn-ghost" onClick={() => void dropList(l)}
+                      aria-label={l.kind === 'list' ? `Remove ${l.name}` : `Empty ${l.name}`}>🗑</button>}
+                  </div>
+                  {openList === l.id && (
+                    <div className="jb-station-body">
+                      {!l.tracks.length ? <Empty>Empty. Add tunes with ☆ or ＋ next to a tune.</Empty> : (
+                        <ol className="jb-list">
+                          {l.tracks.map((t, i) => (
+                            <li key={`${t.category}-${t.id}`} className={queue?.list.key === `l${l.id}` && now && same(now, t) ? 'current' : ''}>
+                              <div className="jb-track"><div className="jb-track-title">{t.title}</div>
+                                <div className="muted small">{[t.composer, t.source].filter(Boolean).join(' · ')}</div></div>
+                              <button className="btn btn-sm btn-ghost" disabled={i === 0} aria-label={`Move ${t.title} up`} onClick={() => move(l, i, -1)}>↑</button>
+                              <button className="btn btn-sm btn-ghost" disabled={i === l.tracks.length - 1} aria-label={`Move ${t.title} down`} onClick={() => move(l, i, 1)}>↓</button>
+                              <button className="btn btn-sm btn-ghost" aria-label={`Take ${t.title} out`} onClick={() => void act(() => jukeboxApi.putTune(l.id, t, false))}>✕</button>
+                              <button className="btn btn-sm btn-ghost" disabled={!canPlay || !!busy} aria-label={`Play ${t.title}`} onClick={() => void playQueueAt(ofList(l), i)}>▶</button>
+                            </li>
+                          ))}
+                        </ol>
+                      )}
+                    </div>
+                  )}
+                </li>
+              ))}
+            </ul>
+          </Card>
+
           <Card title="🤖 Make a station">
             <form className="jb-search" onSubmit={(e) => { e.preventDefault(); void makeStation() }}>
               <input value={prompt} onChange={(e) => setPrompt(e.target.value)} maxLength={200}
@@ -349,18 +471,19 @@ export function JukeboxPage() {
                       <div className="jb-station-body">
                         {open.description && <p className="muted small">{open.description}</p>}
                         <button className="btn btn-primary btn-sm" disabled={!canPlay || !!busy || open.tracks.length === 0}
-                          onClick={() => void playQueueAt(open, 0)}>▶ Play station</button>
+                          onClick={() => void playQueueAt(ofStation(open), 0)}>▶ Play station</button>
                         <ol className="jb-list">
                           {open.tracks.map((t, i) => {
-                            const current = queue?.station.id === open.id && queue.index === i
+                            const current = queue?.list.stationId === open.id && queue.index === i
                             return (
                               <li key={`${t.category}-${t.id}`} className={current ? 'current' : ''}>
                                 <div className="jb-track">
                                   <div className="jb-track-title">{current ? '🔊 ' : ''}{t.title}</div>
                                   <div className="muted small">{[t.composer, t.source].filter(Boolean).join(' · ')}</div>
                                 </div>
-                                <button className="btn btn-sm btn-ghost" disabled={!canPlay || !!busy}
-                                  onClick={() => void playQueueAt(open, i)}>{busy === `${t.category}-${t.id}` ? <Spinner /> : '▶'}</button>
+                                {tuneTools(t)}
+                                <button className="btn btn-sm btn-ghost" disabled={!canPlay || !!busy} aria-label={`Play ${t.title}`}
+                                  onClick={() => void playQueueAt(ofStation(open), i)}>{busy === `${t.category}-${t.id}` ? <Spinner /> : '▶'}</button>
                               </li>
                             )
                           })}
@@ -374,7 +497,7 @@ export function JukeboxPage() {
           </Card>
         </div>
       </div>
-      {!now && <p className="muted small">Tunes come from the High Voltage SID Collection via Assembly64 and play on your C64's own SID chip. ⏹ Stop resets the C64.</p>}
+      {!now && <p className="muted small">Tunes come from the High Voltage SID Collection via Assembly64 and play on your C64's own SID chip. .sid files in your library are found too. ⏹ Stop resets the C64, and only while music from here plays.</p>}
     </div>
   )
 }

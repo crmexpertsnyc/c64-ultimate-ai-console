@@ -1,7 +1,9 @@
+import { BROWSER_PLAY } from '../edition'
 import { Fragment, useEffect, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { Card, Empty, Spinner, formatBytes } from '../components/common'
 import { useToast } from '../components/Toasts'
+import { PlaceLabel } from '../components/Places'
 import { PlayChoice, PlayModesHint } from '../components/PlayChoice'
 import { ElsewhereLinks } from '../components/Elsewhere'
 import { ArchiveSearch } from '../components/ArchiveSearch'
@@ -154,9 +156,10 @@ export function CatalogPage() {
                     <tr>
                       <td className="art-cell">{r.category <= 10 && <img src={`/api/art/csdb/${r.id}`} alt="" loading="lazy" onError={(e) => { e.currentTarget.style.visibility = 'hidden' }} />}</td>
                       <td><strong>{r.name.replace(/_/g, ' ')}</strong>
-                        {(r.category === 33 || r.category === 10 || /easyflash/i.test(r.name)) && (
-                          <span className="tag best-browser" title="One-file cartridge release: starts instantly and plays best with 💻 In browser">⭐ best in browser</span>
-                        )}</td>
+                        {BROWSER_PLAY && (r.category === 33 || r.category === 10 || /easyflash/i.test(r.name)) && (
+                          <span className="tag best-browser" title="One-file cartridge release: starts instantly and plays best with 💻 Play in browser">⭐ best in browser</span>
+                        )}
+                        <div className="places"><PlaceLabel place={r.gameId ? 'app' : 'online'} /></div></td>
                       <td className="muted">{r.group?.replace(/_/g, ' ') ?? '—'}</td>
                       <td className="muted">{r.year || '—'}</td>
                       <td><span className={`tag src-tag src-${r.kind}`}>{r.source}</span></td>

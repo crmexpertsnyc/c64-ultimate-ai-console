@@ -1,3 +1,4 @@
+import { BROWSER_PLAY } from '../edition'
 import { Suspense, lazy, useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Card, Empty, LaunchProgress, Spinner } from '../components/common'
@@ -9,6 +10,7 @@ import { LatencyReadout } from '../components/VideoCanvas'
 import type { VideoStats } from '../components/VideoCanvas'
 import { Joystick } from '../controllers/Joystick'
 import { SoftPatchCard } from '../components/SoftPatchCard'
+import { DiskBar } from '../components/Disks'
 import { RealAssist } from '../components/RealAssist'
 import { Keyboard } from '../controllers/Keyboard'
 import { MousePad } from '../controllers/MousePad'
@@ -134,10 +136,12 @@ export function StreamPage() {
         <h1>{session?.title || 'C64 Screen'}</h1>
         {session?.title && session.diskCount > 1 && <span className="muted">disk {session.currentDisk} of {session.diskCount}</span>}
         <div className="row-actions">
-          {session?.gameId && (
+          {BROWSER_PLAY && session?.gameId && (
             <button className="btn btn-ghost" onClick={() => navigate(`/emulate/${session.gameId}`)}
               title="Play this game in an emulator on this device instead (works away from home)">💻 Play in browser instead</button>
           )}
+          {session?.gameId && <button className="btn" onClick={() => navigate(`/troubleshooting?game=${session.gameId}`)}>Fix</button>}
+          <button className="btn" onClick={() => window.dispatchEvent(new Event('open-palette'))} title="Ask or say what to do (Ctrl+K)">Ask</button>
           <PowerButtons connected={!!status?.connected} canOff={!!caps?.usable.machinePowerOff} />
           {status?.connected && (
             <button className="btn btn-reset" onClick={resetC64} disabled={resetting}
@@ -194,6 +198,7 @@ export function StreamPage() {
       {showPatch && <SoftPatchCard onClose={() => setShowPatch(false)} />}
       {recentJob && <LaunchProgress job={recentJob} />}
       {canVideo && <LivePanel />}
+      <DiskBar />
       <RealAssist connected={!!status?.connected} readsCloseMenu={!simulated && !caps?.usable.menuScreen} />
       {showLatency && videoOn && !mjpegFallback && <Card title="Display latency"><LatencyReadout stats={stats} /></Card>}
 

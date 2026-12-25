@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom'
 import { api, errorMessage } from '../services/api'
 import { currentProfile, setCurrentProfile } from '../services/profile'
 import { useToast } from './Toasts'
+import { useDialog } from '../hooks/useDialog'
 
 export interface Profile { id: number; name: string; emoji: string; color: string; kids: boolean }
 
@@ -43,6 +44,7 @@ export function WhoIsPlaying({ data, onClose, onChanged, big = false, afterPick,
   focusId?: number             // TV mode: the profile the gamepad is on
 }) {
   const toast = useToast()
+  const box = useDialog(!big, onClose)
   const [editing, setEditing] = useState<Partial<Profile> | null>(null)
   const pick = (p: Profile) => (afterPick ? (setCurrentProfile(p.id), afterPick(p)) : switchTo(p))
   const save = async () => {
@@ -112,7 +114,7 @@ export function WhoIsPlaying({ data, onClose, onChanged, big = false, afterPick,
   if (big) return body
   return (
     <div className="modal-backdrop" onClick={onClose}>
-      <div className="modal" role="dialog" aria-label="Who's playing?" onClick={(e) => e.stopPropagation()}>
+      <div ref={box} className="modal" role="dialog" aria-modal aria-label="Who's playing?" onClick={(e) => e.stopPropagation()}>
         {body}
         <div className="modal-foot"><button className="btn" onClick={onClose}>Close</button></div>
       </div>

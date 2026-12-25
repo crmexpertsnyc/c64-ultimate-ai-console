@@ -9,7 +9,7 @@ interface McpInfo {
   lanUrls: string[]
   tokenSet: boolean
   allowedHosts: string
-  stdio: { python: string; script: string; apiBase: string }
+  stdio: { python: string; script: string; apiBase: string } | null
   tools: string[]
 }
 
@@ -18,7 +18,7 @@ type Client = 'claude-code' | 'claude-desktop' | 'desktop-remote' | 'vscode' | '
 const CLIENTS: { id: Client; label: string }[] = [
   { id: 'claude-code', label: 'Claude Code' },
   { id: 'claude-desktop', label: 'Claude Desktop' },
-  { id: 'desktop-remote', label: 'Claude Desktop (other PC)' },
+  { id: 'desktop-remote', label: 'Claude Desktop (needs Node.js)' },
   { id: 'vscode', label: 'VS Code' },
   { id: 'cursor', label: 'Cursor' },
   { id: 'inspector', label: 'MCP Inspector' },
@@ -59,6 +59,7 @@ export function McpConnect() {
         return `claude mcp add --transport http --scope user c64 ${url}` + (bearer ? ` --header "Authorization: ${bearer}"` : '')
           + `\n\n# check it:\nclaude mcp list`
       case 'claude-desktop':
+        if (!info.stdio) return ''
         return JSON.stringify({ mcpServers: { c64: {
           command: info.stdio.python, args: [info.stdio.script], env: { MCP_API_BASE: info.stdio.apiBase },
         } } }, null, 2)
@@ -142,7 +143,7 @@ export function McpConnect() {
           )}
 
           <div className="seg mcp-tabs" role="tablist">
-            {CLIENTS.map((c) => (
+            {CLIENTS.filter((c) => info.stdio || c.id !== 'claude-desktop').map((c) => (
               <button key={c.id} role="tab" aria-selected={client === c.id} className={`seg-btn ${client === c.id ? 'on' : ''}`}
                 onClick={() => setClient(c.id)}>{c.label}</button>
             ))}

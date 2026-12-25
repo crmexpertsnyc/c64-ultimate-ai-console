@@ -8,6 +8,7 @@ library folder. Multi-disk releases are downloaded together so disk swapping wor
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import json
 import logging
 import re
@@ -27,7 +28,17 @@ from .assembly64 import Assembly64Client, Assembly64Error, choose_files, safe_ca
 log = logging.getLogger("c64.catalog")
 
 MAX_FILES = 8
+MAX_MEMBERS = 40                       # files taken out of one archive
+
+
+def by_number(name: str) -> list[tuple[int, Any]]:
+    """Disk 10 comes after disk 2."""
+    return [(1, int(p)) if p.isdigit() else (0, p) for p in re.split(r"(\d+)", name.lower())]
 MAX_TOTAL_BYTES = 40 * 1024 * 1024
+
+
+class TooLarge(Assembly64Error):
+    pass
 
 
 class CatalogService:
@@ -168,8 +179,10 @@ class CatalogService:
             return out
 
     # ----------------------------------------------------------------- fetch
-    async def fetch(self, entry_id: str, category: int | str, meta: dict[str, Any] | None = None) -> int:
-        """Download an entry's playable files into the cache and return its library game id."""
+    async def fetch(self, entry_id: str, category: int | str, meta: dict[str, Any] | None = None,
+                    check=None, max_bytes: int = MAX_TOTAL_BYTES) -> int:  # noqa: ANN001
+        """Download an entry's playable files into the cache and return its library game id.
+        ``check([(file name, data), …])`` may raise to refuse them: nothing is saved then."""
         meta = meta or {}
         key = f"{int(category)}-{re.sub(r'[^A-Za-z0-9]', '', str(entry_id))[:64]}"
         lock = self._locks.setdefault(key, asyncio.Lock())
@@ -185,19 +198,27 @@ class CatalogService:
                 raise Assembly64Error("this entry has no file type the Ultimate can start over REST "
                                       "(TAP images are not supported)")
             folder = self.cache_root / key
-            folder.mkdir(parents=True, exist_ok=True)
             total = 0
+            got = []
             for f in files[:MAX_FILES]:
                 total += int(f.get("size") or 0)
-                if total > MAX_TOTAL_BYTES:
-                    raise Assembly64Error("entry is too large to fetch")
-                dl = await client.download(entry_id, category, f["id"], fallback_name=str(f.get("path")))
-                safe_cache_path(folder, dl.filename).write_bytes(dl.data)
+                if total > max_bytes:
+                    raise TooLarge("entry is too large to fetch")
+                got.append(await client.download(entry_id, category, f["id"], fallback_name=str(f.get("path"))))
+            if got:
+                if check is not None:
+                    await asyncio.to_thread(check, [(dl.filename, dl.data) for dl in got])
+                folder.mkdir(parents=True, exist_ok=True)
+                for dl in got:
+                    safe_cache_path(folder, dl.filename).write_bytes(dl.data)
             if zips:
                 z = zips[0]
-                if int(z.get("size") or 0) > MAX_TOTAL_BYTES:
-                    raise Assembly64Error("archive is too large to fetch")
+                if int(z.get("size") or 0) > max_bytes:
+                    raise TooLarge("archive is too large to fetch")
                 dl = await client.download(entry_id, category, z["id"], fallback_name=str(z.get("path")))
+                if check is not None:
+                    await asyncio.to_thread(check, [(str(z.get("path")), dl.data)])
+                folder.mkdir(parents=True, exist_ok=True)
                 extracted = await asyncio.to_thread(extract_playable, dl.data, folder)
                 if not extracted:
                     raise Assembly64Error("the archive contains no file type the Ultimate can start over REST")
@@ -216,7 +237,7 @@ class CatalogService:
 
     def _index(self, folder: Path, entry_id: str, category: int, meta: dict[str, Any]) -> int:
         with self.sf() as s:
-            scan_root(s, str(self.cache_root))
+            scan_root(s, str(self.cache_root), moves=False)
             media = list(s.scalars(select(Media).where(Media.path.like(f"{folder}%"))))
             if not media:
                 raise Assembly64Error("downloaded files could not be indexed")
@@ -242,7 +263,7 @@ class CatalogService:
             main.extra = {**(main.extra or {}), "assembly64": {"id": entry_id, "category": category}}
             # Releases like Gamebase's SUMMER1A/1B/1C.D64 carry no disk marker: number them in
             # filename order so "Put disk 2 in" works.
-            ordered = sorted(main.media, key=lambda m: m.path.lower())
+            ordered = sorted(main.media, key=lambda m: by_number(m.path))
             if len({m.disk_number for m in ordered}) != len(ordered):
                 for n, m in enumerate(ordered, start=1):
                     m.disk_number = n
@@ -290,7 +311,7 @@ def variant_penalty(r: dict[str, Any], variant: str | None) -> int:
     return 2 if langs else 1
 
 
-def extract_playable(data: bytes, folder: Path, max_files: int = MAX_FILES,
+def extract_playable(data: bytes, folder: Path, max_files: int = MAX_MEMBERS,
                      max_bytes: int = MAX_TOTAL_BYTES) -> list[str]:
     """Extract only C64-playable files from a ZIP into ``folder`` (flattened, safe names, size-
     and count-limited, so a malformed archive can't write elsewhere or fill the disk)."""
@@ -304,21 +325,33 @@ def extract_playable(data: bytes, folder: Path, max_files: int = MAX_FILES,
         zf = zipfile.ZipFile(io.BytesIO(data))
     except zipfile.BadZipFile as exc:
         raise Assembly64Error("download is not a valid ZIP archive") from exc
-    members = sorted((i for i in zf.infolist() if not i.is_dir()), key=lambda i: i.filename.lower())
+    # number order, so disk 10 comes after disk 2; archives inside the archive are never opened
+    members = sorted((i for i in zf.infolist() if not i.is_dir()),
+                     key=lambda i: by_number(i.filename))
+    used: dict[str, str] = {}
     for info in members:
         ext = Path(info.filename).suffix.lower().lstrip(".")
         if ext not in PLAYABLE_ORDER:
             continue
-        if len(out) >= max_files:
-            break
+        if len(out) >= max_files:       # half a game is worse than a clear no
+            raise Assembly64Error(f"the archive has more than {max_files} C64 files; unpack it into a library folder instead")
         total += info.file_size
         if total > max_bytes:
             raise Assembly64Error("archive contents are too large")
-        target = safe_cache_path(folder, Path(info.filename).name)
         with zf.open(info) as src:
             content = src.read(info.file_size + 1)
         if len(content) > info.file_size:  # size header lied
             raise Assembly64Error("archive entry larger than declared")
+        name, digest = Path(info.filename).name, hashlib.sha256(content).hexdigest()
+        if used.get(name.lower()) == digest:
+            continue
+        if name.lower() in used:            # side1/game.d64 and side2/game.d64 are two files: the folder tells them apart
+            up = Path(info.filename).parent.name.strip(". ")
+            name = f"{Path(name).stem} ({up or len(out) + 1}){Path(name).suffix}"
+            if name.lower() in used:
+                name = f"{Path(name).stem} {len(out) + 1}{Path(name).suffix}"
+        used[name.lower()] = digest
+        target = safe_cache_path(folder, name)
         target.write_bytes(content)
         out.append(target.name)
     return out

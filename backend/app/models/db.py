@@ -280,7 +280,8 @@ def _upgrade_sqlite(engine: Engine) -> None:
                                    ("news_items", "trend", "FLOAT"), ("news_items", "stats_at", "DATETIME"),
                                    ("retro_events", "region", "VARCHAR(10)"), ("retro_events", "scope", "VARCHAR(12)"),
                                    ("bbs_boards", "art_url", "VARCHAR(600)"), ("bbs_boards", "art_page", "VARCHAR(600)"),
-                                   ("bbs_boards", "art_checked_at", "DATETIME")):
+                                   ("bbs_boards", "art_checked_at", "DATETIME"),
+                                   ("jukebox_plays", "profile_id", "INTEGER NOT NULL DEFAULT 1")):
             if table in insp.get_table_names() and column not in {c["name"] for c in insp.get_columns(table)}:
                 conn.execute(text(f"ALTER TABLE {table} ADD COLUMN {column} {ddl}"))
         if "ratings" in insp.get_table_names():
@@ -318,13 +319,23 @@ def init_db(url: str) -> sessionmaker:
     from app.models import (  # noqa: F401 - feature tables
         ai_usage,
         bbs,
+        collect,
         collection,
+        community,
+        compat,
         events,
+        hidden,
         jukebox,
         magazines,
+        manuals,
+        media_notes,
+        native,
         platform,
+        releases,
         scheduler,
         shop,
+        stick,
+        vault,
     )
     Base.metadata.create_all(engine)
     if url.startswith("sqlite"):

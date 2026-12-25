@@ -209,6 +209,13 @@ class LocalVolume(Volume):
 _LIST_LINE = re.compile(r"([-dl])[rwxsStT-]{9}\S*\s+\d+\s+\S+\s+\S+\s+(\d+)\s+(\w{3}\s+\d+\s+[\d:]+)\s(.+)")
 
 
+def _utf8(line: str) -> str:
+    try:
+        return line.encode("latin-1").decode("utf-8")
+    except UnicodeDecodeError:
+        return line
+
+
 def parse_listing(lines: list[str]) -> list[Entry]:
     out = []
     for line in lines:
@@ -262,10 +269,11 @@ class FtpVolume(Volume):
     async def list(self, path: str) -> list[Entry]:
         def work(ftp: ftplib.FTP) -> list[str]:
             ftp.cwd(self._abs(path))
+            ftp.encoding = "latin-1"            # one name in another encoding must not hide the whole folder
             lines: list[str] = []
             ftp.dir(lines.append)
             return lines
-        return parse_listing(await self._run(work))
+        return parse_listing([_utf8(line) for line in await self._run(work)])
 
     async def read(self, path: str) -> bytes:
         folder, _, name = self._abs(path).rpartition("/")

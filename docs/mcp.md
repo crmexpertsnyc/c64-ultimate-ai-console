@@ -188,7 +188,12 @@ a token, then **Connect → List tools**. Try `c64_device_info` and `c64_screens
 | `c64_validate_basic` / `c64_create_basic` / `c64_update_project` / `c64_preview_project` | BASIC projects on this PC |
 | `c64_find_duplicates` / `c64_drive_plan` | Double files and titles; disks for drive A and B |
 | `c64_install_game` / `c64_sync_library` / `c64_create_blank_disk` / `c64_mount_companion` / `c64_load_program` / `c64_retry_transfer` / `c64_cancel_transfer` / `c64_teensy_launch` | **Ask** for it; a person approves on the Files page |
-| `c64_request_status` | What became of a request |
+| `c64_request_status` / `c64_cancel_request` | What became of a request; take your own back |
+| `c64_find_games` | Games by a sentence ("two player games from 1986") |
+| `c64_compatibility` / `c64_check_start` / `c64_known_fixes` | What is known about a game file, a check that starts nothing, fixes that worked here |
+| `c64_controls` | Port, players and keys, with where that comes from |
+| `c64_list_saves` / `c64_preview_save_restore` | Saves, and what a restore would do; restoring stays with a person |
+| `c64_cancel_start` | Stop a start that is still running |
 
 There is no tool that approves. Approving needs a console password and a signed-in browser. A request expires after 10 minutes.
 

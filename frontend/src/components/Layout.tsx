@@ -1,3 +1,4 @@
+import { APP_NAME } from '../edition'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { api } from '../services/api'
@@ -5,11 +6,14 @@ import { useGamepad } from '../hooks/useGamepad'
 import { useLive } from '../hooks/useLive'
 import { input } from '../controllers/inputQueue'
 import { useToast } from './Toasts'
+import { SettingsBanner } from './CompatCard'
 import { Dot } from './common'
 import { ShareButton } from './ShareAccess'
 import { ProfileSwitcher } from './ProfileSwitcher'
 import { newsSeenAt } from '../pages/NewsPage'
+import { CommandPalette } from './CommandPalette'
 import { SideNav } from './SideNav'
+import { WaitingNotice } from './WaitingNotice'
 import { PasswordNudge } from './PasswordNudge'
 import { Tour } from './Tour'
 
@@ -88,7 +92,7 @@ export function Layout() {
         <div className="brand">
           <div className="brand-stripes"><i /><i /><i /><i /></div>
           <div>
-            <div className="brand-name">RetroPilot AI</div>
+            <div className="brand-name">{APP_NAME}</div>
             <div className="brand-sub">for C64 Ultimate</div>
           </div>
         </div>
@@ -118,6 +122,9 @@ export function Layout() {
             {socket !== 'open' && <span className="badge badge-unknown" title="Live updates">live: {socket}</span>}
           </div>
           <div className="topbar-actions">
+          <WaitingNotice />
+          <button className="btn btn-ghost btn-sm" onClick={() => window.dispatchEvent(new Event('open-palette'))} title="Go to a page, find a game or do something (Ctrl+K)">
+            Go to<kbd className="hide-sm">Ctrl K</kbd></button>
           <a className="btn btn-ghost btn-sm hide-sm" href="/tv" title="📺 TV / couch mode: full screen, gamepad or remote">📺 TV</a>
           <ProfileSwitcher />
           <ShareButton />
@@ -128,9 +135,11 @@ export function Layout() {
         </header>
         <main className="content">
           <PasswordNudge />
+          <SettingsBanner />
           <Outlet />
         </main>
         <Tour />
+        <CommandPalette canInput={canInput} />
       </div>
     </div>
   )

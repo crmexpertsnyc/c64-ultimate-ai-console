@@ -8,7 +8,7 @@ from pydantic import BaseModel
 from app.container import Container
 from app.services.scheduler import CHOICES
 
-from .deps import get_container
+from .deps import get_container, get_source
 
 router = APIRouter(tags=["updates"])
 
@@ -27,6 +27,28 @@ class JobBody(BaseModel):
 @router.get("/api/backups", summary="💾 Backups: folder, how many are kept, the backups there")
 async def backups(c: Container = Depends(get_container)):
     return c.backup.status()
+
+
+@router.post("/api/backups/{name}/check", summary="Read a backup again and compare every file")
+def check_backup(name: str, c: Container = Depends(get_container)):
+    try:
+        return c.backup.check(name)
+    except LookupError as exc:
+        raise HTTPException(404, str(exc)) from exc
+
+
+@router.post("/api/backups/{name}/restore", summary="Unpack a backup into a new folder; the data in use stays")
+def restore_backup(name: str, request: Request, c: Container = Depends(get_container), source: str = Depends(get_source)):
+    from app.api.bbs_api import is_admin
+    from app.services.backup import BackupError
+    if source == "mcp" or not is_admin(request.scope, c):
+        raise HTTPException(403, "Unpacking a backup needs this computer or the console password.")
+    try:
+        return c.backup.restore(name)
+    except LookupError as exc:
+        raise HTTPException(404, str(exc)) from exc
+    except (BackupError, OSError) as exc:
+        raise HTTPException(409, str(exc)) from exc
 
 
 @router.post("/api/backups", summary="💾 Back up now (queued on the scheduler)")

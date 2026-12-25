@@ -2,13 +2,18 @@
 
 from __future__ import annotations
 
+import asyncio
 from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
+from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
 from app import auth
 from app.container import Container
+from app.library.formats import fits_table
+from app.services.ask import AskError
+from app.services.nfc import CardsDamaged
 from app.services.storage import StorageError
 
 from .deps import get_container, get_source
@@ -251,6 +256,15 @@ async def play_location(location_id: int, c: Container = Depends(get_container),
     return await c.platform.launch_cartridge(location_id, source)
 
 
+@router.post("/api/locations/{location_id}/restore", summary="Add a missing library file back from a known copy")
+async def restore_location(location_id: int, c: Container = Depends(get_container), _: str = Depends(by_person)):
+    from app.services.imports import ImportError_
+    try:
+        return {"gameId": await c.platform.restore(location_id)}
+    except ImportError_ as exc:
+        raise HTTPException(400, str(exc)) from exc
+
+
 @router.post("/api/disks/plan", summary="Check a new blank disk; changes nothing")
 async def plan_disk(body: DiskBody, c: Container = Depends(get_container)):
     return await c.platform.plan_disk(volume_id=body.volumeId, folder=body.folder, name=body.name, fmt=body.format,
@@ -302,6 +316,33 @@ async def remove_rule(rule_id: int, c: Container = Depends(get_container), _: st
 class ProjectBody(BaseModel):
     name: str | None = Field(None, max_length=60)
     source: str | None = Field(None, max_length=200_000)
+    language: Literal["basic-v2", "asm6502"] = "basic-v2"
+    blocks: list[dict[str, Any]] | None = Field(None, max_length=50)
+    seen: str | None = Field(None, max_length=40)
+
+
+class RenumberBody(BaseModel):
+    source: str = Field(..., max_length=200_000)
+    start: int = 10
+    step: int = 10
+
+
+class DrawBody(BaseModel):
+    kind: Literal["sprite", "characters", "screen"]
+    data: dict[str, Any]
+    line: int = Field(1000, ge=0, le=63999)
+
+
+class TryBody(BaseModel):
+    source: str = Field(..., max_length=200_000)
+    language: Literal["basic-v2", "asm6502"] = "basic-v2"
+    inputs: list[str] = Field(default_factory=list, max_length=50)
+
+
+class AssistBody(BaseModel):
+    source: str = Field(..., max_length=200_000)
+    language: Literal["basic-v2", "asm6502"] = "basic-v2"
+    question: str = Field(..., min_length=1, max_length=500)
 
 
 @router.get("/api/projects", summary="AI Studio: BASIC projects on this PC")
@@ -311,12 +352,45 @@ async def projects(c: Container = Depends(get_container)):
 
 @router.post("/api/projects")
 async def create_project(body: ProjectBody, c: Container = Depends(get_container)):
-    return c.studio.create(body.name or "New project", body.source)
+    return c.studio.create(body.name or "New project", body.source, body.language)
 
 
 @router.post("/api/projects/check", summary="Check BASIC text without saving it")
 async def check_source(body: ProjectBody, c: Container = Depends(get_container)):
-    return {"check": c.studio.check(body.source or "")}
+    return c.studio.details(body.source or "", body.language, body.blocks or [])
+
+
+@router.post("/api/projects/renumber", summary="New line numbers, also behind GOTO, GOSUB and THEN (nothing is saved)")
+async def renumber(body: RenumberBody, c: Container = Depends(get_container)):
+    return c.studio.renumber(body.source, body.start, body.step)
+
+
+@router.post("/api/projects/draw", summary="A sprite, characters or a screen as BASIC lines (nothing is saved)")
+async def draw(body: DrawBody, c: Container = Depends(get_container)):
+    return c.studio.draw(body.kind, body.data, body.line)
+
+
+@router.post("/api/projects/try", summary="Quick test on this PC with a step limit; the C64 is not used")
+async def try_project(body: TryBody, c: Container = Depends(get_container)):
+    return await asyncio.to_thread(c.studio.try_out, body.source, body.language, body.inputs)
+
+
+@router.post("/api/projects/assist", summary="Ask the AI about a program (sends its text; never runs or saves anything)")
+async def assist(body: AssistBody, c: Container = Depends(get_container), _: str = Depends(by_person)):
+    try:
+        return await c.studio.assist(body.source, body.language, body.question)
+    except AskError as exc:
+        raise HTTPException(409, str(exc)) from exc
+
+
+@router.post("/api/projects/import-file", summary="A .prg, .p00, .bas or .asm file as a new project (raw body)")
+async def import_program(request: Request, name: str, c: Container = Depends(get_container)):
+    data = bytearray()
+    async for chunk in request.stream():
+        data += chunk
+        if len(data) > 400_000:
+            raise HTTPException(413, "That file is too large to be a program.")
+    return c.studio.import_file(name, bytes(data))
 
 
 @router.post("/api/projects/import")
@@ -331,7 +405,7 @@ async def project(pid: str, c: Container = Depends(get_container)):
 
 @router.put("/api/projects/{pid}")
 async def save_project(pid: str, body: ProjectBody, c: Container = Depends(get_container)):
-    return c.studio.save(pid, body.name, body.source)
+    return c.studio.save(pid, body.name, body.source, body.blocks, body.seen)
 
 
 @router.get("/api/projects/{pid}/versions/{index}")
@@ -388,7 +462,12 @@ async def approve(rid: str, request: Request, c: Container = Depends(get_contain
 
 @router.post("/api/agent/requests/{rid}/decline")
 async def decline(rid: str, c: Container = Depends(get_container)):
-    return c.agent_requests.decline(rid)
+    return await c.agent_requests.decline(rid)
+
+
+@router.delete("/api/agent/requests/{rid}", summary="Take a request back (by whoever asked)")
+async def withdraw(rid: str, c: Container = Depends(get_container)):
+    return await c.agent_requests.decline(rid, withdraw=True)
 
 
 # --------------------------------------------------------------------- NFC
@@ -399,7 +478,66 @@ class CardBody(BaseModel):
 
 @router.get("/api/nfc/cards", summary="Cards for a TeensyROM's NFC reader")
 async def cards(c: Container = Depends(get_container)):
-    return {"cards": c.nfc.list()}
+    try:
+        return {"cards": c.nfc.list(), "damaged": None}
+    except CardsDamaged as exc:
+        return {"cards": [], "damaged": str(exc)}
+
+
+@router.post("/api/nfc/cards/start-new", summary="Set a damaged list of cards aside and start a new one")
+async def new_cards(c: Container = Depends(get_container), _: str = Depends(by_person)):
+    return {"kept": c.nfc.start_new()}
+
+
+class ReadBody(BaseModel):
+    text: str = Field(..., max_length=1000)
+    how: Literal["teensyrom", "c64u"] | None = None
+
+
+@router.post("/api/nfc/scan", summary="What the text read from a card means here (starts nothing)")
+async def scan_card(body: ReadBody, c: Container = Depends(get_container)):
+    return c.nfc.scan(body.text)
+
+
+@router.post("/api/nfc/tap", summary="Start the game of a known card; an unknown card starts nothing")
+async def tap_card(body: ReadBody, c: Container = Depends(get_container), source: str = Depends(by_person)):
+    return await c.nfc.tap(body.text, body.how, source)
+
+
+class CardChange(BaseModel):
+    label: str | None = Field(None, max_length=60)
+    locationId: int | None = None
+    collectionId: int | None = None
+
+
+@router.patch("/api/nfc/cards/{card_id}", summary="Rename a card, point it at another file, or link it to your collection")
+async def change_card(card_id: int, body: CardChange, c: Container = Depends(get_container), _: str = Depends(by_person)):
+    return c.nfc.change(card_id, label=body.label, location_id=body.locationId, collection_id=body.collectionId)
+
+
+@router.post("/api/nfc/cards/{card_id}/check", summary="Compare what was read from a card with what belongs on it")
+async def check_card(card_id: int, body: ReadBody, c: Container = Depends(get_container), _: str = Depends(by_person)):
+    return c.nfc.check(card_id, body.text)
+
+
+@router.put("/api/nfc/cards/{card_id}/picture", summary="Your own picture for a card (raw body; empty removes it)")
+async def card_picture(card_id: int, request: Request, c: Container = Depends(get_container), _: str = Depends(by_person)):
+    data = bytearray()
+    async for part in request.stream():
+        data += part
+        if len(data) > 15_000_000:
+            raise HTTPException(413, "This picture is too big (15 MB at most).")
+    return c.nfc.set_picture(card_id, bytes(data))
+
+
+@router.get("/api/nfc/cards/{card_id}/picture", include_in_schema=False)
+async def get_card_picture(card_id: int, c: Container = Depends(get_container)):
+    return FileResponse(c.nfc.picture(card_id), media_type="image/jpeg", headers={"Cache-Control": "no-cache"})
+
+
+@router.get("/api/formats", summary="Which file types run where: C64 Ultimate, TeensyROM, browser")
+async def formats():
+    return {"formats": fits_table()}
 
 
 @router.post("/api/nfc/cards")
