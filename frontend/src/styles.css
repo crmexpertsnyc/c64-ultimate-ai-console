@@ -276,6 +276,7 @@ pre.c64-dir { background: #40318d; color: #a59ff0; border-color: #6c5eb5; white-
 /* ---------- controller ---------- */
 .joystick { display: grid; gap: 1rem; }
 .joy-top { display: flex; justify-content: space-between; align-items: center; gap: .75rem; flex-wrap: wrap; }
+.joy-other { justify-self: start; }
 .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
 .seg-btn { background: var(--bg-2); color: var(--muted); border: 0; padding: .45rem .9rem; font: inherit; font-weight: 600; cursor: pointer; }
 .seg-btn.on { background: var(--accent-2); color: #fff; }
