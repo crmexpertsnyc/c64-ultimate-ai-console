@@ -7,12 +7,14 @@ delete, move or rename. ``clean_path`` is the only way in for a path, and writes
 from __future__ import annotations
 
 import asyncio
+import contextvars
 import ftplib
 import io
 import os
 import re
 import unicodedata
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -28,6 +30,26 @@ TEENSY_FOLDER = "C64Console"            # the only place on a cartridge the cons
 
 class StorageError(Exception):
     """A problem in words the user can act on."""
+
+
+class NeedsReset(StorageError):
+    """Nothing was read: it could have reset the C64, and nobody agreed to that."""
+
+    def __init__(self) -> None:
+        super().__init__("Reading a TeensyROM can reset the C64 and stop what is running. A person has to agree to that first.")
+
+
+_reset_ok: contextvars.ContextVar[bool] = contextvars.ContextVar("reset_ok", default=False)
+
+
+@contextmanager
+def may_reset(agreed: bool) -> Iterator[None]:
+    """For the reads inside: a person agreed that the C64 may be reset. Without it a cartridge refuses to be read."""
+    token = _reset_ok.set(agreed)
+    try:
+        yield
+    finally:
+        _reset_ok.reset(token)
 
 
 @dataclass
@@ -96,7 +118,7 @@ def folders_on(root: str, folders: list[str]) -> list[str]:
 class Volume:
     """One storage device. ``root`` identifies it at its provider."""
     kind = ""
-    interrupts = False                  # writing can disturb the program that is running
+    interrupts = False                  # reading or writing can stop the program that is running
     device_names = True
 
     def __init__(self, root: str, label: str):
@@ -364,6 +386,9 @@ class SimVolume(Volume):
 
 
 class TeensyVolume(Volume):
+    """The TeensyROM service resets a C64 that runs a program before it lists a folder or reads a file, and it can't be asked
+    whether one runs (CommunicationPortBehavior.cs at revision 2f103dd). So every read needs ``may_reset``. Folders that the
+    service read before come from its memory: changes made on the card since then don't show until it indexes them again."""
     kind, interrupts = "teensyrom", True
 
     def __init__(self, api: TeensyRom, device: str, storage: str, name: str):
@@ -384,12 +409,19 @@ class TeensyVolume(Volume):
                 raise FileNotFoundError(str(exc)) from exc
             raise StorageError(str(exc)) from exc
 
+    @staticmethod
+    def _agreed() -> None:
+        if not _reset_ok.get():
+            raise NeedsReset
+
     async def list(self, path: str) -> list[Entry]:
+        self._agreed()
         item = await self._run(self.api.directory(self.device, self.root, "/" + clean_path(path, device=True)))
         return [Entry(str(d.get("name")), 0, True) for d in item.get("directories") or [] if d.get("name")] + \
             [Entry(str(f.get("name")), int(f.get("size") or 0)) for f in item.get("files") or [] if f.get("name")]
 
     async def read(self, path: str) -> bytes:
+        self._agreed()
         return await self._run(self.api.read(self.device, self.root, "/" + clean_path(path, device=True)))
 
     async def write(self, path: str, data: bytes) -> None:

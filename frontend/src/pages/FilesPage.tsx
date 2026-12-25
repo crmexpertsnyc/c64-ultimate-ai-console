@@ -7,7 +7,7 @@ import { NfcCards } from '../components/NfcCards'
 import { useToast } from '../components/Toasts'
 import { useVisiblePoll } from '../hooks/useVisiblePoll'
 import { api, errorMessage, post, request } from '../services/api'
-import { platformApi } from '../services/platformApi'
+import { needsReset, platformApi } from '../services/platformApi'
 import type { AgentRequest, CopyBody, Duplicates, Entry, FormatRow, Machines, SyncBody, SyncRule, Transfer, Volume } from '../services/platformApi'
 import type { Game } from '../shared/types'
 import './platform.css'
@@ -29,6 +29,8 @@ function Pane({ volumes, value, onPick, path, setPath, selected, setSelected, wi
   const [sort, setSort] = useState<Sort>('name')
   const [problem, setProblem] = useState<string | null>(null)
   const [over, setOver] = useState(false)
+  const [ask, setAsk] = useState(false)       // a TeensyROM: reading it can reset the C64
+  const [okay, setOkay] = useState(false)
   const library = value === LIBRARY
   const vol = volumes.find((v) => String(v.id) === value)
   useEffect(() => {
@@ -40,16 +42,22 @@ function Pane({ volumes, value, onPick, path, setPath, selected, setSelected, wi
     }
     if (!value) return
     setEntries(null)
-    platformApi.browse(Number(value), path).then((r) => live && setEntries(r.entries)).catch((e) => live && (setProblem(errorMessage(e)), setEntries([])))
+    setAsk(false)
+    platformApi.browse(Number(value), path, okay).then((r) => live && setEntries(r.entries)).catch((e) => {
+      if (!live) return
+      if (needsReset(e)) setAsk(true)
+      else setProblem(errorMessage(e))
+      setEntries([])
+    })
     return () => { live = false }
-  }, [value, path, library, q, stamp])
+  }, [value, path, library, q, stamp, okay])
   const shown = useMemo(() => (entries ?? []).filter((e) => e.name.toLowerCase().includes(q.toLowerCase()))
     .sort((a, b) => Number(b.folder) - Number(a.folder) || (sort === 'size' ? b.size - a.size : a.name.localeCompare(b.name))), [entries, q, sort])
   const toggle = (id: string) => setSelected(selected.includes(id) ? selected.filter((x) => x !== id) : [...selected, id])
   const join = (n: string) => (path ? `${path}/${n}` : n)
   const crumbs = path ? path.split('/') : []
   const addToLibrary = async (n: string) => {
-    try { const r = await platformApi.importFile(vol!.id, join(n)); toast('Added to your library', 'ok'); onOpenGame(r.gameId) } catch (e) { toast(errorMessage(e), 'error') }
+    try { const r = await platformApi.importFile(vol!.id, join(n), okay); toast('Added to your library', 'ok'); onOpenGame(r.gameId) } catch (e) { toast(errorMessage(e), 'error') }
   }
   const newFolder = async () => {
     const name = window.prompt('Name of the new folder')
@@ -59,7 +67,7 @@ function Pane({ volumes, value, onPick, path, setPath, selected, setSelected, wi
   return (
     <div>
       <div className="pane-top">
-        <select value={value} aria-label={withLibrary ? 'Copy from' : 'Copy to'} onChange={(e) => onPick(e.target.value)}>
+        <select value={value} aria-label={withLibrary ? 'Copy from' : 'Copy to'} onChange={(e) => { setOkay(false); onPick(e.target.value) }}>
           {withLibrary && <option value={LIBRARY}>My library</option>}
           {volumes.map((v) => <option key={v.id} value={v.id} disabled={!v.available}>{v.label}{v.available ? '' : ' (not connected)'}</option>)}
         </select>
@@ -73,6 +81,8 @@ function Pane({ volumes, value, onPick, path, setPath, selected, setSelected, wi
           {vol.writable && <button className="linklike" onClick={newFolder}>+ New folder</button>}
         </div>)}
       {problem && <div className="banner banner-warn small">{problem}</div>}
+      {ask && !library && <div className="banner banner-warn small">Reading a TeensyROM can reset the C64 and stop what is running. If you agree, that counts for every folder you open here until you pick other storage or leave this page.{' '}
+        <button className="btn btn-sm" onClick={() => setOkay(true)}>Read it now</button></div>}
       <ul className={`pane-list ${over ? 'drop' : ''}`} onDragOver={onDrop && ((e) => { e.preventDefault(); setOver(true) })}
         onDragLeave={() => setOver(false)} onDrop={onDrop && ((e) => { e.preventDefault(); setOver(false); onDrop() })}>
         {library ? (games === null ? <li><Spinner /></li> : games.map((g) => (
@@ -87,7 +97,7 @@ function Pane({ volumes, value, onPick, path, setPath, selected, setSelected, wi
               : !e.folder && /\.(prg|crt|d64|d71|d81|g64|t64|p00|sid)$/i.test(e.name) && <button className="linklike small" onClick={() => addToLibrary(e.name)}>Add to library</button>}
             {!e.folder && <span className="muted small">{formatBytes(e.size)}</span>}
           </li>))}
-        {((library && games?.length === 0) || (!library && entries && !shown.length)) && <li className="muted">Nothing here.</li>}
+        {((library && games?.length === 0) || (!library && entries && !ask && !shown.length)) && <li className="muted">Nothing here.</li>}
       </ul>
     </div>
   )

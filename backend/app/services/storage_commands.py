@@ -10,7 +10,7 @@ from sqlalchemy import select
 
 from app.models.db import Game
 
-from .storage import StorageError
+from .storage import NeedsReset, StorageError
 
 NUMBERS = {"one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6}
 ONLY = re.compile(r"(?i)(?:which|what|show|list)\b.*\bgames?\b.*\bonly on (?:my |the )?(cartridge|teensyrom|ultimate|c64|usb)\b")
@@ -107,20 +107,24 @@ class StorageCommands:
 
     async def _favorites(self) -> dict[str, Any]:
         await self.c.platform.refresh()
-        out = []
+        out, notes = [], []
         with self.c.sf() as s:
             if not s.scalar(select(Game.id).where(Game.favorite.is_(True)).limit(1)):
                 return {"ok": True, "message": "You have no favorites yet."}
         for v in (await self.c.platform.machines())["volumes"]:
             if v["available"] and v["kind"] != "local" and v["folders"]:
-                p = await self.c.platform.sync_plan(v["id"], v["folders"][0], "favorites")
+                try:
+                    p = await self.c.platform.sync_plan(v["id"], v["folders"][0], "favorites")
+                except NeedsReset:
+                    notes.append(f"{v['label']}: not looked at, because reading it can reset the C64. Use the Files page.")
+                    continue
                 skipped = sum(i["state"] in ("unsupported", "conflict") for i in p["items"])
                 out.append({"volume": v["label"], "files": p["files"], "bytes": p["bytes"], "already": p["already"],
                             "skipped": skipped, "blocked": p["blocked"]})
-        if not out:
+        if not out and not notes:
             return {"ok": True, "message": "No storage on the C64 or a cartridge is connected."}
-        text = " ".join(f"{o['volume']}: {o['files']} to copy, {o['already']} already there, {o['skipped']} can't be copied."
-                        for o in out)
+        text = " ".join([f"{o['volume']}: {o['files']} to copy, {o['already']} already there, {o['skipped']} can't be copied."
+                         for o in out] + notes)
         return {"ok": True, "message": text + " Nothing was copied.", "data": {"plans": out}}
 
     async def _load(self, name: str, source: str, confirm: bool) -> dict[str, Any]:

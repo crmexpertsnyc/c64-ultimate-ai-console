@@ -2,7 +2,7 @@
 
 One place per kind of storage, worked out from the library's files and the copies the console knows (``MediaLocation``).
 What was already on a stick
-counts once the stick has been listed (``services/stick.py``); ``match`` says how sure that is. Reads the database only.
+or cartridge counts once it has been listed (``services/stick.py``); ``match`` says how sure that is. Reads the database only.
 """
 
 from __future__ import annotations
@@ -35,9 +35,11 @@ def _copy_on(kinds: tuple[str, ...] | None):  # noqa: ANN202
     if kinds:
         q = q.join(MachineInterface, MachineInterface.id == StorageVolume.interface_id).where(MachineInterface.kind.in_(kinds))
     known = q.where(MediaLocation.game_id == Game.id, MediaLocation.role == "copy").correlate(Game).exists()
-    if kinds and "ultimate" not in kinds:
-        return known
-    return or_(known, exists().where(StickTitle.game_id == Game.id, StickTitle.match.in_(LISTED)))
+    q = select(StickTitle.id)
+    if kinds:
+        q = q.join(StorageVolume, StorageVolume.id == StickTitle.volume_id).join(
+            MachineInterface, MachineInterface.id == StorageVolume.interface_id).where(MachineInterface.kind.in_(kinds))
+    return or_(known, q.where(StickTitle.game_id == Game.id, StickTitle.match.in_(LISTED)).correlate(Game).exists())
 
 
 def condition(place: PlaceFilter):  # noqa: ANN201
@@ -67,11 +69,14 @@ def places(s: Session, games: list[Game], online: bool) -> dict[int, list[dict[s
             .where(MediaLocation.game_id.in_(ids), MediaLocation.role == "copy")):
         if place := PLACE_OF.get(kind):
             copies[game_id, place].append((media_id, available and (online or place != "c64")))
-    listed: dict[int, list[tuple[str, bool]]] = defaultdict(list)
-    for game_id, match, available in s.execute(select(StickTitle.game_id, StickTitle.match, StorageVolume.available).join(
-            StorageVolume, StorageVolume.id == StickTitle.volume_id).where(
-            StickTitle.game_id.in_(ids), StickTitle.match.in_(LISTED))):
-        listed[game_id].append((match, available and online))
+    listed: dict[tuple[int, str], list[tuple[str, bool]]] = defaultdict(list)
+    for game_id, match, available, kind in s.execute(
+            select(StickTitle.game_id, StickTitle.match, StorageVolume.available, MachineInterface.kind)
+            .join(StorageVolume, StorageVolume.id == StickTitle.volume_id)
+            .join(MachineInterface, MachineInterface.id == StorageVolume.interface_id)
+            .where(StickTitle.game_id.in_(ids), StickTitle.match.in_(LISTED))):
+        if place := PLACE_OF.get(kind):
+            listed[game_id, place].append((match, available and (online or place != "c64")))
     out: dict[int, list[dict[str, Any]]] = {}
     for g in games:
         total = len(g.media)
@@ -79,7 +84,7 @@ def places(s: Session, games: list[Game], online: bool) -> dict[int, list[dict[s
         mine = [{"place": "app", "connected": True, "files": here, "of": total}] if here else []
         for place in KINDS:
             if not (found := copies.get((g.id, place))):
-                if place == "c64" and (seen := listed.get(g.id)):
+                if seen := listed.get((g.id, place)):
                     mine.append({"place": place, "connected": any(ok for _, ok in seen), "files": None, "of": total,
                                  "match": "likely" if any(m == "likely" for m, _ in seen) else "version"})
                 continue

@@ -5,6 +5,7 @@ import { platformApi } from '../services/platformApi'
 import type { DrivePlan, Location, Volume } from '../services/platformApi'
 import { stick } from '../services/stick'
 import type { StickTitle } from '../services/stick'
+import { matchText } from '../services/places'
 import type { PlaceName } from '../services/places'
 import type { Game } from '../shared/types'
 import { api } from '../services/api'
@@ -70,7 +71,8 @@ export function GameCopies({ game, onChange }: { game: Game; onChange?: () => vo
               {!l.available ? 'Not connected' : compared(l)}</span>
             {l.available && l.role === 'copy' && l.mediaId !== null && gone.has(l.mediaId) && (
               <button className="btn btn-sm btn-primary" title="Reads this copy and compares it. Nothing changes where the copy is."
-                onClick={() => act('Back in your app', () => platformApi.restore(l.id))}>Add back to my app</button>)}
+                onClick={() => (l.kind !== 'teensyrom' || window.confirm('Reading a TeensyROM can reset the C64 and stop what is running. Read this copy now?'))
+                  && act('Back in your app', () => platformApi.restore(l.id, l.kind === 'teensyrom'))}>Add back to my app</button>)}
             {l.available && l.kind === 'teensyrom' && l.role === 'copy' && (<>
               <button className="btn btn-sm" onClick={() => act('Started from the cartridge', () => platformApi.playCartridge(l.id))}>Start from cartridge</button>
               <button className="btn btn-sm" title="Makes the text for an NFC card. The cards are on the Files page."
@@ -80,12 +82,12 @@ export function GameCopies({ game, onChange }: { game: Game; onChange?: () => vo
                 onClick={() => act(`In drive ${d.toUpperCase()}`, () => platformApi.mount(l.id, d))}>Insert in {d.toUpperCase()}</button>))}
           </li>))}
           {seen.map((t) => (
-            <li key={`s${t.id}`}><PlaceLabel place="c64" away={!t.connected} text={t.match === 'likely' ? 'Probably on my C64' : 'Other version on my C64'} />
+            <li key={`s${t.id}`}><PlaceLabel place={t.place} away={!t.connected} text={matchText(t.place, t.match === 'likely' ? 'likely' : 'version')} />
               <span className="path" title={t.files.join('\n')}>{t.files.join(', ')}</span>
               <span className="muted small">{t.volume}</span>
               <span className="badge badge-unknown">{t.match === 'likely' ? 'Not compared' : 'Same title, other file'}</span></li>))}
         </ul>
-        {seen.some((t) => t.match === 'likely') && <p className="muted small"><Link to="/stick">Compare it on the C64's stick page</Link> to be sure.</p>}
+        {seen.some((t) => t.match === 'likely') && <p className="muted small"><Link to="/stick">Compare it on the list of that storage</Link> to be sure.</p>}
       {plan && (plan.disks > 1 || plan.choices.some((c) => c.kind === 'save')) && (
         <div className="row-actions">
           <label>Drive B <select value={plan.driveB ? `${plan.driveB.kind}:${plan.driveB.id}` : ''} onChange={(e) => {

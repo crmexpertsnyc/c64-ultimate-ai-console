@@ -6,7 +6,7 @@ from helpers import make_d64, make_sid, make_t64
 from app.library.media import DiskImage, sid_header, t64_extract_prg
 from app.library.repository import LibraryRepository
 from app.library.scanner import parse_filename, scan_root
-from app.models.db import init_db
+from app.models.db import Game, init_db
 
 
 @pytest.mark.parametrize("name,title,disk,year,publisher", [
@@ -126,3 +126,27 @@ def test_extract_playable_is_safe(tmp_path):
     assert sorted(out) == ["Game Disk 1.d64", "Game Disk 2.d64", "evil.prg"]
     assert all((tmp_path / n).parent == tmp_path for n in out)  # flattened, nothing outside the folder
     assert not (tmp_path.parent / "evil.prg").exists()
+
+
+@pytest.mark.parametrize(("name", "disk", "tags"), [
+    ("Quest [NTSC] [Side 3] [Maker] [XYZ].d64", 3, ["NTSC", "Maker", "XYZ"]),
+    ("Quest [Side B].d64", 2, []),
+    ("Quest [Disk 2 of 2] [cr ABC].d64", 2, ["cr ABC"]),
+    ("Quest [Disk 2 Side A].d64", 3, []),
+    ("Quest [Sidewinder] [Disk Magazine].d64", 1, ["Sidewinder", "Disk Magazine"]),      # tags, not disks
+])
+def test_disk_in_square_brackets(name, disk, tags):
+    p = parse_filename(name)
+    assert (p.title, p.disk_number, p.tags) == ("Quest", disk, tags)
+
+
+def test_sides_in_square_brackets_are_one_game(tmp_path):
+    root = tmp_path / "quest"
+    root.mkdir()
+    for n in range(1, 5):
+        (root / f"Quest [NTSC] [Side {n}] [Maker] [XYZ].d64").write_bytes(make_d64(f"SIDE{n}"))
+    with init_db(f"sqlite:///{tmp_path / 'db.sqlite'}")() as s:
+        result = scan_root(s, str(root))
+        assert (result.games_created, result.media_added) == (1, 4)
+        game = s.query(Game).one()
+        assert sorted(m.disk_number for m in game.media) == [1, 2, 3, 4] and game.num_disks == 4

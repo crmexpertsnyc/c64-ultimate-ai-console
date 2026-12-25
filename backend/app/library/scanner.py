@@ -58,6 +58,9 @@ _YEAR_RE = re.compile(r"\((19[7-9]\d|20[0-2]\d)\)")
 _PAREN_RE = re.compile(r"\(([^()]*)\)")
 _ROMAN = {"ii", "iii", "iv", "vi", "vii", "viii", "ix"}      # "BOULDER DASH II"
 _BRACKET_RE = re.compile(r"\[[^\]]*\]")
+# "[Side 2]", "[Disk 1 of 2]", "[Disk 2 Side B]": other brackets hold tags, these say which disk it is
+_BRACKET_DISK = re.compile(r"\[\s*((?:(?:disk|disc|side)[\s_\-]*(?:\d{1,2}|[a-h])"
+                           r"(?:\s*(?:of|/)\s*\d{1,2})?[\s_\-,]*){1,2})\]", re.I)
 
 
 @dataclass
@@ -81,7 +84,7 @@ def normalize_key(title: str) -> str:
 
 
 def parse_filename(filename: str) -> ParsedName:
-    stem = Path(filename).stem
+    stem = _BRACKET_DISK.sub(r"(\1)", Path(filename).stem)
     tags = [b.strip("[] ") for b in _BRACKET_RE.findall(stem)]
     stem = _BRACKET_RE.sub(" ", stem)
     year = None

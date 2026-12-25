@@ -11,6 +11,7 @@ const SETTINGS: Item = { to: '/settings', label: 'Settings', icon: '⚙' }
 const GROUPS: Group[] = [
   { id: 'play', label: 'Play', icon: '🎮', items: [
     { to: '/library', label: 'Library', icon: '▤', hint: 'Your games', also: ['/games'] },
+    { to: '/on-this-pc', label: 'Games on this PC', icon: '🔎', hint: 'Find folders with C64 games and add the ones you want' },
     { to: '/tidy', label: 'Tidy my games', icon: '🧹', hint: 'See what is in your folders: copies, versions, gaps' },
     { to: '/catalog', label: 'Find games', icon: '⌕', hint: 'The online catalog', also: ['/assembly64'] },
     { to: '/downloads', label: 'Auto downloads', icon: '⤓', hint: 'Wish list and rules: new games come to your library by themselves' },
@@ -24,7 +25,7 @@ const GROUPS: Group[] = [
     { to: '/controller', label: 'Controller', icon: '✥', needsInput: true },
     { to: '/jukebox', label: 'Jukebox', icon: '🎵', hint: 'SID music on the real chip' },
     { to: '/menu', label: 'Ultimate Menu', icon: '☰', hint: "The C64 Ultimate's own menu" },
-    { to: '/stick', label: 'On my C64', icon: '💾', hint: "See what is on the USB stick in your C64, and which of it is in your app" },
+    { to: '/stick', label: 'On my C64', icon: '💾', hint: "See what is on the USB stick in your C64 or on your TeensyROM, and which of it is in your app" },
     { to: '/files', label: 'Files', icon: '🗂', hint: 'Copy games to the C64, blank disks, transfers' },
     { to: '/devices', label: 'Devices', icon: '🖧', hint: 'Machines, drives, capabilities, hardware settings' },
     { to: '/troubleshooting', label: 'Troubleshooting', icon: '🩺' },

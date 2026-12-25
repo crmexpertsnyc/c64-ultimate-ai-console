@@ -5,7 +5,7 @@ import { VaultSettings } from '../components/VaultSettings'
 import { BackupsCard } from '../components/BackupsCard'
 import { UpdatesPanel } from '../components/UpdatesPanel'
 import { FirmwareNotice } from '../components/FirmwareNotice'
-import { useLocation, useNavigate } from 'react-router-dom'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { CapabilityTable } from '../components/CapabilityTable'
 import { Card, Spinner } from '../components/common'
 import { FolderPicker } from '../components/FolderPicker'
@@ -258,6 +258,7 @@ export function SettingsPage() {
           <p className="small">Last scan: {scan.results.map((r: any) => `${r.root}: ${r.files_found} files, ${r.games_created} new titles, ${r.missing} missing${r.moved ? `, ${r.moved} renamed or moved` : ''}${Object.keys(r.unsupported ?? {}).length ? `, not usable: ${Object.entries(r.unsupported).map(([k, n]) => `${n} ${k}`).join(', ')}` : ''}`).join(' · ')}</p>
         )}
         <ArchivesNote running={scan?.running} />
+        <p className="small"><Link to="/on-this-pc">Find folders with C64 games on this PC</Link></p>
         <FolderPicker onPick={addPath} />
       </Card>
 

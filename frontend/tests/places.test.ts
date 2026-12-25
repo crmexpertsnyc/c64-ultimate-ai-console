@@ -10,6 +10,8 @@ test('a label says when only a part is there and when the place is away', () => 
   assert.equal(placeText({ place: 'c64', connected: true, files: null, of: 1, match: 'likely' }), 'Probably on my C64')
   assert.equal(placeText({ place: 'c64', connected: false, files: null, of: 1, match: 'version' }), 'Other version on my C64 · not connected')
   assert.equal(placeText({ place: 'teensyrom', connected: true, files: null, of: 2 }), 'On my TeensyROM')
+  assert.equal(placeText({ place: 'teensyrom', connected: true, files: null, of: 1, match: 'likely' }), 'Probably on my TeensyROM')
+  assert.equal(placeText({ place: 'teensyrom', connected: true, files: null, of: 1, match: 'version' }), 'Other version on my TeensyROM')
 })
 
 test('filters without games stay out of the way, except the C64 and the one that is picked', () => {

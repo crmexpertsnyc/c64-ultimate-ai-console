@@ -1,4 +1,4 @@
-"""What is on the C64's own USB sticks and SD card. Everything here only reads the C64's storage."""
+"""What is on the C64's own USB sticks and SD card, and on a TeensyROM. Everything here only reads that storage."""
 
 from __future__ import annotations
 
@@ -17,6 +17,11 @@ router = APIRouter(tags=["stick"])
 
 class StickRead(BaseModel):
     volumeId: int
+    allowInterrupt: bool = False            # a person agreed that reading a TeensyROM can reset the C64
+
+
+class StickAdd(BaseModel):
+    allowInterrupt: bool = False
 
 
 class StickName(BaseModel):
@@ -34,7 +39,7 @@ async def stick(c: Container = Depends(get_container)):
 
 @router.post("/api/stick/read", summary="List the files on one storage (names, sizes and dates; changes nothing there)")
 async def stick_read(body: StickRead, c: Container = Depends(get_container), _: str = Depends(by_person)):
-    await c.stick.start("list", body.volumeId)
+    await c.stick.start("list", body.volumeId, allow_interrupt=body.allowInterrupt)
     return await c.stick.summary()
 
 
@@ -46,7 +51,7 @@ async def stick_name(volume_id: int, body: StickName, c: Container = Depends(get
 
 @router.post("/api/stick/compare", summary="Read the files that look like library files and compare them")
 async def stick_compare(body: StickCompare, c: Container = Depends(get_container), _: str = Depends(by_person)):
-    await c.stick.start("compare", body.volumeId, body.titleId)
+    await c.stick.start("compare", body.volumeId, body.titleId, body.allowInterrupt)
     return await c.stick.summary()
 
 
@@ -64,9 +69,10 @@ async def stick_titles(volumeId: int | None = None, gameId: int | None = None, q
 
 
 @router.post("/api/stick/titles/{title_id}/add", summary="Add a title from the C64's storage to the library")
-async def stick_add(title_id: int, c: Container = Depends(get_container), _: str = Depends(by_person)):
+async def stick_add(title_id: int, body: StickAdd | None = None, c: Container = Depends(get_container),
+                    _: str = Depends(by_person)):
     from app.services.imports import ImportError_
     try:
-        return {"gameId": await c.stick.add(title_id)}
+        return {"gameId": await c.stick.add(title_id, bool(body and body.allowInterrupt))}
     except ImportError_ as exc:
         raise HTTPException(400, str(exc)) from exc

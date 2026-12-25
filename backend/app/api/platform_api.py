@@ -29,6 +29,11 @@ def by_person(source: str = Depends(get_source)) -> str:
     return source
 
 
+def agreed(allow: bool, source: str) -> bool:
+    """Whether a person agreed that the C64 may be reset for this. An agent can't agree."""
+    return allow and by_person(source) != ""
+
+
 # ---------------------------------------------------------------- machines
 class NameBody(BaseModel):
     name: str = Field(..., min_length=1, max_length=60)
@@ -127,6 +132,10 @@ class FileRef(BaseModel):
     path: str = Field(..., max_length=900)
 
 
+class ImportBody(FileRef):
+    allowInterrupt: bool = False
+
+
 class CopyBody(BaseModel):
     volumeId: int
     folder: str = Field("C64Console", max_length=900)
@@ -141,8 +150,9 @@ class CopyBody(BaseModel):
 
 
 @router.get("/api/files", summary="A folder on one storage device")
-async def browse(volumeId: int, path: str = "", c: Container = Depends(get_container)):  # noqa: N803
-    return await c.platform.browse(volumeId, path)
+async def browse(volumeId: int, path: str = "", allowInterrupt: bool = False,  # noqa: N803
+                 c: Container = Depends(get_container), source: str = Depends(get_source)):
+    return await c.platform.browse(volumeId, path, agreed(allowInterrupt, source))
 
 
 @router.post("/api/files/folder", summary="Make a folder (only inside approved folders)")
@@ -152,17 +162,17 @@ async def make_folder(body: FolderBody, c: Container = Depends(get_container), _
 
 
 @router.post("/api/files/import", summary="Add a file from any storage to the library")
-async def import_file(body: FileRef, c: Container = Depends(get_container), _: str = Depends(by_person)):
+async def import_file(body: ImportBody, c: Container = Depends(get_container), _: str = Depends(by_person)):
     from app.services.imports import ImportError_
     try:
-        return {"gameId": await c.platform.import_to_library(body.volumeId, body.path)}
+        return {"gameId": await c.platform.import_to_library(body.volumeId, body.path, body.allowInterrupt)}
     except ImportError_ as exc:
         raise HTTPException(400, str(exc)) from exc
 
 
 @router.post("/api/transfers/plan", summary="What a copy would do; changes nothing")
-async def plan_copy(body: CopyBody, c: Container = Depends(get_container)):
-    return await c.platform.plan(body.volumeId, body.folder, **body.what())
+async def plan_copy(body: CopyBody, c: Container = Depends(get_container), source: str = Depends(get_source)):
+    return await c.platform.plan(body.volumeId, body.folder, allow_interrupt=agreed(body.allowInterrupt, source), **body.what())
 
 
 @router.post("/api/transfers", summary="Copy files; never replaces or deletes one")
@@ -194,6 +204,10 @@ async def retry_copy(job_id: int, c: Container = Depends(get_container), _: str 
 # --------------------------------------------------------- copies and disks
 class DriveBody(BaseModel):
     drive: Literal["a", "b"] = "a"
+
+
+class RestoreBody(BaseModel):
+    allowInterrupt: bool = False
 
 
 class DiskBody(BaseModel):
@@ -257,10 +271,11 @@ async def play_location(location_id: int, c: Container = Depends(get_container),
 
 
 @router.post("/api/locations/{location_id}/restore", summary="Add a missing library file back from a known copy")
-async def restore_location(location_id: int, c: Container = Depends(get_container), _: str = Depends(by_person)):
+async def restore_location(location_id: int, body: RestoreBody | None = None, c: Container = Depends(get_container),
+                           _: str = Depends(by_person)):
     from app.services.imports import ImportError_
     try:
-        return {"gameId": await c.platform.restore(location_id)}
+        return {"gameId": await c.platform.restore(location_id, bool(body and body.allowInterrupt))}
     except ImportError_ as exc:
         raise HTTPException(400, str(exc)) from exc
 
@@ -287,8 +302,9 @@ class SyncBody(BaseModel):
 
 
 @router.post("/api/sync/plan", summary="What a one-way sync would copy")
-async def sync_plan(body: SyncBody, c: Container = Depends(get_container)):
-    return await c.platform.sync_plan(body.volumeId, body.folder, body.selection)
+async def sync_plan(body: SyncBody, c: Container = Depends(get_container), source: str = Depends(get_source)):
+    return await c.platform.sync_plan(body.volumeId, body.folder, body.selection,
+                                      allow_interrupt=agreed(body.allowInterrupt, source))
 
 
 @router.post("/api/sync", summary="Copy what is missing; never deletes")

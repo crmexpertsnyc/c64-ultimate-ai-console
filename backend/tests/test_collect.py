@@ -378,7 +378,7 @@ async def test_an_automatic_copy_rule_leaves_downloads_out(app, shelf):
     wish(app, "Moss Garden")
     on(app)
     run(app)
-    app.box.platform.plan = lambda vid, folder, media_ids: _plan(media_ids)
+    app.box.platform.plan = lambda vid, folder, media_ids, **_: _plan(media_ids)
     assert (await app.box.platform.sync_plan(1, "x", "all", automatic=True))["mediaIds"] == []
     assert len((await app.box.platform.sync_plan(1, "x", "all"))["mediaIds"]) == 1
 
