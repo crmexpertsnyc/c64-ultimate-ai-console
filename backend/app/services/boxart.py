@@ -1,8 +1,8 @@
 """Box art from the libretro thumbnails collection (as used by RetroArch).
 
-https://thumbnails.libretro.com/Commodore%20-%2064/ has three folders of PNGs named after the game
-(No-Intro style, e.g. "Last Ninja, The (Europe).png"):
-    Named_Boxarts – box scans, Named_Titles – title screens, Named_Snaps – in-game shots.
+Its public GitHub repository has folders of PNGs named after the game (No-Intro style, e.g.
+"Last Ninja, The (Europe).png"): Named_Boxarts – box scans, Named_Titles – title screens.
+(thumbnails.libretro.com, used before, no longer lists or serves them.)
 The folder listings are cached for a week; matched images are downloaded once into DATA_DIR/art.
 Images remain the property of their publishers; they are shown only in your own library.
 """
@@ -24,9 +24,13 @@ from app.library.scanner import normalize_key
 
 log = logging.getLogger("c64.boxart")
 
-BASE = "https://thumbnails.libretro.com/Commodore%20-%2064"
-KINDS = {"boxart": "Named_Boxarts", "title": "Named_Titles", "snap": "Named_Snaps"}
+REPO = "libretro-thumbnails/Commodore_-_64"
+TREES = f"https://api.github.com/repos/{REPO}/git/trees"
+IMAGES = f"https://raw.githubusercontent.com/{REPO}/master"
+KINDS = {"boxart": "Named_Boxarts", "title": "Named_Titles"}
 INDEX_MAX_AGE = 7 * 86400
+RETRY_AFTER = 60                                    # seconds before a failed listing is asked for again
+_TRAINER = re.compile(r"\s*\+\s*\d+\s*[a-z]*\s*$", re.I)     # "Mayhem in Monsterland +5"
 MAX_BYTES = 4 * 1024 * 1024
 
 # Prefer the plain original release over variants.
@@ -62,6 +66,7 @@ class BoxArtService:
     def __init__(self, data_dir_provider):  # noqa: ANN001
         self._data_dir = data_dir_provider
         self._index: dict[str, dict[str, list[str]]] | None = None
+        self._failed_at: float | None = None
         self._lock = asyncio.Lock()
 
     @property
@@ -71,35 +76,53 @@ class BoxArtService:
         return p
 
     async def index(self) -> dict[str, dict[str, list[str]]]:
-        """{kind: {normalized title: [filenames]}}, cached on disk for a week."""
+        """{kind: {normalized title: [filenames]}}, cached on disk for a week. A failure is never kept as "no covers"."""
         async with self._lock:
-            if self._index is not None:
+            if self._index:
                 return self._index
-            cache = self.folder / "libretro-index.json"
-            if cache.exists() and time.time() - cache.stat().st_mtime < INDEX_MAX_AGE:
-                try:
-                    self._index = json.loads(cache.read_text(encoding="utf-8"))
-                    return self._index
-                except ValueError:
-                    pass
-            index: dict[str, dict[str, list[str]]] = {}
-            async with httpx.AsyncClient(timeout=40, follow_redirects=True) as c:
-                for kind, folder in KINDS.items():
-                    try:
-                        r = await c.get(f"{BASE}/{folder}/")
-                        r.raise_for_status()
-                    except httpx.HTTPError as exc:
-                        log.info("libretro index %s unavailable: %s", folder, exc)
-                        continue
-                    by_title: dict[str, list[str]] = {}
-                    for href in re.findall(r'href="([^"]+\.png)"', r.text):
-                        name = urllib.parse.unquote(href.rsplit("/", 1)[-1])
-                        by_title.setdefault(normalize_key(base_title(name)), []).append(name)
-                    index[kind] = by_title
-            if index:
-                cache.write_text(json.dumps(index), encoding="utf-8")
+            cache, old = self.folder / "libretro-index.json", {}
+            try:
+                old = json.loads(cache.read_text(encoding="utf-8"))
+                if old and time.time() - cache.stat().st_mtime < INDEX_MAX_AGE:
+                    self._index = old
+                    return old
+            except (OSError, ValueError):
+                pass
+            if self._failed_at is not None and time.monotonic() - self._failed_at < RETRY_AFTER:
+                return old
+            try:
+                index = await self._listing()
+            except (httpx.HTTPError, ValueError, KeyError, TypeError) as exc:
+                log.warning("the cover collection could not be read: %s", exc)
+                self._failed_at = time.monotonic()
+                return old
+            self._failed_at = None
+            cache.write_text(json.dumps(index), encoding="utf-8")
             self._index = index
             return index
+
+    async def _listing(self) -> dict[str, dict[str, list[str]]]:
+        index: dict[str, dict[str, list[str]]] = {}
+        async with httpx.AsyncClient(timeout=40, follow_redirects=True) as c:
+            async def tree(ref: str) -> list[dict[str, Any]]:
+                r = await c.get(f"{TREES}/{ref}")
+                r.raise_for_status()
+                return r.json()["tree"]
+            folders = {e["path"]: e["sha"] for e in await tree("master")}
+            for kind, folder in KINDS.items():
+                by_title: dict[str, list[str]] = {}
+                for e in await tree(folders[folder]):
+                    if e["path"].lower().endswith(".png"):
+                        by_title.setdefault(normalize_key(base_title(e["path"])), []).append(e["path"])
+                index[kind] = by_title
+        if not all(index.values()):
+            raise ValueError("an empty listing")
+        return index
+
+    @property
+    def out_of_reach(self) -> bool:
+        """The last try to read the collection failed, and there is no older listing to go by."""
+        return self._failed_at is not None and not self._index
 
     async def find(self, title: str, kinds: tuple[str, ...] = ("boxart", "title")) -> tuple[str, str] | None:
         """Best (kind, filename) for a game title, or None."""
@@ -117,7 +140,7 @@ class BoxArtService:
         target = self.folder / safe_art_name(kind, filename)
         if target.exists():
             return target
-        url = f"{BASE}/{KINDS[kind]}/{urllib.parse.quote(filename)}"
+        url = f"{IMAGES}/{KINDS[kind]}/{urllib.parse.quote(filename)}"
         try:
             async with httpx.AsyncClient(timeout=30, follow_redirects=True) as c:
                 r = await c.get(url)
@@ -131,7 +154,8 @@ class BoxArtService:
 
     async def art_for(self, title: str, alternates: list[str] | None = None) -> tuple[str, Path] | None:
         """Find and download art for a title (or one of its alternate names)."""
-        for name in [title, *(alternates or [])]:
+        names = [title, *(alternates or [])]
+        for name in dict.fromkeys([*names, *(_TRAINER.sub("", base_title(n)) for n in names)]):
             found = await self.find(name)
             if found:
                 path = await self.fetch(*found)

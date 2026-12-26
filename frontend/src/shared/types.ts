@@ -156,6 +156,8 @@ export interface Game {
   alternateNames: string[]
   publisher: string | null
   year: number | null
+  /** The year of the version they have, when the game itself is older. */
+  releaseYear?: number | null
   genre: string | null
   category: string
   format: string
@@ -195,6 +197,8 @@ export interface LaunchJob {
   method: string
   status: 'running' | 'done' | 'failed' | 'canceled'
   steps: LaunchStep[]
+  /** What the person has to do on the C64 before the start can go on. */
+  needs?: string | null
   error: string | null
   startedAt: number
   finishedAt: number | null
@@ -298,6 +302,7 @@ export interface CoverState {
   total: number
   done: number
   found: number
+  problem?: 'off' | 'unreachable' | null
 }
 
 export interface JoyBridgeStatus {

@@ -388,3 +388,88 @@ def test_an_unreadable_top_folder_is_no_new_stick(app_client):
         _sim(c).folders.add("/Usb0")
         c.post("/api/machines/refresh")
         assert _volume(c)["id"] == vol and len([v for v in c.get("/api/machines").json()["volumes"]]) == len(there)
+
+
+# ------------------------------------------------------------------ the list follows what the app copies
+@pytest.fixture
+def quick(monkeypatch):
+    monkeypatch.setattr("app.services.stick.StickService.QUIET", 0.05)
+
+
+def _settled(c, seconds=10):
+    end = time.monotonic() + seconds
+    while True:
+        st = c.get("/api/stick").json()
+        if not st["job"]["running"] and not any(v["outdated"] for v in st["volumes"]):
+            return st
+        assert time.monotonic() < end, st
+        time.sleep(0.02)
+
+
+def test_the_list_is_read_again_after_a_copy(app_client, tmp_path, quick):
+    with app_client(HARDWARE_WRITES=True) as c:
+        vol = _volume(c)
+        _run(c, vol["id"])
+        assert _match(c) == {}
+        gid = _game(c, tmp_path, "Alpha.prg", PRG, "Alpha")
+        _copy(c, gid, vol)
+        _settled(c)
+        assert _match(c) == {"Alpha": "same"}
+        at = _settled(c)["volumes"][0]["list"]["at"]
+        _copy(c, gid, vol)                                              # nothing new was written: nothing to read
+        time.sleep(0.3)
+        assert c.get("/api/stick").json()["volumes"][0]["list"]["at"] == at
+
+
+def test_a_stick_that_was_never_listed_is_not_read_by_itself(app_client, tmp_path, quick):
+    with app_client(HARDWARE_WRITES=True) as c:
+        _copy(c, _game(c, tmp_path, "Alpha.prg", PRG, "Alpha"), _volume(c))
+        time.sleep(0.3)
+        assert c.get("/api/stick").json()["volumes"][0]["list"] is None
+
+
+def test_reading_again_waits_for_the_game(app_client, tmp_path, quick):
+    with app_client(HARDWARE_WRITES=True) as c:
+        vol, box = _volume(c), c.app.state.container
+        _run(c, vol["id"])
+        box.launcher.session.game_id, box.launcher.session.title = 1, "Moss"
+        _copy(c, _game(c, tmp_path, "Alpha.prg", PRG, "Alpha"), vol)
+        time.sleep(0.3)
+        st = c.get("/api/stick").json()
+        assert st["volumes"][0]["outdated"] and _match(c) == {}
+        box.launcher.session.game_id = None
+        assert _settled(c)["job"]["error"] is None and _match(c) == {"Alpha": "same"}
+
+
+def test_a_game_started_during_the_reading_only_delays_it(app_client, tmp_path, quick, monkeypatch):
+    with app_client(HARDWARE_WRITES=True) as c:
+        vol, box = _volume(c), c.app.state.container
+        _run(c, vol["id"])
+        real, n = box.stick._list, []
+
+        async def play(v, path):
+            n.append(path)
+            if len(n) == 1:
+                box.launcher.session.game_id = 1
+            return await real(v, path)
+        monkeypatch.setattr(box.stick, "_list", play)
+        _copy(c, _game(c, tmp_path, "Alpha.prg", PRG, "Alpha"), vol)
+        time.sleep(0.4)
+        st = c.get("/api/stick").json()
+        assert n == [""] and st["volumes"][0]["outdated"] and st["job"]["error"] is None
+        box.launcher.session.game_id = None
+        _settled(c)
+        assert _match(c) == {"Alpha": "same"}
+
+
+def test_a_stick_that_was_taken_out_is_not_tried_for_ever(app_client, tmp_path, quick, monkeypatch):
+    with app_client(HARDWARE_WRITES=True) as c:
+        vol, box = _volume(c), c.app.state.container
+        _run(c, vol["id"])
+
+        async def out(*a, **k):
+            raise StorageError("That storage is not connected right now.")
+        monkeypatch.setattr(box.stick, "_volume", out)
+        _copy(c, _game(c, tmp_path, "Alpha.prg", PRG, "Alpha"), vol)
+        _settled(c)
+        assert _match(c) == {}

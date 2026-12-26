@@ -13,6 +13,7 @@ from app.container import Container
 from app.library.formats import DISK_FORMATS, EMULATOR_FORMATS
 from app.library.places import PlaceFilter, counts, places
 from app.library.repository import LibraryRepository, game_to_dict
+from app.library.years import Sort
 
 from .deps import get_container, get_source
 
@@ -44,13 +45,14 @@ async def library(
     unplayed: bool = Query(False, description="Games that were never started from the console"),
     no_joystick: bool = Query(False, description="Only games known to work from the keyboard"),
     year_from: int | None = None, year_to: int | None = None,
+    sort: Sort | None = Query(None, description="By title, or by release year: oldest (year) or newest (year_desc) first"),
     limit: int = Query(60, ge=1, le=500), offset: int = Query(0, ge=0), c: Container = Depends(get_container),
 ):
     with c.sf() as s:
         games, total = LibraryRepository(s).search(
             q, favorites=favorites, recent=recent, fmt=format, publisher=publisher, year=year, genre=genre,
             category=category, multiplayer=multiplayer, joystick_port=joystick_port, place=place, unplayed=unplayed,
-            no_joystick=no_joystick, fits=fits, year_from=year_from, year_to=year_to, limit=limit, offset=offset)
+            no_joystick=no_joystick, fits=fits, year_from=year_from, year_to=year_to, sort=sort, limit=limit, offset=offset)
         where = places(s, games, c.device.connected)
         return {"total": total, "items": [{**game_to_dict(g, include_media=True), "places": where[g.id]} for g in games]}
 

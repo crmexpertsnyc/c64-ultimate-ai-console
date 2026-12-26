@@ -1,7 +1,7 @@
 import { BROWSER_PLAY } from '../edition'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
-import { Card, Empty, Spinner } from '../components/common'
+import { Card, Empty, SortBy, Spinner } from '../components/common'
 import { CoverArt } from '../components/CoverArt'
 import { Places } from '../components/Places'
 import { PlayChoice, PlayModesHint, canPlayInBrowser } from '../components/PlayChoice'
@@ -9,7 +9,7 @@ import { importFile } from '../components/Elsewhere'
 import { useToast } from '../components/Toasts'
 import { useLive } from '../hooks/useLive'
 import { api, errorMessage } from '../services/api'
-import type { DetailsJob, LibraryQuery } from '../services/api'
+import type { DetailsJob, LibraryQuery, SortOrder } from '../services/api'
 import { looksLikeSentence, releases } from '../services/releases'
 import type { Found } from '../services/releases'
 import { FILTERS, isFilter, shownFilters } from '../services/places'
@@ -17,6 +17,8 @@ import type { PlaceCounts } from '../services/places'
 import type { Game } from '../shared/types'
 
 const PAGE = 48
+
+const sortOf = (v: string | null): SortOrder | undefined => (v === 'year' || v === 'year_desc' ? v : undefined)
 
 export function Library() {
   const [params, setParams] = useSearchParams()
@@ -52,6 +54,7 @@ export function Library() {
     no_joystick: params.get('keyboard') === '1',
     joystick_port: params.get('port') ? Number(params.get('port')) : undefined,
     fits: params.get('fits') ?? undefined,
+    sort: sortOf(params.get('sort')),
     place: isFilter(params.get('place')) ? params.get('place') as keyof typeof FILTERS : undefined,
     offset: Number(params.get('offset') ?? 0),
     limit: PAGE,
@@ -95,11 +98,21 @@ export function Library() {
   }
   const toggle = (key: string) => set(key, params.get(key) === '1' ? null : '1')
 
+  const asked = useRef(false)
+  useEffect(() => {
+    if (!asked.current || !covers || covers.running) return
+    asked.current = false
+    if (covers.problem === 'unreachable') toast('The online cover collection can\'t be reached right now. Try again later.', 'error')
+    else if (covers.problem === 'off') toast('Looking for covers online is turned off for this app (COVER_ART_ONLINE).', 'error')
+    else toast(covers.found === covers.total ? `All ${covers.total} titles have a cover` : `${covers.found} of ${covers.total} titles have a cover. No picture was found for the others.`, covers.found ? 'ok' : 'info')
+  }, [covers, toast])
   const findCovers = async () => {
+    asked.current = true
     try {
       const st = await api.refreshCovers()
       toast(`Looking for cover art for ${st.total} title${st.total === 1 ? '' : 's'}…`, 'info')
     } catch (e) {
+      asked.current = false
       toast(errorMessage(e), 'error')
     }
   }
@@ -178,6 +191,7 @@ export function Library() {
           title="✨ Look up genre, players, year, publisher and style tags (co-op, great music, relaxing…) for games that don't have them — web + AI. Your own edits are kept.">
           {details?.running ? `✨ Filling in… ${details.done}/${details.total}` : '✨ Fill in details'}
         </button>
+        <button className="btn btn-ghost" onClick={() => navigate('/years')} title="Look up when your games first came out. You see every year before anything changes.">📅 Release years</button>
         <button className="btn" onClick={() => picker.current?.click()}
           title="Add a game you downloaded (itch.io, CSDb, Lemon64, a developer's site…): .prg .d64 .crt .t64 .p00 .g64 .zip — or drop the file on this page">
           ⬆ Add game file</button>
@@ -231,6 +245,9 @@ export function Library() {
         </select>
       </div>
 
+      {!understood && (
+        <div className="place-row"><SortBy value={query.sort ?? 'title'} others={[['title', query.recent ? 'Last played' : 'Title']]}
+          onChange={(s) => set('sort', s === 'title' ? null : s)} /></div>)}
       {places && (
         <div className="place-row" role="group" aria-label="Where the game is">
           <span className="muted small">Where:</span>
@@ -276,7 +293,7 @@ export function Library() {
               <div className="game-meta">
                 <button className="game-title" onClick={() => navigate(`/games/${g.id}`)}>{g.title}</button>
                 <div className="muted small">
-                  {[g.publisher, g.year, g.format.toUpperCase(), g.numDisks > 1 ? `${g.numDisks} disks` : null, g.version].filter(Boolean).join(' · ')}
+                  {[g.publisher, g.year, g.format.toUpperCase(), g.numDisks > 1 ? `${g.numDisks} disks` : null, g.version, g.releaseYear && g.releaseYear !== g.year ? `this version ${g.releaseYear}` : null].filter(Boolean).join(' · ')}
                 </div>
                 <Places places={g.places} />
               </div>

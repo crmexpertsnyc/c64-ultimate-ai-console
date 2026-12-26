@@ -1,7 +1,7 @@
 import { BROWSER_PLAY } from '../edition'
 import { Fragment, useEffect, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
-import { Card, Empty, Spinner, formatBytes } from '../components/common'
+import { Card, Empty, SortBy, Spinner, byYear, formatBytes } from '../components/common'
 import { useToast } from '../components/Toasts'
 import { PlaceLabel } from '../components/Places'
 import { PlayChoice, PlayModesHint } from '../components/PlayChoice'
@@ -9,6 +9,7 @@ import { ElsewhereLinks } from '../components/Elsewhere'
 import { ArchiveSearch } from '../components/ArchiveSearch'
 import type { ElsewhereResult } from '../components/Elsewhere'
 import { api, errorMessage } from '../services/api'
+import type { SortOrder } from '../services/api'
 import type { CatalogItem } from '../shared/types'
 
 const KINDS = [
@@ -27,6 +28,7 @@ export function CatalogPage() {
   const [elsewhere, setElsewhere] = useState<{ title: string; results: ElsewhereResult[] } | null>(null)
   const [searchingElsewhere, setSearchingElsewhere] = useState(false)
   const [loading, setLoading] = useState(false)
+  const [sort, setSort] = useState<SortOrder>('title')
   const [busy, setBusy] = useState<string | null>(null)
   const [files, setFiles] = useState<Record<string, { id: number; path: string; size: number; selected: boolean }[]>>({})
   const [edit, setEdit] = useState({ url: '', clientId: '' })
@@ -143,15 +145,16 @@ export function CatalogPage() {
         </select>
         <button className="btn btn-primary" disabled={!q.trim() || !cfg?.configured || loading}>{loading ? 'Searching…' : 'Search'}</button>
       </form>
+      <SortBy value={sort} onChange={setSort} others={[['title', 'Best match']]} />
 
       {loading && <div className="center"><Spinner /></div>}
       {results && !loading && (results.length ? (
         <Card>
           <div className="table-wrap">
             <table className="catalog">
-              <thead><tr><th aria-label="Art" /><th>Title</th><th>By</th><th>Year</th><th>Source</th><th /></tr></thead>
+              <thead><tr><th aria-label="Art" /><th>Title</th><th>By</th><th title="The year of this release. In CSDb that can be later than the game itself.">Year</th><th>Source</th><th /></tr></thead>
               <tbody>
-                {results.map((r) => (
+                {byYear(results, sort, (r) => r.year).map((r) => (
                   <Fragment key={key(r)}>
                     <tr>
                       <td className="art-cell">{r.category <= 10 && <img src={`/api/art/csdb/${r.id}`} alt="" loading="lazy" onError={(e) => { e.currentTarget.style.visibility = 'hidden' }} />}</td>

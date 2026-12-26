@@ -10,6 +10,7 @@ from sqlalchemy import select
 
 from app.models.db import Game
 
+from .launcher import library_id
 from .storage import NeedsReset, StorageError
 
 NUMBERS = {"one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6}
@@ -58,8 +59,8 @@ class StorageCommands:
         name = (name or "").strip()
         if not name or name.lower() in ("this game", "this", "it", "the current game"):
             s = self.c.launcher.session
-            if not s.game_id:
-                raise StorageError("Which game? Start one, or say its name.")
+            if not library_id(s.game_id):
+                raise StorageError("Which game? Start one from your library, or say its name.")
             return {"id": s.game_id, "title": s.title}
         from app.library.repository import LibraryRepository
         with self.c.sf() as s:

@@ -40,10 +40,20 @@ log = logging.getLogger("c64.launcher")
 
 DISK_FORMATS = {"d64", "d71", "d81", "g64", "g71"}
 DEFAULT_LOAD = 'LOAD"*",8,1'
+MENU_AFTER, MENU_WAIT = 6.0, 180.0      # seconds without READY. before the person is asked to look, and before giving up
+TEENSYROM_MENU = ("The TeensyROM menu is on your C64. Press F2 on the C64's keyboard to go to BASIC. "
+                  "The game then loads by itself.")
+OTHER_MENU = ("The C64 is not in BASIC yet. If a cartridge menu is showing, choose BASIC there (F2 on a TeensyROM). "
+              "The game then loads by itself.")
 
 
 class LaunchError(Exception):
     pass
+
+
+def library_id(game_id: int | None) -> int | None:
+    """A game started straight from the C64's stick has a number below zero while it runs: it is not in the library."""
+    return game_id if game_id and game_id > 0 else None
 
 
 class LaunchCanceled(LaunchError):
@@ -70,11 +80,12 @@ class LaunchJob:
     started_at: float = field(default_factory=time.time)
     finished_at: float | None = None
     played: bool = True             # False: only a disk was put in
+    needs: str | None = None        # what the person has to do on the C64 before the start can go on
     load_seconds: float = 0.0       # estimate: the disk is still loading for this long after the launch
 
     def to_dict(self) -> dict[str, Any]:
         d = asdict(self)
-        d["gameId"] = d.pop("game_id")
+        d["gameId"] = library_id(d.pop("game_id"))
         d["startedAt"] = d.pop("started_at")
         d["finishedAt"] = d.pop("finished_at")
         d["loadSeconds"] = round(d.pop("load_seconds"))
@@ -83,7 +94,7 @@ class LaunchJob:
 
 @dataclass
 class SessionState:
-    game_id: int | None = None
+    game_id: int | None = None          # below zero: started from the stick, not a library game (see library_id)
     title: str | None = None
     format: str | None = None
     disks: list[dict[str, Any]] = field(default_factory=list)  # {mediaId, diskNumber, label, path}
@@ -96,7 +107,7 @@ class SessionState:
 
     def to_dict(self) -> dict[str, Any]:
         return {"missingDisks": self.missing_disks, "inserted": self.inserted,
-                "gameId": self.game_id, "title": self.title, "format": self.format, "disks": self.disks,
+                "gameId": library_id(self.game_id), "title": self.title, "format": self.format, "disks": self.disks,
                 "currentDisk": self.current_disk, "drive": self.drive, "joystickPort": self.joystick_port,
                 "startedAt": self.started_at, "diskCount": sum(d.get("role") != "save" for d in self.disks)}
 
@@ -125,6 +136,15 @@ def find_disk(disks: list[dict[str, Any]], disk: int | None, side: str | None,
     if disk is None:
         disk = next((d["disk"] for d in games if d["diskNumber"] == current), 1)
     return next((d for d in games if d["disk"] == disk and d["side"] == (side or "A")), None)
+
+
+def load_time(data: bytes, fmt: str | None) -> float:
+    try:
+        if fmt in ("d64", "d71", "d81") and (found := DiskImage(data, fmt).boot_prg()):
+            return min(240.0, 5 + len(found[1]) / 400)
+    except (ValueError, IndexError):
+        pass
+    return 60.0
 
 
 def resolve_method(game: Game, media: Media) -> str:
@@ -192,9 +212,26 @@ class Launcher:
             snapshot = game_to_dict(game)
             media_snapshot = {"id": media.id, "path": media.path, "storage": media.storage, "format": media.format,
                               "diskNumber": media.disk_number}
+        return await self._begin(snapshot, media_snapshot, chosen, source, user_command, wait, played)
+
+    async def launch_from_stick(self, title_id: int, title: str, files: list[dict[str, Any]], load_seconds: float = 0,
+                                source: str = "ui") -> LaunchJob:
+        """Start a game that is on the C64's own storage and not in the library. ``files``: path on the C64, format,
+        diskNumber, label, info, and data for a file that has to be unpacked first. Nothing is written there."""
+        media = [{"id": None, "storage": "device", "missing": False, "label": None, "info": {}, **f} for f in files]
+        fmt = media[0]["format"]
+        chosen = "mount_and_load" if fmt in DISK_FORMATS else {"prg": "run_prg", "crt": "run_crt", "t64": "t64_extract",
+                                                              "p00": "p00_extract"}.get(fmt)
+        if chosen is None:
+            raise LaunchError(f"The C64 can't start {fmt.upper()} files from here.")
+        game = {"id": -title_id, "title": title, "media": media, "numDisks": None, "loadSeconds": load_seconds}
+        return await self._begin(game, media[0], chosen, source, None, False, True)
+
+    async def _begin(self, snapshot: dict[str, Any], media_snapshot: dict[str, Any], chosen: str, source: str,
+                     user_command: str | None, wait: bool, played: bool) -> LaunchJob:
         if self.current_job():
             raise LaunchError("another launch is in progress")
-        job = LaunchJob(id=uuid.uuid4().hex[:10], game_id=game_id, title=snapshot["title"], method=chosen)
+        job = LaunchJob(id=uuid.uuid4().hex[:10], game_id=snapshot["id"], title=snapshot["title"], method=chosen)
         self.jobs[job.id] = job
         self._stops[job.id] = asyncio.Event()
         if len(self.jobs) > 50:
@@ -380,7 +417,7 @@ class Launcher:
                     await self._execute(job, game, media)
                     rec.set_response({"job": job.id, "steps": [s.name for s in job.steps]})
                 job.status = "done"
-                if not job.played:
+                if not job.played or library_id(job.game_id) is None:
                     return
                 for hook in self.after_launch:
                     asyncio.create_task(hook(job))
@@ -431,15 +468,15 @@ class Launcher:
             kw = {"device_path": path} if not local else {"local_path": Path(path)}
             await self._step(job, f"{kind} {Path(path).name}", dev.runners.run(kind, **kw))
         elif method == "t64_extract":
-            if not local:
+            if not local and not media.get("data"):
                 raise LaunchError("T64 extraction needs a local file")
-            name, prg = t64_extract_prg(Path(path).read_bytes())
+            name, prg = t64_extract_prg(media.get("data") or Path(path).read_bytes())
             await self._step(job, f"extract '{name}' from T64", None, f"{len(prg)} bytes")
             await self._step(job, "run_prg (upload)", dev.client.run_prg_upload(prg, f"{name or 'tape'}.prg"))
         elif method == "p00_extract":
-            if not local:
+            if not local and not media.get("data"):
                 raise LaunchError("P00 extraction needs a local file")
-            name, prg = p00_extract_prg(Path(path).read_bytes())      # works on every firmware, unlike sending the P00
+            name, prg = p00_extract_prg(media.get("data") or Path(path).read_bytes())  # works on every firmware
             await self._step(job, f"unpack '{name}' from P00", None, f"{len(prg)} bytes")
             await self._step(job, "run_prg (upload)", dev.client.run_prg_upload(prg, f"{name or 'program'}.prg"))
         elif method == "dma_first_prg":
@@ -482,10 +519,11 @@ class Launcher:
         delay = float(game.get("startupDelay") or 3.0)
         if dev.simulator is not None:
             delay = min(delay, 0.05)
-        await self._step(job, "wait for BASIC READY.", self._pause(job, self._wait_ready(delay, timeout=delay + 10)))
+        await self._step(job, "wait for BASIC READY.", self._pause(job, self._wait_ready(job, delay)))
         cmd = (game.get("loadCommand") or self._boot_command(game) or DEFAULT_LOAD).strip()
         run_after = bool(game.get("runAfterLoad", True)) and "RUN" not in cmd.upper().split(":")[-1:]
-        job.load_seconds = 0.05 if dev.simulator is not None else await asyncio.to_thread(self._load_seconds, game)
+        job.load_seconds = 0.05 if dev.simulator is not None else game.get("loadSeconds") or await asyncio.to_thread(
+            self._load_seconds, game)
         if run_after:
             queued = await self._step(job, f"type {cmd} and queue RUN", dev.inputs.load_then_run(cmd))
             if queued:
@@ -501,11 +539,9 @@ class Launcher:
         """Roughly how long the first program takes to load at the 1541's normal speed (about 400 bytes a second)."""
         disk = next((d for d in self.session.disks if d["diskNumber"] == self.session.current_disk), None)
         try:
-            if disk and disk["storage"] == "local" and self.session.format in ("d64", "d71", "d81"):
-                found = DiskImage(Path(disk["path"]).read_bytes(), self.session.format).boot_prg()
-                if found:
-                    return min(240.0, 5 + len(found[1]) / 400)
-        except (OSError, ValueError, IndexError):
+            if disk and disk["storage"] == "local":
+                return load_time(Path(disk["path"]).read_bytes(), self.session.format)
+        except OSError:
             pass
         return 60.0
 
@@ -521,20 +557,32 @@ class Launcher:
             return f'LOAD"{boot}",8,1'
         return None
 
-    async def _wait_ready(self, delay: float, timeout: float) -> str:
+    async def _wait_ready(self, job: LaunchJob, delay: float) -> str:
+        """Waits for BASIC. A cartridge with a menu of its own, like the TeensyROM, takes the C64 there after a reset: then the
+        person is told what to press, and the start goes on by itself once BASIC is there. No key is pressed for them."""
         await asyncio.sleep(delay)
         dev = self.device
         if not dev.caps.usable("memoryRead"):
             return f"waited {delay:.0f}s (screen not readable on this firmware)"
-        deadline = time.monotonic() + timeout
-        while time.monotonic() < deadline:
-            lines = await dev.inputs.read_text_screen()
-            if lines is None:
-                return f"waited {delay:.0f}s (screen not readable)"
-            if any(line.strip() == "READY." for line in lines):
-                return "READY. detected"
-            await asyncio.sleep(0.25)
-        raise LaunchError("C64 did not reach READY. after reset")
+        started = time.monotonic()
+        try:
+            while time.monotonic() - started < MENU_WAIT:
+                lines = await dev.inputs.read_text_screen()
+                if lines is None:
+                    return f"waited {delay:.0f}s (screen not readable)"
+                if any(line.strip() == "READY." for line in lines):
+                    return "READY. detected"
+                if not job.needs or job.needs == OTHER_MENU:
+                    needs = (TEENSYROM_MENU if any("teensyrom" in line.replace(" ", "").lower() for line in lines) else
+                             OTHER_MENU if time.monotonic() - started > MENU_AFTER else None)
+                    if needs and needs != job.needs:
+                        job.needs = needs
+                        self.hub.publish("launch", job.to_dict())
+                await asyncio.sleep(0.25 if not job.needs else 1.0)
+        finally:
+            job.needs = None
+        raise LaunchError("The C64 did not get to its READY. screen after the reset. If a cartridge menu is showing, choose "
+                          "BASIC there and start the game again.")
 
     async def _wait_load_done(self, timeout: float) -> str:
         dev = self.device

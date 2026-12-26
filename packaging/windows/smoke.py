@@ -70,6 +70,23 @@ try:
     check("simulated C64 connected", h["connected"] and h["simulated"], h)
     code, page, _ = call("/")
     check("page has the product name", b"<title>RetroPilot AI</title>" in page, page[:200])
+    # automatic downloads, from a folder and then to the stick: started first, since a new file has to be a minute old
+    incoming = home / "incoming"
+    incoming.mkdir(exist_ok=True)
+    call("/api/settings", {"HARDWARE_WRITES": True}, "PUT")
+    code, out, _ = call("/api/collect", {"enabled": True, "folder": str(incoming), "sources": {"folder": True}}, "PATCH")
+    check("automatic downloads can be switched on", code == 200, out[:200])
+    place = next((p for p in json.loads(call("/api/collect/c64")[1])["places"]), {"volumeId": 0, "folder": "none"})
+    target = {"enabled": True, "volumeId": place["volumeId"], "folder": place["folder"] + "/New"}
+    code, out, _ = call("/api/collect/c64", target, "PUT")
+    check("copies to the C64 can be switched on", code == 200, out[:200])
+    arrived = time.time()
+    line = int(arrived % 60000).to_bytes(2, "little")         # another line number each time, so it is a new file
+    (incoming / f"COPY TEST {int(arrived)}.prg").write_bytes(b"\x01\x08\x0b\x08" + line + b"\x80\x00\x00\x00")
+    for path in ("/api/collect", "/api/collect/activity", "/api/tidy", "/api/finder", "/api/stick", "/api/stick/titles",
+                 "/api/machines", "/api/transfers", "/api/locations", "/downloads", "/tidy"):
+        code, out, _ = call(path)
+        check(f"GET {path} -> {code}", code == 200, out[:200])
     for path in ("/library", "/api/library", "/api/device", "/api/capabilities", "/api/games/1/emulator", "/api/system/update",
                  "/api/mcp/info", "/api/shop/catalog", "/api/store", "/api/directory", "/api/bbs", "/api/profiles", "/api/access",
                  "/api/files/volumes", "/api/projects", "/api/course", "/api/course/30", "/api/c64-program", "/api/vault", "/api/archive",
@@ -95,6 +112,16 @@ try:
            if f":{port} " in s and "LISTENING" in s]
     check("listens on this computer only", len(lan) == 1 and "127.0.0.1" in lan[0], lan)
     check("used its own database", (home / "data" / "c64console.db").is_file())
+    time.sleep(max(0, arrived + 62 - time.time()))
+    call("/api/collect/run", {})
+    for _ in range(100):
+        time.sleep(0.2)
+        s = json.loads(call("/api/collect")[1])
+        if not s["running"] and not s["c64"]["copying"]:
+            break
+    first = json.loads(call("/api/collect/activity")[1])["items"][:1]
+    check("a new file reached the library and the C64's stick", bool(first) and first[0]["state"] == "done"
+          and (first[0]["c64"] or {}).get("state") == "copied", (first, s["c64"], s["last"]))
     again = subprocess.run(args, env=env, timeout=40)
     check("a second start does nothing", again.returncode == 0 and proc.poll() is None, again.returncode)
 finally:

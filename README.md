@@ -111,6 +111,9 @@ UI edits are stored in `DATA_DIR/settings.json` (created with owner‑only permi
 * **Library** — PC64 files (.p00) under their real C64 names; search, favorites, recently played, format/publisher/year/genre/players/port filters,
   cover art (URL per title, or a generated tile). Title pages have Play, Mount, disk selector, Favorite,
   metadata editing and the disk directory.
+* **Release years** — finds when each game first came out (the earliest release in CSDb, through the online catalog). You see every
+  year before anything changes. Every list of games can be sorted by year, oldest or newest first.
+* **On my C64** — the games on the Ultimate's own USB stick: play them from there or add them to the library.
 * **Mouse** — firmware 1.2.1+: use your phone as a trackpad, or 🖱 on the live picture to use your own mouse on the C64.
 * **Desktop** — C64 Screen → 🖥 Desktop: the C64 fills your screen and your mouse and keyboard work on it (GEOS, C64 OS, paint programs).
 * **Controller** — joystick (true press/release, port 1/2, optional arrow keys + space), full C64 keyboard

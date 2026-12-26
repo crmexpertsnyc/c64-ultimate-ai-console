@@ -21,6 +21,7 @@ export interface PlaylistItem {
   browserOk: boolean
   coverUrl?: string | null
   matchedTitle?: string
+  year?: number | null
   elsewhere?: ElsewhereResult[]
 }
 export interface PlaylistSummary {
@@ -132,7 +133,7 @@ function PlaylistView({ id }: { id: number }) {
             <CoverArt game={{ id: it.gameId ?? 0, title: it.matchedTitle ?? it.title, format: '',
               coverUrl: it.coverUrl ?? titleArt(it.matchedTitle ?? it.title, it.catalog) } as unknown as Game} />
             <div className="playlist-body">
-              <strong>{it.title}</strong>
+              <strong>{it.title}</strong>{(it.year ?? it.catalog?.year) ? <span className="muted"> {it.year ?? it.catalog?.year}</span> : null}
               <span className="muted small">{[it.players && `👥 ${it.players}`, it.minutes && `⏱ ${it.minutes} min`].filter(Boolean).join(' · ')}</span>
               {it.note && <span className="small">{it.note}</span>}
               <div className="foryou-actions">

@@ -255,7 +255,10 @@ class CatalogService:
             if meta.get("group"):
                 main.publisher = str(meta["group"]).replace("_", " ")
             if meta.get("year"):
-                main.year = int(meta["year"])
+                if (main.extra or {}).get("releaseYear"):       # its original year is known: that one stays
+                    main.extra = {**main.extra, "releaseYear": int(meta["year"])}
+                elif "year" not in ((main.extra or {}).get("userFields") or []):
+                    main.year = int(meta["year"])
             info = SOURCE_CATEGORY.get(category)
             if info:
                 main.category = info

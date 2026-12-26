@@ -145,6 +145,7 @@ input:focus, select:focus, textarea:focus, .btn:focus-visible, .chip:focus-visib
   padding: .3rem .75rem; cursor: pointer; font: inherit; font-size: .85rem;
 }
 .chip:hover, .chip.on { border-color: var(--accent); background: rgba(124, 112, 218, .18); }
+.sort-by { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; }
 .chips { display: flex; flex-wrap: wrap; gap: .4rem; margin-top: .6rem; }
 .tag { font-size: .72rem; padding: .08rem .45rem; border-radius: 5px; background: var(--card-2); color: var(--muted); font-weight: 700; }
 .tags { display: flex; gap: .3rem; flex-wrap: wrap; margin: .4rem 0; }

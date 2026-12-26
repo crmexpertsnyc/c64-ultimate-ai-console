@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Card, Empty, Spinner, formatBytes } from '../components/common'
+import { Card, Empty, SortBy, Spinner, formatBytes } from '../components/common'
 import { FolderPicker } from '../components/FolderPicker'
 import { useToast } from '../components/Toasts'
 import { api, errorMessage } from '../services/api'
+import type { SortOrder } from '../services/api'
 import { tidy } from '../services/tidy'
 import type { Show, TidyGame, TidyQuestion, TidyReport, TidyStatus, TidyUnreadable } from '../services/tidy'
 import './tidy.css'
@@ -128,20 +129,21 @@ function Report({ r }: { r: TidyReport }) {
 function Games({ r }: { r: TidyReport }) {
   const [show, setShow] = useState<Show>('all')
   const [q, setQ] = useState('')
+  const [sort, setSort] = useState<SortOrder>('title')
   const [rows, setRows] = useState<{ show: Show; total: number; items: unknown[] } | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [more, setMore] = useState(false)
   useEffect(() => {
     let live = true
     const t = window.setTimeout(() => {
-      tidy.rows(show, q, 0).then((x) => { if (live) { setRows({ show, ...x }); setError(null) } }).catch((e) => { if (live) setError(errorMessage(e)) })
+      tidy.rows(show, q, 0, sort).then((x) => { if (live) { setRows({ show, ...x }); setError(null) } }).catch((e) => { if (live) setError(errorMessage(e)) })
     }, q ? 250 : 0)
     return () => { live = false; window.clearTimeout(t) }
-  }, [show, q])
+  }, [show, q, sort])
   const next = () => {
     if (!rows) return
     setMore(true)
-    tidy.rows(show, q, rows.items.length).then((x) => setRows((old) => old && old.show === show ? { ...old, items: [...old.items, ...x.items] } : old))
+    tidy.rows(show, q, rows.items.length, sort).then((x) => setRows((old) => old && old.show === show ? { ...old, items: [...old.items, ...x.items] } : old))
       .catch((e) => setError(errorMessage(e))).finally(() => setMore(false))
   }
   const items = rows?.show === show ? rows.items : null
@@ -156,6 +158,7 @@ function Games({ r }: { r: TidyReport }) {
           <option value="unreadable">Unreadable files ({n(r.counts.unreadable)})</option>
         </select>
         <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search" aria-label="Search the report" />
+        {show !== 'questions' && show !== 'unreadable' && <SortBy value={sort} onChange={setSort} />}
         {rows && items && <span className="muted small" role="status">{n(rows.total)} found</span>}
       </div>
       {error && <p className="error-text">{error}</p>}
@@ -178,7 +181,7 @@ function GameRow({ g }: { g: TidyGame }) {
   return (
     <details className="tidy-game">
       <summary>
-        <span><b>{g.title}</b>{extra && <span className="muted small"> · {extra}</span>}</span>
+        <span><b>{g.title}</b>{g.year && <span className="muted"> {g.year}</span>}{extra && <span className="muted small"> · {extra}</span>}</span>
         <span className="muted why">{g.why}</span>
         <span className={g.state === 'ready' ? 'tidy-ok' : 'tidy-maybe'}>{g.state === 'ready' ? 'Ready' : 'May not work'}</span>
       </summary>

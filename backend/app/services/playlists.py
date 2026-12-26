@@ -87,7 +87,7 @@ class PlaylistService:
         matched = await self.ask._match_games([i["title"] for i in items])  # noqa: SLF001 - shared matcher
         for i, m in zip(items, matched, strict=True):
             i.update(gameId=m["gameId"], catalog=m["catalog"], browserOk=m["browserOk"], coverUrl=m.get("coverUrl"),
-                     matchedTitle=m["title"])
+                     matchedTitle=m["title"], year=m.get("year") or (m["catalog"] or {}).get("year"))
         todo = [i for i in items if not i["gameId"] and not i["catalog"]][:5]
         found = await asyncio.gather(*(archive_matches(i["title"]) for i in todo), return_exceptions=True)
         for i, hits in zip(todo, found, strict=True):

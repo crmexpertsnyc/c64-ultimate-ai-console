@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Link } from 'react-router-dom'
-import { Card, Empty, Spinner, formatBytes } from '../components/common'
+import { Link, useNavigate } from 'react-router-dom'
+import { Card, Empty, SortBy, Spinner, formatBytes } from '../components/common'
 import { PlaceLabel } from '../components/Places'
 import { useToast } from '../components/Toasts'
+import { useLive } from '../hooks/useLive'
 import { errorMessage } from '../services/api'
+import type { SortOrder } from '../services/api'
 import { RESET_OK } from '../services/platformApi'
 import { stick } from '../services/stick'
 import type { Match, StickStatus, StickTitle } from '../services/stick'
@@ -24,11 +26,12 @@ export function StickPage() {
   const load = useCallback(() => stick.status().then((s) => { setSt(s); setError(null) }).catch((e) => setError(errorMessage(e))), [])
   useEffect(() => { void load() }, [load])
   const running = !!st?.job.running
+  const waiting = !!st?.volumes.some((v) => v.outdated)
   useEffect(() => {
-    if (!running) return
-    const t = window.setInterval(() => void load(), 1000)
+    if (!running && !waiting) return
+    const t = window.setInterval(() => void load(), running ? 1000 : 2000)
     return () => window.clearInterval(t)
-  }, [running, load])
+  }, [running, waiting, load])
   if (!st) return error ? <div className="page"><div className="page-head"><h1>On my C64</h1></div><Card><p className="error-text">{error}</p></Card></div> : <Spinner />
 
   const go = (fn: Promise<StickStatus>) => fn.then(setSt).catch((e) => { toast(errorMessage(e), 'error'); void load() })
@@ -48,6 +51,7 @@ export function StickPage() {
             if (name !== null) go(stick.name(v.id, name))
           }}>{v.name ? 'Rename' : 'Give it a name'}</button>}
           <div className="muted small">{v.list ? `Read on ${new Date(v.list.at).toLocaleString()}: ${many(v.list.files, 'game file')}${v.list.music ? `, ${many(v.list.music, 'music file')} not listed` : ''}` : 'Not read yet'}</div>
+          {v.outdated && <div className="small" role="status">The app put files on it since. This list updates by itself{st.inUse ? ' when the C64 is free' : ' in a moment'}.</div>}
           {!!v.list?.unread && <div className="small" title={v.list.unreadFolders.join('\n')}>{many(v.list.unread, 'folder')} could not be read: {v.list.unreadFolders.slice(0, 3).join(', ')}{v.list.unread > 3 && '…'}</div>}
         </div>
         <div className="row-actions">
@@ -97,21 +101,30 @@ export function StickPage() {
 
 function Titles({ vol, okay, fresh, picker, onChange }: { vol: StickStatus['volumes'][number]; okay: boolean; fresh: string; picker: React.ReactNode; onChange: () => void }) {
   const toast = useToast()
+  const navigate = useNavigate()
+  const { session, status } = useLive()
   const [show, setShow] = useState<Match | 'all'>('all')
   const [q, setQ] = useState('')
   const [offset, setOffset] = useState(0)
+  const [sort, setSort] = useState<SortOrder>('title')
   const [rows, setRows] = useState<{ total: number; items: StickTitle[] } | null>(null)
   const [busy, setBusy] = useState<number | null>(null)
   const [stamp, setStamp] = useState(0)
   useEffect(() => {
     let live = true
-    const t = window.setTimeout(() => stick.titles({ volumeId: vol.id, show, q, offset }).then((r) => live && setRows(r))
+    const t = window.setTimeout(() => stick.titles({ volumeId: vol.id, show, q, offset, sort }).then((r) => live && setRows(r))
       .catch((e) => live && toast(errorMessage(e), 'error')), q ? 250 : 0)
     return () => { live = false; window.clearTimeout(t) }
-  }, [vol.id, fresh, show, q, offset, stamp, toast])
+  }, [vol.id, fresh, show, q, offset, sort, stamp, toast])
   const counts = vol.list!.titles
   const cart = vol.place === 'teensyrom'
   const all = Object.values(counts).reduce((a, b) => a + b, 0)
+  const play = async (t: StickTitle) => {
+    if (session?.title && !window.confirm(`Start ${t.title}? ${session.title} will stop (unsaved progress is lost).`)) return
+    setBusy(t.id)
+    try { await stick.play(t.id); toast(`📺 Loading ${t.title} on your C64`, 'ok'); navigate('/stream') } catch (e) { toast(errorMessage(e), 'error') }
+    setBusy(null)
+  }
   const add = async (t: StickTitle) => {
     setBusy(t.id)
     try { await stick.add(t.id, cart && okay); toast(`${t.title} is now in your app`, 'ok'); setStamp((s) => s + 1); onChange() } catch (e) { toast(errorMessage(e), 'error') }
@@ -123,12 +136,14 @@ function Titles({ vol, okay, fresh, picker, onChange }: { vol: StickStatus['volu
         {SHOW.map(([k, label]) => (k === 'all' || counts[k] > 0 || show === k) && (
           <button key={k} className={`chip ${show === k ? 'on' : ''}`} aria-pressed={show === k} onClick={() => { setShow(k); setOffset(0) }}>{label}<b>{n(k === 'all' ? all : counts[k])}</b></button>))}
         <input className="search" type="search" placeholder="Search title or folder…" aria-label="Search" value={q} onChange={(e) => { setQ(e.target.value); setOffset(0) }} />
+        <Link className="small" to="/years">Look up release years</Link>
+        <SortBy value={sort} onChange={(s) => { setSort(s); setOffset(0) }} />
       </div>
       {!rows ? <div className="center"><Spinner /></div> : !rows.items.length ? <Empty>Nothing here.</Empty> : (
         <ul className="stick-list">{rows.items.map((t) => (
           <li key={t.id}>
             <div>
-              {t.gameId ? <Link to={`/games/${t.gameId}`}><b>{t.title}</b></Link> : <b>{t.title}</b>} <span className="tag">{t.format.toUpperCase()}</span>
+              {t.gameId ? <Link to={`/games/${t.gameId}`}><b>{t.title}</b></Link> : <b>{t.title}</b>} {t.year && <span className="muted">{t.year} </span>}<span className="tag">{t.format.toUpperCase()}</span>
               <div className="muted small stick-path" title={t.files.join('\n')}>{t.files[0]}{t.files.length > 1 && ` and ${t.files.length - 1} more`} · {formatBytes(t.size)}</div>
               {t.missing && <div className="small">{t.missing}</div>}
             </div>
@@ -136,8 +151,12 @@ function Titles({ vol, okay, fresh, picker, onChange }: { vol: StickStatus['volu
               <PlaceLabel place={t.place} away={!t.connected} />
               {t.inApp && <PlaceLabel place="app" text={t.match === 'same' ? 'In my app, identical' : t.match === 'likely' ? 'Probably in my app' : 'Other version in my app'} />}
             </div>
+            <div className="stick-do">
+            {t.canPlay && <button className="btn btn-sm btn-primary" disabled={busy !== null || !t.connected || !status?.connected} onClick={() => play(t)}
+              aria-label={`Play ${t.title} on the C64`} title="Starts it on your C64 from its own stick. Disks go in write-protected, so nothing on the stick changes.">Play</button>}
             {(t.match === 'new' || t.match === 'version') && <button className="btn btn-sm" disabled={busy !== null || !t.connected || (cart && !okay)} onClick={() => add(t)}
               title={cart && !okay ? 'First tick the box above: reading a TeensyROM can reset the C64' : 'Copies it into your app. Nothing changes where it is now.'}>{busy === t.id ? 'Adding…' : 'Add to my app'}</button>}
+            </div>
           </li>))}
         </ul>)}
       {rows && rows.total > PAGE && (

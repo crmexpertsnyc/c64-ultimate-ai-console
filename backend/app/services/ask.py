@@ -259,7 +259,7 @@ class AskService:
                 if best:
                     g = best[0][0]
                     entry.update(gameId=g.id, title=g.title, browserOk=browser_playable(g.format, g.category),
-                                 coverUrl=g.cover_url)
+                                 coverUrl=g.cover_url, year=g.year)
                 else:
                     missing.append(len(out))
                 out.append(entry)

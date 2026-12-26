@@ -85,7 +85,7 @@ def test_local_detection():
     assert auth.is_local({**base, "headers": [(b"host", b"localhost:8064")]})
     # Tailscale Serve connects from 127.0.0.1 but is a remote device.
     assert not auth.is_local({**base, "headers": [(b"host", b"console.tailnet-example.ts.net"),
-                                                   (b"x-forwarded-for", b"100.112.132.47")]})
+                                                   (b"x-forwarded-for", b"100.100.10.10")]})
     assert not auth.is_local({**base, "headers": [(b"host", b"127.0.0.1:8064"), (b"tailscale-user-login", b"me")]})
     assert not auth.is_local({**base, "client": ("192.168.1.50", 5000)})
 

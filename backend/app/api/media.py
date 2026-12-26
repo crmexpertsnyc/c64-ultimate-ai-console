@@ -11,6 +11,7 @@ from pydantic import BaseModel, Field
 from app.container import Container
 from app.library.repository import LibraryRepository
 from app.models.db import Game
+from app.services.launcher import library_id
 
 from .deps import get_container, get_source
 
@@ -35,7 +36,7 @@ async def take_screenshot(body: ScreenshotBody | None = None, c: Container = Dep
         raise HTTPException(503, "C64 Ultimate not connected")
     title, game_id = body.title, body.game_id
     if not title and c.launcher.session.title:
-        title, game_id = c.launcher.session.title, game_id or c.launcher.session.game_id
+        title, game_id = c.launcher.session.title, game_id or library_id(c.launcher.session.game_id)
     try:
         async with c.audit.action(source, "screenshot.capture", title) as rec:
             shot = await c.screenshots.capture(title or "", game_id)

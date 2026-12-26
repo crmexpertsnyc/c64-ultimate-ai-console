@@ -24,6 +24,7 @@ from app.library.formats import FITS
 from app.library.media import DiskImage
 from app.library.places import PLACE_OF
 from app.library.scanner import DISK_FORMATS
+from app.library.years import year_in
 from app.models.collect import CollectItem
 from app.models.db import Game, Media
 from app.models.platform import (
@@ -55,6 +56,8 @@ from .storage import (
     device_name,
     may_reset,
 )
+from .tidy import exact_key, read_name
+from .years import accepted
 
 log = logging.getLogger("c64.platform")
 
@@ -396,11 +399,16 @@ class Platform:
             raise StorageError("That folder is not there.") from None
         with self.sf() as s:
             known = {r.path_key: r for r in s.scalars(select(MediaLocation).where(MediaLocation.volume_id == volume_id))}
+            years = dict(s.execute(select(Game.id, Game.year).where(Game.year.is_not(None))).all())
+            first = accepted(s)
             out = []
             for e in sorted(entries, key=lambda e: (not e.folder, e.name.casefold())):
                 row = known.get(f"{path}/{e.name}".strip("/").casefold())
                 mine = row is not None and row.role != "gone" and row.profile_id in (None, profile_id())
-                out.append({**e.to_dict(), "gameId": row.game_id if mine else None, "role": row.role if mine else None})
+                year = (years.get(row.game_id) if mine else None) or (
+                    first.get(exact_key(read_name(e.name, "")["title"])) if first and not e.folder else None) or year_in(e.name)
+                out.append({**e.to_dict(), "year": year, "gameId": row.game_id if mine else None,
+                            "role": row.role if mine else None})
         return {"path": path, "entries": out}
 
     async def make_folder(self, volume_id: int, path: str) -> None:
@@ -614,9 +622,16 @@ class Platform:
             j.state = state or ("canceled" if "canceled" in states else "partial" if good and bad else
                                 "failed" if bad else "completed")
             j.finished_at = datetime.now(UTC)
+            volume_id = j.volume_id
             s.commit()
         self._cancel.discard(job_id)
         self._publish(job_id)
+        if "completed" in states:
+            self.list_again(volume_id)
+
+    def list_again(self, volume_id: int) -> None:
+        if stick := self.c.features.get("stick"):
+            stick.changed(volume_id)
 
     def _set(self, item_id: int, **values: Any) -> None:
         with self.sf() as s:
@@ -963,6 +978,7 @@ class Platform:
             loc = self._remember(plan["volumeId"], path, role, plan["bytes"], None, verified, plan["gameId"],
                                  profile=plan["profile"] if role == "save" else None)
             rec.set_response({"path": full, "verified": verified})
+        self.list_again(plan["volumeId"])
         return {"locationId": loc, "path": path, "volume": vol.label, "bytes": plan["bytes"], "verified": verified,
                 "note": note, "mountable": plan["format"] != "dnp"}
 

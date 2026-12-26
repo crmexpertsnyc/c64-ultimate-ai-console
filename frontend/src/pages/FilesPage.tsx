@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { BlankDisk } from '../components/BlankDisk'
-import { Card, Empty, Spinner, formatBytes } from '../components/common'
+import { Card, Empty, SortBy, Spinner, byYear, formatBytes } from '../components/common'
 import { CopyDialog } from '../components/CopyDialog'
 import { NfcCards } from '../components/NfcCards'
 import { useToast } from '../components/Toasts'
@@ -15,7 +15,7 @@ import './platform.css'
 const LIBRARY = 'library'
 const TONE: Record<string, string> = { completed: 'supported', skipped: 'supported', failed: 'unsupported', partial: 'unverified', interrupted: 'unverified', canceled: 'unknown', running: 'unverified', queued: 'unknown' }
 const WORD: Record<string, string> = { skipped: 'already there', partial: 'some failed', running: 'copying' }
-type Sort = 'name' | 'size'
+type Sort = 'name' | 'size' | 'year' | 'year_desc'
 
 function Pane({ volumes, value, onPick, path, setPath, selected, setSelected, withLibrary, onDrop, stamp, onOpenGame }: {
   volumes: Volume[]; value: string; onPick: (v: string) => void; path: string; setPath: (p: string) => void
@@ -33,11 +33,12 @@ function Pane({ volumes, value, onPick, path, setPath, selected, setSelected, wi
   const [okay, setOkay] = useState(false)
   const library = value === LIBRARY
   const vol = volumes.find((v) => String(v.id) === value)
+  const librarySort = library && (sort === 'year' || sort === 'year_desc') ? sort : undefined      // a folder is sorted right here
   useEffect(() => {
     let live = true
     setProblem(null)
     if (library) {
-      const t = window.setTimeout(() => api.library({ q, limit: 100 }).then((r) => live && setGames(r.items)).catch((e) => live && setProblem(errorMessage(e))), 200)
+      const t = window.setTimeout(() => api.library({ q, limit: 100, sort: librarySort }).then((r) => live && setGames(r.items)).catch((e) => live && setProblem(errorMessage(e))), 200)
       return () => { live = false; window.clearTimeout(t) }
     }
     if (!value) return
@@ -50,9 +51,12 @@ function Pane({ volumes, value, onPick, path, setPath, selected, setSelected, wi
       setEntries([])
     })
     return () => { live = false }
-  }, [value, path, library, q, stamp, okay])
-  const shown = useMemo(() => (entries ?? []).filter((e) => e.name.toLowerCase().includes(q.toLowerCase()))
-    .sort((a, b) => Number(b.folder) - Number(a.folder) || (sort === 'size' ? b.size - a.size : a.name.localeCompare(b.name))), [entries, q, sort])
+  }, [value, path, library, q, stamp, okay, librarySort])
+  const shown = useMemo(() => {
+    const list = (entries ?? []).filter((e) => e.name.toLowerCase().includes(q.toLowerCase()))
+      .sort((a, b) => Number(b.folder) - Number(a.folder) || (sort === 'size' ? b.size - a.size : a.name.localeCompare(b.name)))
+    return sort === 'year' || sort === 'year_desc' ? [...list.filter((e) => e.folder), ...byYear(list.filter((e) => !e.folder), sort, (e) => e.year)] : list
+  }, [entries, q, sort])
   const toggle = (id: string) => setSelected(selected.includes(id) ? selected.filter((x) => x !== id) : [...selected, id])
   const join = (n: string) => (path ? `${path}/${n}` : n)
   const crumbs = path ? path.split('/') : []
@@ -72,7 +76,8 @@ function Pane({ volumes, value, onPick, path, setPath, selected, setSelected, wi
           {volumes.map((v) => <option key={v.id} value={v.id} disabled={!v.available}>{v.label}{v.available ? '' : ' (not connected)'}</option>)}
         </select>
         <input type="search" placeholder="Search" aria-label="Search" value={q} onChange={(e) => setQ(e.target.value)} />
-        {!library && <select value={sort} aria-label="Sort by" onChange={(e) => setSort(e.target.value as Sort)} style={{ flex: 0 }}><option value="name">Name</option><option value="size">Size</option></select>}
+        <SortBy<'name' | 'size'> value={library && sort === 'size' ? 'name' : sort} onChange={setSort}
+          others={library ? [['name', 'Name']] : [['name', 'Name'], ['size', 'Size']]} />
       </div>
       {!library && vol && (
         <div className="crumbs">
@@ -88,13 +93,14 @@ function Pane({ volumes, value, onPick, path, setPath, selected, setSelected, wi
         {library ? (games === null ? <li><Spinner /></li> : games.map((g) => (
           <li key={g.id} draggable onDragStart={() => { if (!selected.includes(String(g.id))) setSelected([String(g.id)]) }}>
             <input type="checkbox" aria-label={g.title} checked={selected.includes(String(g.id))} onChange={() => toggle(String(g.id))} />
-            <button className="linklike grow" onClick={() => onOpenGame(g.id)}>{g.title}</button><span className="tag">{g.format.toUpperCase()}</span>
+            <button className="linklike grow" onClick={() => onOpenGame(g.id)}>{g.title}</button>{g.year && <span className="muted small">{g.year}</span>}<span className="tag">{g.format.toUpperCase()}</span>
           </li>))) : entries === null ? <li><Spinner /></li> : shown.map((e) => (
           <li key={e.name} draggable={!e.folder && withLibrary} onDragStart={() => { if (!selected.includes(join(e.name))) setSelected([join(e.name)]) }}>
             {withLibrary && !e.folder && <input type="checkbox" aria-label={e.name} checked={selected.includes(join(e.name))} onChange={() => toggle(join(e.name))} />}
             {e.folder ? <button className="linklike grow" onClick={() => { setPath(join(e.name)); setSelected([]) }}>📁 {e.name}</button> : <span className="grow" title={e.name}>{e.name}</span>}
             {e.gameId ? <button className="linklike small" onClick={() => onOpenGame(e.gameId!)}>{e.role === 'save' ? 'Save disk' : 'In library'}</button>
               : !e.folder && /\.(prg|crt|d64|d71|d81|g64|t64|p00|sid)$/i.test(e.name) && <button className="linklike small" onClick={() => addToLibrary(e.name)}>Add to library</button>}
+            {!e.folder && e.year && <span className="muted small">{e.year}</span>}
             {!e.folder && <span className="muted small">{formatBytes(e.size)}</span>}
           </li>))}
         {((library && games?.length === 0) || (!library && entries && !ask && !shown.length)) && <li className="muted">Nothing here.</li>}

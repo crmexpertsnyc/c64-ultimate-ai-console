@@ -11,6 +11,7 @@ from pydantic import BaseModel, Field
 from app.container import Container
 from app.profiles import profile_id
 from app.services.ask import AskError
+from app.services.launcher import library_id
 
 from .deps import get_container
 
@@ -282,7 +283,7 @@ async def device_progress(body: DeviceProgressBody | None = None, c: Container =
     Each read halts the C64's CPU for a moment, and a disk load that is running then ends early without an error.
     The firmware doesn't say when a drive is busy, so while a disk is in a drive nothing is read unless asked to."""
     from app.api.device import screen_sample
-    game_id = c.launcher.session.game_id
+    game_id = library_id(c.launcher.session.game_id)
     paused = await _reading_is_unsafe(c)
     if paused == "launching" or (paused and not (body and body.force)):
         return {"gameId": game_id, "metrics": {}, "unlocked": [], "newBest": None, "sample": None, "paused": paused}

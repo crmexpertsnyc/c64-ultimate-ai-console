@@ -31,6 +31,7 @@ from sqlalchemy import or_, select
 from app.library.media import DiskImage, p00_extract_prg, t64_entries, t64_extract_prg
 from app.library.scanner import DISK_FORMATS, EXTENSIONS, ParsedName, parse_filename, place_in_set
 from app.library.titles import loose_key, tidy_title
+from app.library.years import Sort, in_order
 from app.models.db import Game, Media
 
 log = logging.getLogger("c64.tidy")
@@ -594,7 +595,7 @@ class TidyService:
             "ready": sum(g["state"] == "ready" for g in r["games"]), "counts": r["counts"], "notes": r["notes"],
             "questions": len(r["questions"]), "pickedBytes": sum(g["size"] for g in r["games"] if g["state"] == "ready")}}
 
-    def games(self, show: str, q: str, offset: int, limit: int) -> dict[str, Any]:
+    def games(self, show: str, q: str, offset: int, limit: int, sort: Sort = "title") -> dict[str, Any]:
         r = self.report() or {"games": [], "questions": [], "unreadable": []}
         words = q.lower().split()
 
@@ -608,6 +609,12 @@ class TidyService:
             rows = [g for g in r["games"] if hit(g["title"]) and (
                 show == "all" or (show == "maybe" and g["state"] == "maybe")
                 or (show == "versions" and (len(g["versions"]) > 1 or g["versions"][0]["copies"])))]
+            from .years import accepted
+            with self.c.sf() as s:
+                first = accepted(s)
+            if first:
+                rows = [{**g, "year": first.get(exact_key(g["title"])) or g["year"]} for g in rows]
+            rows = in_order(rows, sort, lambda g: g["year"])
         return {"total": len(rows), "items": rows[offset:offset + limit]}
 
     def csv(self) -> str:
@@ -617,17 +624,17 @@ class TidyService:
         r = self.report() or {"games": [], "unreadable": []}
         buf = io.StringIO()
         w = csv.writer(buf)
-        w.writerow(["Game", "File", "Result", "Reason"])
+        w.writerow(["Game", "File", "Result", "Reason", "Year"])
         for g in r["games"]:
             for n, v in enumerate(g["versions"]):
                 kind = ("Picked" if g["state"] == "ready" else "May not work") if n == 0 else "Other version"
                 for p in v["files"]:
-                    w.writerow([safe(g["title"]), safe(p), kind, safe(g["why"] if n == 0 else v["note"])])
+                    w.writerow([safe(g["title"]), safe(p), kind, safe(g["why"] if n == 0 else v["note"]), g["year"]])
                 for ps in v["copies"]:
                     for p in ps:
-                        w.writerow([safe(g["title"]), safe(p), "Copy", ""])
+                        w.writerow([safe(g["title"]), safe(p), "Copy", "", g["year"]])
         for u in r["unreadable"]:
-            w.writerow(["", safe(u["path"]), "Could not be read", safe(u["why"])])
+            w.writerow(["", safe(u["path"]), "Could not be read", safe(u["why"]), ""])
         return buf.getvalue()
 
 

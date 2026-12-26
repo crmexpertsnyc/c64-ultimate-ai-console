@@ -24,6 +24,7 @@ from app.models.manuals import Manual
 
 from .ai_json import ask_json
 from .ask import AskError
+from .launcher import library_id
 from .magazines import STOPWORDS, MagIndex, chunk_text, snippet, words
 from .vault import write_checked
 
@@ -372,7 +373,7 @@ class Manuals:
     # ------------------------------------------------------------ questions
     def current(self, ctx: dict[str, Any] | None = None) -> int | None:
         """The game a question is about: the one that is running, else the page the person is on."""
-        gid = self.c.launcher.session.game_id or (ctx or {}).get("selectedGameId")
+        gid = library_id(self.c.launcher.session.game_id) or (ctx or {}).get("selectedGameId")
         return int(gid) if str(gid or "").isdigit() else None
 
     def situation(self, game_id: int | None) -> list[str]:

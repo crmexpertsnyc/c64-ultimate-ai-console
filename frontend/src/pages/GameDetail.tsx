@@ -109,7 +109,7 @@ export function GameDetail() {
         <div className="detail-cover"><CoverArt game={game} size="lg" /></div>
         <div className="detail-main">
           <h1>{game.title} {game.favorite && <span className="star">★</span>}</h1>
-          <div className="muted">{[game.publisher, game.year, game.genre, game.category].filter(Boolean).join(' · ')}</div>
+          <div className="muted">{[game.publisher, game.year, game.releaseYear && game.releaseYear !== game.year ? `this version ${game.releaseYear}` : null, game.genre, game.category].filter(Boolean).join(' · ')}</div>
           {game.alternateNames.length > 0 && <div className="muted small">Also known as: {game.alternateNames.join(', ')}</div>}
           <Places places={game.places} />
           {game.details?.description && <p className="game-desc">{game.details.description}</p>}

@@ -58,6 +58,8 @@ export const post = <T,>(p: string, b?: unknown) => request<T>('POST', p, b ?? {
 
 export interface DetailsJob { running: boolean; done: number; total: number; filled: number; errors: number; current: string | null; lastError?: string | null }
 
+export type SortOrder = 'title' | 'year' | 'year_desc'
+
 export interface LibraryQuery {
   q?: string
   favorites?: boolean
@@ -73,6 +75,7 @@ export interface LibraryQuery {
   joystick_port?: number
   place?: PlaceFilter
   fits?: string
+  sort?: SortOrder
   limit?: number
   offset?: number
 }

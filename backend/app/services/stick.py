@@ -1,7 +1,8 @@
 """The list of what is on the C64's USB sticks and SD card and on a TeensyROM, and which of it is in the app.
 
 Only ``Volume.list`` and ``Volume.read`` are used here: nothing is written, moved, deleted or started on the C64. It runs
-when a person asks for it, never by itself, and stops when a game is started. A list replaces the earlier one only when
+when a person asks for it, and again after the app itself put files on a stick that was listed before (never on a
+TeensyROM); it stops when a game is started. A list replaces the earlier one only when
 it is complete. Reading a TeensyROM can reset the C64, so that needs a person's word each time (``may_reset``). Names and
 sizes give "probably the same"; only reading and comparing a file gives "the same".
 """
@@ -22,20 +23,24 @@ from typing import Any
 from sqlalchemy import delete, func, insert, or_, select
 
 from app.library.places import PLACE_OF
-from app.library.scanner import DISK_FORMATS, EXTENSIONS
+from app.library.scanner import DISK_FORMATS, EXTENSIONS, inspect_data
+from app.library.years import Sort, in_order, year_in
 from app.models.db import Game, Media
-from app.models.platform import MediaLocation
+from app.models.platform import MediaLocation, TransferJob
 from app.models.stick import Stick, StickCatalog, StickFile, StickTitle
 
 from .catalog import MAX_TOTAL_BYTES
+from .launcher import load_time, printed
 from .storage import MAX_READ_BACK, Entry, NeedsReset, StorageError, Volume, clean_path, device_name, may_reset
 from .tidy import MUSIC, SMALLEST, File, exact_key, make_sets, read_name
+from .years import accepted
 
 log = logging.getLogger("c64.stick")
 
 MAX_FILES, MAX_FOLDERS, MAX_DEPTH = 100_000, 20_000, 15
 SKIP = {"system volume information", "$recycle.bin", "found.000", "lost+found"}
 FORMATS = {**{ext: f for ext, f in EXTENSIONS.items() if f not in MUSIC}, ".tap": "tap"}
+PLAYABLE = DISK_FORMATS | {"prg", "crt", "t64", "p00"}
 
 
 class Stopped(Exception):
@@ -52,6 +57,7 @@ def _above(path: str) -> str:
 
 
 class StickService:
+    QUIET = 2.0                         # seconds without a new copy before the list is read again
     PAUSE = 0.02                        # between folders: the C64's file service gets some air
 
     def __init__(self, container):  # noqa: ANN001
@@ -59,14 +65,53 @@ class StickService:
         self.task: asyncio.Task | None = None
         self.job: dict[str, Any] = {"running": False, "kind": None, "volumeId": None, "done": 0, "total": 0, "files": 0,
                                     "error": None}
-        self._stop = False
+        self._stop = self._cut = False
+        self._changed: dict[int, datetime] = {}         # storages the app copied to since they were listed
+        self._follower: asyncio.Task | None = None
         self._matching = asyncio.Lock()
 
     async def stop(self) -> None:
         self._stop = True
-        if self.task and not self.task.done():
-            self.task.cancel()
-            await asyncio.gather(self.task, return_exceptions=True)
+        for t in (self._follower, self.task):
+            if t and not t.done():
+                t.cancel()
+                await asyncio.gather(t, return_exceptions=True)
+
+    # ------------------------------------------------------------------ after the app copied something
+    def changed(self, volume_id: int) -> None:
+        """The app put files on this storage: list it again when the C64 is free. One that was never listed stays that way."""
+        vol = self.c.platform._volumes.get(volume_id)
+        if vol is None or vol.interrupts or vol.kind not in PLACE_OF:
+            return
+        with self.sf() as s:
+            if s.get(StickCatalog, volume_id) is None:
+                return
+        self._changed[volume_id] = datetime.now(UTC)
+        if self._follower is None or self._follower.done():
+            self._follower = asyncio.create_task(self._follow(), name="stick-again", context=contextvars.Context())
+
+    def _copying(self) -> bool:
+        with self.sf() as s:
+            return s.scalar(select(TransferJob.id).where(TransferJob.state.in_(("queued", "running"))).limit(1)) is not None
+
+    async def _follow(self) -> None:
+        while self._changed:
+            await asyncio.sleep(self.QUIET)
+            now = datetime.now(UTC)
+            volume_id, since = next(
+                ((v, t) for v, t in self._changed.items() if (now - t).total_seconds() >= self.QUIET), (None, now))
+            if volume_id is None or self.job["running"] or self._in_use() or self._copying():
+                continue
+            try:
+                await self.start("list", volume_id)
+                await asyncio.wait({self.task})
+                if self._cut:                           # a game was started meanwhile: once more, later
+                    self.job["error"] = None
+                    continue
+            except Exception as exc:  # noqa: BLE001 - taken out, or the C64 is off: the person can still read it
+                log.info("listing storage %s again: %s", volume_id, exc)
+            if self._changed.get(volume_id) == since:
+                del self._changed[volume_id]
 
     # ------------------------------------------------------------------ jobs
     def _in_use(self) -> str | None:
@@ -91,7 +136,7 @@ class StickService:
             raise StorageError(f"Nothing was read, because {why}. Reset the C64 or wait, then try again.")
         # set before the first await: two quick clicks must not start two jobs
         self.job = {"running": True, "kind": kind, "volumeId": volume_id, "done": 0, "total": 0, "files": 0, "error": None}
-        self._stop = False
+        self._stop = self._cut = False
         try:
             vol = await self._volume(volume_id, allow_interrupt)
         except BaseException:
@@ -122,6 +167,7 @@ class StickService:
         if self._stop:
             raise Stopped()
         if why := self._in_use():
+            self._cut = True
             raise Stopped(f", because {why}")
 
     # ------------------------------------------------------------------ list
@@ -188,6 +234,8 @@ class StickService:
             raise StorageError("The storage was taken out or swapped while it was read.")
         async with self._matching:
             await asyncio.to_thread(self._save, volume_id, began, found, unread, counts)
+        if (t := self._changed.get(volume_id)) and t < began:
+            del self._changed[volume_id]
 
     def _save(self, volume_id: int, began: datetime, found: list[tuple[str, str, Entry]], unread: list[str],
               counts: dict[str, int]) -> None:
@@ -382,6 +430,42 @@ class StickService:
         await self.refresh_matches()
         return game_id
 
+    async def play(self, title_id: int, source: str = "ui"):  # noqa: ANN201
+        """Starts a title on the C64 from its own stick. The stick is only read, and its disks go in write-protected. When the
+        same files are in the app, the library game is started, with its settings, saves and scores."""
+        with self.sf() as s:
+            t = s.get(StickTitle, title_id)
+            if t is None or t.match == "save":
+                raise StorageError("That is not in the list any more. Read the storage again.")
+            title, volume_id, fmt = t.title, t.volume_id, t.format
+            files = [(f.path, f.number, f.size) for f in s.scalars(
+                select(StickFile).where(StickFile.title_id == title_id).order_by(StickFile.number))]
+            mine = t.game_id if t.match == "same" and t.game_id and s.scalar(select(func.count()).select_from(Media).where(
+                Media.game_id == t.game_id, Media.missing.is_(False))) else None
+        if fmt not in PLAYABLE:
+            raise StorageError(f"The C64 can't start {fmt.upper()} files from here.")
+        if self.c.launcher.current_job():
+            raise StorageError("Another game is being started.")
+        vol = await self._volume(volume_id, False)
+        if PLACE_OF[vol.kind] != "c64":
+            raise StorageError("Only games on the C64's own stick or SD card can be started here.")
+        if mine:
+            return await self.c.launcher.launch(mine, source=source)
+        out: list[dict[str, Any]] = []
+        for n, (path, _, size) in enumerate(files, 1):
+            entry = await vol.find(path)
+            if entry is None or entry.folder or entry.size != size:
+                raise StorageError(f"{path.rpartition('/')[2]} is not there any more, or it has changed. Read the storage again.")
+            stem = path.rpartition("/")[2].rpartition(".")[0].rstrip(" )]")
+            out.append({"path": f"/{vol.root}/{path}", "format": FORMATS[_ext(path)], "diskNumber": n,
+                        "label": stem if printed(stem, n)[1] else None})
+        seconds = 0.0
+        if fmt not in ("prg", "crt"):                   # which program starts it, or the program inside a tape file
+            data = await vol.read(files[0][0])
+            out[0]["info"], seconds = await asyncio.to_thread(inspect_data, data, fmt), load_time(data, fmt)
+            out[0]["data"] = data if fmt in ("t64", "p00") else None
+        return await self.c.launcher.launch_from_stick(title_id, title, out, seconds, source)
+
     async def summary(self) -> dict[str, Any]:
         problems = await self.c.platform.refresh()
         await self.refresh_matches()
@@ -403,15 +487,29 @@ class StickService:
                     continue
                 files, size = work.get(v.id, (0, 0))
                 out.append({"id": v.id, "place": place, "label": v.label, "name": names.get(v.id, ""),
-                            "connected": there, "list": cat and {
+                            "connected": there, "outdated": v.id in self._changed, "list": cat and {
                     "at": _iso(cat.at), **cat.counts, "unreadFolders": cat.unread,
                     "titles": {m: by[v.id].get(m, 0) for m in ("same", "likely", "version", "new")},
                     "toCompare": {"files": files, "bytes": size or 0}}})
             return {"volumes": out, "teensyrom": bool(self.c.platform.settings.TEENSYROM_URL.strip()),
                     "problem": problems.get("teensyrom"), "job": dict(self.job), "inUse": self._in_use()}
 
+    @staticmethod
+    def years(s, rows: list[StickTitle]) -> dict[int, int | None]:  # noqa: ANN001
+        """The year of the same game in the library, which a person can correct, else an accepted original year, else the one in
+        the file or folder name."""
+        mine = dict(s.execute(select(Game.id, Game.year).where(Game.year.is_not(None))).all())
+        first = accepted(s)
+        out = {t.id: mine.get(t.game_id) or (first.get(exact_key(t.title)) if first else None) for t in rows}
+        if todo := {i for i, y in out.items() if y is None}:
+            which = (StickFile.title_id.in_(todo) if len(todo) <= 200 else StickFile.volume_id.in_({t.volume_id for t in rows}))
+            for title_id, path in s.execute(select(StickFile.title_id, StickFile.path).where(which).order_by(StickFile.number)):
+                if title_id in todo and out[title_id] is None:
+                    out[title_id] = year_in(path)
+        return out
+
     async def titles(self, volume_id: int | None = None, show: str = "all", q: str = "", game_id: int | None = None,
-                     offset: int = 0, limit: int = 50) -> dict[str, Any]:
+                     offset: int = 0, limit: int = 50, sort: Sort = "title") -> dict[str, Any]:
         await self.refresh_matches()
         with self.sf() as s:
             where = [StickTitle.match != "save"]
@@ -426,8 +524,14 @@ class StickService:
                 where.append(or_(func.lower(StickTitle.title).contains(text, autoescape=True),
                                  func.lower(StickTitle.folder).contains(text, autoescape=True)))
             total = s.scalar(select(func.count(StickTitle.id)).where(*where)) or 0
-            rows = list(s.scalars(select(StickTitle).where(*where).order_by(func.lower(StickTitle.title), StickTitle.id)
-                                  .offset(offset).limit(limit)))
+            stmt = select(StickTitle).where(*where).order_by(func.lower(StickTitle.title), StickTitle.id)
+            if sort == "title":
+                rows = list(s.scalars(stmt.offset(offset).limit(limit)))
+                years = self.years(s, rows)
+            else:
+                rows = list(s.scalars(stmt))
+                years = self.years(s, rows)
+                rows = in_order(rows, sort, lambda t: years[t.id])[offset:offset + limit]
             files: dict[int, list[StickFile]] = defaultdict(list)
             for f in s.scalars(select(StickFile).where(StickFile.title_id.in_([t.id for t in rows])).order_by(StickFile.number)):
                 files[f.title_id].append(f)
@@ -435,9 +539,11 @@ class StickService:
             here = set(s.scalars(select(Media.game_id).where(Media.game_id.in_([t.game_id for t in rows if t.game_id]),
                                                              Media.missing.is_(False))))
             return {"total": total, "items": [{
-                "id": t.id, "title": t.title, "format": t.format, "size": t.size, "missing": t.missing, "match": t.match,
+                "id": t.id, "title": t.title, "year": years[t.id],
+                "format": t.format, "size": t.size, "missing": t.missing, "match": t.match,
                 "gameId": t.game_id, "inApp": t.game_id in here, "volumeId": t.volume_id, "volume": volumes[t.volume_id][0],
                 "connected": volumes[t.volume_id][1], "place": volumes[t.volume_id][2],
+                "canPlay": t.format in PLAYABLE and volumes[t.volume_id][2] == "c64",
                 "files": [f.path for f in files[t.id]]} for t in rows]}
 
 

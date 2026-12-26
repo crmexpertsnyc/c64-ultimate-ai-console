@@ -9,6 +9,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from pydantic import BaseModel, Field
 
 from app.container import Container
+from app.library.years import Sort
 
 from .bbs_api import is_admin
 from .deps import get_container
@@ -53,8 +54,9 @@ async def tidy_cancel(c: Container = Depends(admin)):
 
 @router.get("/api/tidy/games", summary="The report's games, questions or unreadable files")
 def tidy_games(show: Literal["all", "versions", "maybe", "questions", "unreadable"] = "all", q: str = Query("", max_length=80),
-               offset: int = Query(0, ge=0), limit: int = Query(50, ge=1, le=200), c: Container = Depends(admin)):
-    return c.tidy.games(show, q, offset, limit)
+               offset: int = Query(0, ge=0), limit: int = Query(50, ge=1, le=200), sort: Sort = "title",
+               c: Container = Depends(admin)):
+    return c.tidy.games(show, q, offset, limit, sort)
 
 
 @router.get("/api/tidy/report.csv", summary="The whole report as a spreadsheet")

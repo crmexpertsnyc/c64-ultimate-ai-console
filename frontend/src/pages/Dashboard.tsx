@@ -147,7 +147,7 @@ export function Dashboard() {
               {recent.map((g) => (
                 <button key={g.id} className="shelf-item" onClick={() => navigate(`/games/${g.id}`)}>
                   <CoverArt game={g} />
-                  <span>{g.title}</span>
+                  <span>{g.title}{g.year && <span className="muted"> {g.year}</span>}</span>
                 </button>
               ))}
             </div>

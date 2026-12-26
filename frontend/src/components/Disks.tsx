@@ -20,7 +20,7 @@ export function DiskBar({ big = false }: { big?: boolean }) {
   const { session, status } = useLive()
   const toast = useToast()
   const [busy, setBusy] = useState(false)
-  if (!status?.connected || !session?.gameId || session.disks.length < 2) return null
+  if (!status?.connected || !session?.title || session.disks.length < 2) return null
   const current = session.disks.find((d) => d.diskNumber === session.currentDisk)
   const games = session.disks.filter((d) => d.role !== 'save')
   const at = current ? games.indexOf(current) : -1

@@ -388,6 +388,7 @@ class Vault:
         if _sha(await vol.read(path)) != _sha(data):
             raise VaultError(f"{path} was not written correctly. Don't use it. The original is unchanged.")
         loc = self.c.platform.remember_save(volume_id, path, len(data), _sha(data), game_id)
+        self.c.platform.list_again(volume_id)
         return {"locationId": loc, "path": path, "volume": vol.label}
 
     async def working_copy(self, game_id: int, media_id: int, volume_id: int, folder: str, source: str = "ui") -> dict[str, Any]:

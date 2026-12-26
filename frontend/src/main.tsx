@@ -35,6 +35,7 @@ import { CollectPage } from './pages/CollectPage'
 import { FinderPage } from './pages/FinderPage'
 import { StickPage } from './pages/StickPage'
 import { TidyPage } from './pages/TidyPage'
+import { YearsPage } from './pages/YearsPage'
 import { StudioPage } from './pages/StudioPage'
 import { SettingsPage } from './pages/SettingsPage'
 import { Troubleshooting } from './pages/Troubleshooting'
@@ -114,6 +115,7 @@ createRoot(document.getElementById('root')!).render(
                 <Route path="on-this-pc" element={<FinderPage />} />
                 <Route path="stick" element={<StickPage />} />
                 <Route path="tidy" element={<TidyPage />} />
+                <Route path="years" element={<YearsPage />} />
                 <Route path="studio" element={<StudioPage />} />
                 <Route path="settings" element={<SettingsPage />} />
                 <Route path="troubleshooting" element={<Troubleshooting />} />

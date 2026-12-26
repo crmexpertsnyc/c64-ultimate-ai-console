@@ -8,6 +8,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
 
 from app.container import Container
+from app.library.years import Sort
 
 from .deps import get_container
 from .platform_api import by_person
@@ -64,8 +65,15 @@ async def stick_cancel(c: Container = Depends(get_container)):
 @router.get("/api/stick/titles", summary="The games on the C64's storage, as last read")
 async def stick_titles(volumeId: int | None = None, gameId: int | None = None, q: str = Query("", max_length=80),
                        show: Literal["all", "new", "same", "likely", "version"] = "all", offset: int = Query(0, ge=0),
-                       limit: int = Query(50, ge=1, le=200), c: Container = Depends(get_container)):
-    return await c.stick.titles(volumeId, show, q, gameId, offset, limit)
+                       limit: int = Query(50, ge=1, le=200), sort: Sort = "title", c: Container = Depends(get_container)):
+    return await c.stick.titles(volumeId, show, q, gameId, offset, limit, sort)
+
+
+@router.post("/api/stick/titles/{title_id}/play", summary="Start a title on the C64 from its own stick; the stick is only read")
+async def stick_play(title_id: int, c: Container = Depends(get_container), source: str = Depends(by_person)):
+    if not c.device.connected:
+        raise HTTPException(503, "The C64 is not connected.")
+    return (await c.stick.play(title_id, source)).to_dict()
 
 
 @router.post("/api/stick/titles/{title_id}/add", summary="Add a title from the C64's storage to the library")

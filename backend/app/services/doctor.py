@@ -17,6 +17,7 @@ from app.library.media import DiskImage
 from app.models.db import Game, GameIssue
 
 from .disk_plan import NEEDS
+from .launcher import library_id
 from .releases import CANT_START
 
 NEEDS_CAPABILITY = {
@@ -563,7 +564,7 @@ class Doctor:
         """The library game someone means: by name, or "this game" for the open page or the running game."""
         name = name.strip(" \"'“”")
         if name.lower() in THIS:
-            return context.get("selectedGameId") or self.c.launcher.session.game_id
+            return context.get("selectedGameId") or library_id(self.c.launcher.session.game_id)
         from app.library.repository import LibraryRepository
 
         with self.c.sf() as s:

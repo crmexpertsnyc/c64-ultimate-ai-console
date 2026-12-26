@@ -57,7 +57,7 @@ add the `Authorization` header when you use a token.
 claude mcp add --transport http --scope user c64 http://localhost:8064/mcp
 
 # console elsewhere / with a token
-claude mcp add --transport http --scope user c64 http://192.168.1.226:8064/mcp --header "Authorization: Bearer <token>"
+claude mcp add --transport http --scope user c64 http://192.168.1.50:8064/mcp --header "Authorization: Bearer <token>"
 ```
 
 `--scope user` makes it available in all your projects (`local` = this project only, the default;
@@ -96,7 +96,7 @@ Use the `mcp-remote` bridge (needs Node.js on that computer) and a token:
   "mcpServers": {
     "c64": {
       "command": "npx",
-      "args": ["-y", "mcp-remote", "http://192.168.1.226:8064/mcp", "--allow-http",
+      "args": ["-y", "mcp-remote", "http://192.168.1.50:8064/mcp", "--allow-http",
                "--header", "Authorization:${AUTH_HEADER}"],
       "env": { "AUTH_HEADER": "Bearer <token>" }
     }

@@ -1,4 +1,5 @@
 import { get, post, qs } from './api'
+import type { SortOrder } from './api'
 
 export type Show = 'all' | 'versions' | 'maybe' | 'questions' | 'unreadable'
 export interface TidyVersion {
@@ -23,6 +24,6 @@ export const tidy = {
   status: () => get<TidyStatus>('/api/tidy'),
   scan: (folders: string[], region: string | null) => post<TidyStatus>('/api/tidy/scan', { folders, region }),
   cancel: () => post('/api/tidy/cancel'),
-  rows: <T>(show: Show, q: string, offset: number) =>
-    get<{ total: number; items: T[] }>(`/api/tidy/games${qs({ show, q, offset, limit: 50 })}`),
+  rows: <T>(show: Show, q: string, offset: number, sort: SortOrder = 'title') =>
+    get<{ total: number; items: T[] }>(`/api/tidy/games${qs({ show, q, offset, limit: 50, sort })}`),
 }

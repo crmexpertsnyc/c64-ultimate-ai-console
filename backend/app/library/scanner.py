@@ -236,6 +236,13 @@ def inspect_file(path: Path, fmt: str) -> dict:
             return {"note": "large file; header not parsed"}
         with path.open("rb") as fh:
             data = fh.read(MAX_PARSE_BYTES)
+    except OSError as exc:
+        return {"parseError": str(exc)}
+    return inspect_data(data, fmt)
+
+
+def inspect_data(data: bytes, fmt: str) -> dict:
+    try:
         if fmt in ("d64", "d71", "d81"):
             disk = DiskImage(data, fmt)
             directory = disk.directory()
@@ -257,7 +264,7 @@ def inspect_file(path: Path, fmt: str) -> dict:
             return {"c64Name": name, "loadAddress": f"${prg[0] | (prg[1] << 8):04X}", "size": len(prg)}
         if fmt == "prg" and len(data) >= 2:
             return {"loadAddress": f"${data[0] | (data[1] << 8):04X}", "size": len(data)}
-    except (OSError, ValueError, IndexError) as exc:
+    except (ValueError, IndexError) as exc:
         return {"parseError": str(exc)}
     return {}
 

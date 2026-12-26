@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
 import { useDialog } from '../hooks/useDialog'
 import { errorMessage, post } from '../services/api'
+import type { SortOrder } from '../services/api'
 import type { AuditEntry, CapState, LaunchJob } from '../shared/types'
 import { useToast } from './Toasts'
 
@@ -66,6 +67,28 @@ export function Empty({ children }: { children: ReactNode }) {
   return <div className="empty">{children}</div>
 }
 
+/** Order of a list of games. Games without a known year come last. */
+export function SortBy<T extends string = 'title'>({ value, onChange, others = [['title' as T, 'Title']] }: {
+  value: T | 'year' | 'year_desc'; onChange: (s: T | 'year' | 'year_desc') => void; others?: [T, string][]
+}) {
+  const up = value === 'year', down = value === 'year_desc'
+  return (
+    <div className="sort-by" role="group" aria-label="Sort by">
+      <span className="muted small">Sort by:</span>
+      {others.map(([k, label]) => <button key={k} type="button" className={`chip ${value === k ? 'on' : ''}`} aria-pressed={value === k} onClick={() => onChange(k)}>{label}</button>)}
+      <button type="button" className={`chip ${up || down ? 'on' : ''}`} aria-pressed={up || down} onClick={() => onChange(up ? 'year_desc' : 'year')}
+        title="Click again to turn the order around. Games without a known year come last.">{up ? 'Year ▲ oldest first' : down ? 'Year ▼ newest first' : 'Year ▲▼'}</button>
+    </div>
+  )
+}
+
+/** For lists that are already here: by year, unknown last, otherwise in the order they came. */
+export function byYear<T>(rows: T[], sort: SortOrder, year: (r: T) => number | null | undefined): T[] {
+  if (sort === 'title') return rows
+  const sign = sort === 'year_desc' ? -1 : 1
+  return [...rows].sort((a, b) => Number(!year(a)) - Number(!year(b)) || sign * ((year(a) || 0) - (year(b) || 0)))
+}
+
 export function LaunchProgress({ job }: { job: LaunchJob | null }) {
   const toast = useToast()
   if (!job) return null
@@ -81,6 +104,7 @@ export function LaunchProgress({ job }: { job: LaunchJob | null }) {
         </span>
         {job.status === 'running' && <button className="btn btn-sm" onClick={stop} title="Nothing more is sent to the C64">Stop</button>}
       </div>
+      {job.status === 'running' && job.needs && <div className="banner banner-warn" role="alert"><strong>Your turn:</strong> {job.needs}</div>}
       <ol className="steps">
         {job.steps.map((s, i) => (
           <li key={i} className={`step step-${s.status}`}>

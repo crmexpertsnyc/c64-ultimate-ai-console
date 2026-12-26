@@ -9,7 +9,7 @@ export interface Machines {
   machines: { id: number; name: string; interfaces: MachineInterface[] }[]
   volumes: Volume[]; problems: Record<string, string>; writesOn: boolean; busy: { what: string } | null
 }
-export interface Entry { name: string; size: number; folder: boolean; modified: string; gameId: number | null; role: string | null }
+export interface Entry { name: string; year: number | null; size: number; folder: boolean; modified: string; gameId: number | null; role: string | null }
 export interface PlanItem {
   name: string; title: string | null; path: string; size: number; note: string | null; suggested?: string
   state: 'new' | 'check' | 'conflict' | 'unsupported'

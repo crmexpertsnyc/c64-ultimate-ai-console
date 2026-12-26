@@ -107,7 +107,7 @@ class Container:
         self.launcher.after_launch.append(self._auto_cover)
         self.launcher.after_launch.append(self._taste_play)
         self.catalog.cover_hook = self.ensure_cover
-        self.cover_state: dict[str, Any] = {"running": False, "total": 0, "done": 0, "found": 0}
+        self.cover_state: dict[str, Any] = {"running": False, "total": 0, "done": 0, "found": 0, "problem": None}
         self._cover_task: asyncio.Task | None = None
         self._archives: list[str] = []
         self.archive_state: dict[str, Any] = {"running": False, "waiting": 0, "done": 0, "added": 0, "problems": []}
@@ -308,16 +308,20 @@ class Container:
             raise RuntimeError("cover art search is already running")
         with self.sf() as db:
             ids = game_ids or list(db.scalars(select(Game.id)))
-        self.cover_state = {"running": True, "total": len(ids), "done": 0, "found": 0}
+        self.cover_state = {"running": True, "total": len(ids), "done": 0, "found": 0, "problem": None}
 
         async def run() -> None:
             try:
                 for gid in ids:
                     r = await self.ensure_cover(gid, force=force)
                     self.cover_state["done"] += 1
-                    if r.get("source") in ("boxart", "title", "csdb"):
+                    if r.get("coverUrl"):
                         self.cover_state["found"] += 1
                     self.hub.publish("covers", dict(self.cover_state))
+                if not self.settings.COVER_ART_ONLINE:
+                    self.cover_state["problem"] = "off"
+                elif self.boxart.out_of_reach:
+                    self.cover_state["problem"] = "unreachable"
             finally:
                 self.cover_state["running"] = False
                 self.hub.publish("covers", dict(self.cover_state))
