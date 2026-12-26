@@ -464,6 +464,9 @@ class CollectService:
             if online and (use["today"] >= cfg["perDay"] or day <= 0):
                 self._note(iid, "Waiting for tomorrow: today's limit is reached")
                 continue
+            if item.source == "csdb" and self.c.rest.resting("csdb"):
+                self._note(iid, "Waiting: CSDb is limiting requests, so this follows later")
+                continue
             if fetched and online and self.pause:
                 await asyncio.sleep(self.pause)
             fetched = fetched or online

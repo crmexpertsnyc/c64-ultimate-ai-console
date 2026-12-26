@@ -395,3 +395,17 @@ def test_strangers_and_agents_have_no_access(app_client):
             assert r.status_code == 403
     from pathlib import Path
     assert "collect" not in Path("app/mcp/server.py").read_text(encoding="utf-8").replace("collection", "")
+
+
+def test_csdb_downloads_wait_while_csdb_asks_for_rest(app, shelf):
+    release(app, 7, "Fern Path")
+    shelf.releases["7"] = ("fern.prg", b"\x01\x08" + b"fern" * 40)
+    on(app)
+    assert app.post("/api/collect/rules", json={"category": "game", "words": ""}).status_code == 200
+    app.box.rest._until["csdb"] = time.time() + 100
+    run(app)
+    waiting = items(app)["Fern Path"]
+    assert waiting["state"] == "waiting" and "limiting requests" in waiting["note"] and not shelf.calls
+    app.box.rest._until.clear()
+    run(app)
+    assert items(app)["Fern Path"]["state"] == "done" and len(shelf.calls) == 1

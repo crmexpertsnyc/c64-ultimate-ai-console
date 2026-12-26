@@ -24,6 +24,7 @@ from typing import Any
 import httpx
 from PIL import Image
 
+from app.services.site_rest import SiteRest
 from app.ultimate.streams import _FLAT_PALETTE, WIDTH, render_text_frame
 
 log = logging.getLogger("c64.screenshots")
@@ -88,6 +89,7 @@ class ScreenshotService:
     def __init__(self, data_dir_provider, device):  # noqa: ANN001
         self._data_dir = data_dir_provider
         self.device = device
+        self.rest = SiteRest()                           # the shared one is set by the container
 
     @property
     def folder(self) -> Path:
@@ -242,14 +244,20 @@ class ScreenshotService:
         missing = self.art_folder / f"csdb-{release_id}.none"
         if missing.exists() and time.time() - missing.stat().st_mtime < 7 * 86400:
             return None
+        if self.rest.resting("csdb"):
+            return None
         try:
             async with httpx.AsyncClient(timeout=15, follow_redirects=True) as c:
                 r = await c.get("https://csdb.dk/webservice/", params={"type": "release", "depth": 1, "id": release_id})
+                if self.rest.refused("csdb", r):             # says nothing about the picture
+                    return None
                 m = re.search(r"<ScreenShot>\s*(https://csdb\.dk/[^<\s]+)\s*</ScreenShot>", r.text)
                 if not m:
                     missing.touch()
                     return None
                 img = await c.get(m.group(1))
+                if self.rest.refused("csdb", img):
+                    return None
         except httpx.HTTPError as exc:
             log.info("CSDB art lookup failed for %s: %s", release_id, exc)
             return None

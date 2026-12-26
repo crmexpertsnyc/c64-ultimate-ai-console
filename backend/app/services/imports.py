@@ -29,6 +29,7 @@ from app.library.media import p00_extract_prg
 from app.library.scanner import scan_root
 from app.library.titles import tidy_title, title_key
 from app.models.db import Game, Media
+from app.services.site_rest import SLOW_DOWN, SiteRest
 
 from .assembly64 import PLAYABLE_ORDER, Assembly64Error, safe_cache_path
 from .catalog import MAX_TOTAL_BYTES, by_number, extract_playable
@@ -56,6 +57,7 @@ class ImportService:
         self._settings = settings_provider
         self.sf = session_factory
         self.cover_hook = cover_hook
+        self.rest = SiteRest()                           # the shared one is set by the container
         self._lock = asyncio.Lock()
 
     @property
@@ -125,13 +127,15 @@ class ImportService:
         async with httpx.AsyncClient(timeout=30, follow_redirects=True, headers={"User-Agent": "C64-AI-Console"}) as client:
             release = _CSDB_RELEASE.match(url)
             if release:  # a release page: ask CSDb's webservice for the release's download file
-                url = await _csdb_download_link(client, release.group(1))
+                url = await _csdb_download_link(client, release.group(1), self.rest)
             data = bytearray()
             try:
                 async with client.stream("GET", url) as r:
                     final = urlparse(str(r.url))
                     if (final.hostname or "").lower() not in DOWNLOAD_HOSTS:
                         raise ImportError_("the download left CSDb; open it in your browser instead")
+                    if self.rest.refused("csdb", r):
+                        raise ImportError_(SLOW_DOWN)
                     if r.status_code != 200:
                         raise ImportError_(f"download failed (HTTP {r.status_code})")
                     async for chunk in r.aiter_bytes():
@@ -245,11 +249,13 @@ async def find_elsewhere(title: str, brave_key: str, catalog=None, search=None) 
     return out
 
 
-async def _csdb_download_link(client: httpx.AsyncClient, release_id: str) -> str:
+async def _csdb_download_link(client: httpx.AsyncClient, release_id: str, rest: SiteRest | None = None) -> str:
     try:
         r = await client.get("https://csdb.dk/webservice/", params={"type": "release", "id": release_id, "depth": 2})
     except httpx.HTTPError as exc:
         raise ImportError_(f"CSDb unreachable: {type(exc).__name__}") from exc
+    if (rest or SiteRest()).refused("csdb", r):
+        raise ImportError_(SLOW_DOWN)
     links = re.findall(r"<Link>(.*?)</Link>", r.text)
     playable = [u for u in links if u.rsplit(".", 1)[-1].lower() in IMPORT_EXT
                 and (urlparse(u).hostname or "").lower() in DOWNLOAD_HOSTS]

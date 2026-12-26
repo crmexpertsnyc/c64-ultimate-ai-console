@@ -38,6 +38,7 @@ from .ai_json import ask_json
 from .ask import AskError
 from .crawlers import EVENT_CALENDARS, EVENT_SITES, find_event_dates, near_month, page_text, parse_ics, split_location
 from .news import NewsService, _parse, _plain, _text
+from .site_rest import SiteRest
 
 log = logging.getLogger("c64.events")
 
@@ -408,6 +409,7 @@ class EventService:
                  enabled: Callable[[], bool] | None = None):
         self.ask, self.sf, self.hub = ask, sf, hub
         self._fetch = fetch or NewsService._http_get
+        self.rest = SiteRest()                           # the shared one is set by the container
         self._enabled = enabled or (lambda: True)
         self.today: Callable[[], date] = date.today
         self.detail_gap = DETAIL_GAP
@@ -563,12 +565,15 @@ class EventService:
                     due.append((e.id, e.page_url))
         done = 0
         for n, (event_id, page_url) in enumerate(due[:limit]):
+            if self.rest.resting("csdb"):
+                break
             if n and self.detail_gap:
                 await asyncio.sleep(self.detail_gap)
             try:
                 info = parse_csdb_event_page(await self._fetch(page_url))
             except Exception as exc:  # noqa: BLE001 - next time
-                log.info("CSDb event page %s failed: %s", page_url, exc)
+                if not self.rest.refused("csdb", exc):
+                    log.info("CSDb event page %s failed: %s", page_url, exc)
                 continue
             with self.sf() as s:
                 e = s.get(Event, event_id)

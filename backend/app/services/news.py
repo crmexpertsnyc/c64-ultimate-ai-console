@@ -45,6 +45,7 @@ from .discover import group
 from .game_store import LABELS as STORE_LABELS
 from .game_store import SHOPS
 from .imports import DOWNLOAD_HOSTS, IMPORT_EXT
+from .site_rest import SiteRest
 from .sources import pouet_file
 
 log = logging.getLogger("c64.news")
@@ -348,6 +349,9 @@ def parse_youtube(xml: str, label: str, c64only: bool) -> list[dict[str, Any]]:
 STATS_DAYS = 60                 # releases younger than this keep getting their numbers refreshed
 STATS_PER_RUN = 150             # pages read per check (one at a time, politely spaced)
 STATS_GAP = 1.0                 # seconds between page reads
+CSDB_PER_RUN = 40               # CSDb is run by volunteers and refuses quick visitors: fewer pages,
+CSDB_SLOWER = 5                 # and this many times the gap
+GIVE_UP = 3                     # failures in a row before a site is left alone until the next check
 
 
 def parse_csdb_page(page: str) -> dict[str, Any]:
@@ -459,6 +463,8 @@ class NewsService:
         self._fetch = fetch or self._http_get
         self._task: asyncio.Task | None = None
         self._stats_task: asyncio.Task | None = None
+        self._stats_lock = asyncio.Lock()
+        self.rest = SiteRest()                                       # the shared one is set by the container
         self._lock = asyncio.Lock()
         self.state: dict[str, Any] = {"checkedAt": None, "running": False, "errors": {}, "added": 0}
         self.digest: dict[str, Any] | None = None
@@ -688,7 +694,14 @@ class NewsService:
 
     async def update_stats(self, limit: int = STATS_PER_RUN, gap: float = STATS_GAP) -> int:
         """Read the release pages (CSDb, itch.io) of recent releases for their downloads / votes / ratings.
-        Newer releases are re-read more often; one page at a time, spaced out, to be a polite visitor."""
+        Newer releases are re-read more often; one page at a time, spaced out, to be a polite visitor.
+        A site that says "too many requests" is left alone for hours."""
+        if self._stats_lock.locked():                    # already at it: never two at a time
+            return 0
+        async with self._stats_lock:
+            return await self._update_stats(limit, gap)
+
+    async def _update_stats(self, limit: int, gap: float) -> int:
         now = datetime.now(UTC)
         with self.sf() as s:
             rows = s.scalars(select(NewsItem).where(
@@ -702,14 +715,25 @@ class NewsService:
                 if at is None or now - at > every:
                     due.append((at or datetime.min.replace(tzinfo=UTC), n.id, n.source, n.url))
         due.sort()                                       # never-read first, then the stalest
-        done = 0
+        csdb = [d for d in due if d[2] == "csdb"][:CSDB_PER_RUN]
+        due = sorted(csdb + [d for d in due if d[2] != "csdb"])
+        done, asked, failed = 0, 0, {"csdb": 0, "itch": 0}
         for _, item_id, source, url in due[:limit]:
+            site = "csdb" if source == "csdb" else "itch"
+            if failed[site] >= GIVE_UP or self.rest.resting(site):
+                continue
+            asked += 1
+            if gap and asked > 1:
+                await asyncio.sleep(gap * (CSDB_SLOWER if site == "csdb" else 1))
             try:
                 page = await self._fetch(url)
                 stats = parse_csdb_page(page) if source == "csdb" else parse_itch_page(page)
             except Exception as exc:  # noqa: BLE001 - try again next time
-                log.info("stats for %s failed: %s", url, exc)
+                if not self.rest.refused(site, exc):
+                    log.info("stats for %s failed: %s", url, exc)
+                failed[site] += 1
                 continue
+            failed[site] = 0
             with self.sf() as s:
                 n = s.get(NewsItem, item_id)
                 if n:
@@ -718,8 +742,6 @@ class NewsService:
                     n.stats, n.stats_at = stats, datetime.now(UTC)
                     s.commit()
                     done += 1
-            if gap:
-                await asyncio.sleep(gap)
         if done:
             self.rank()
         return done

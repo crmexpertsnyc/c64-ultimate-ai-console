@@ -56,6 +56,8 @@ class Container:
         register_secret(s.EBAY_CLIENT_SECRET)
         self.ask = AskService(lambda: self.config.settings, lambda: self.provider, self.sf, self.catalog)
         self.router.ask = self.ask
+        from app.services.site_rest import SiteRest
+        self.rest = SiteRest(lambda: self.config.settings.data_path)      # sites that said "too many requests"
         from app.services.imports import ImportService
         self.imports = ImportService(lambda: self.config.settings, self.sf, cover_hook=self.ensure_cover)
         from app.services.guide import GuideService
@@ -103,6 +105,9 @@ class Container:
         self.screenshots = ScreenshotService(lambda: self.config.settings.data_path, self.device)
         self.live = LiveService(lambda: self.config.settings, self.device, self.hub)
         from app.services.boxart import BoxArtService
+        for svc in (self.imports, self.news, self.screenshots, getattr(self, "events", None)):
+            if svc is not None:
+                svc.rest = self.rest
         self.boxart = BoxArtService(lambda: self.config.settings.data_path)
         self.launcher.after_launch.append(self._auto_cover)
         self.launcher.after_launch.append(self._taste_play)
