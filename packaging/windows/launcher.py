@@ -1,6 +1,8 @@
 """RetroPilot AI: starts the console from an installed Windows app (no Python, no terminal).
 
     "RetroPilot AI.exe"            start it (or, if it is already running, just open it in the browser)
+    "RetroPilot AI.exe" game.prg   add the file to the library (starting first if needed) and show it; what a double-click on
+                                   a C64 file does. It never starts the game on the C64.
     "RetroPilot AI.exe" --quit     ask the running copy to stop, and wait until it has (used by the installer)
 
 Differences from running the open-source version:
@@ -22,6 +24,9 @@ import socket
 import sys
 import threading
 import time
+import urllib.error
+import urllib.parse
+import urllib.request
 import webbrowser
 from pathlib import Path
 
@@ -29,6 +34,8 @@ NAME = "RetroPilot AI"
 PORT = 8074                  # not 8064: that is the open-source console's, which may run on the same PC
 PORT_TRIES = 20
 LOG_LIMIT = 5_000_000
+C64_FILES = (".prg", ".d64", ".d71", ".d81", ".g64", ".t64", ".tap", ".crt", ".p00")   # also in installer.nsi
+LARGEST = 20_000_000
 
 
 # ------------------------------------------------------------------ folders, settings, port
@@ -141,6 +148,49 @@ class Instance:
         return True
 
 
+# ------------------------------------------------------------------ files opened from Windows
+def add_file(port: int, file: Path) -> tuple[str, str | None]:
+    """Add a C64 file through the running copy. Returns (the page to show, what went wrong)."""
+    base = f"http://localhost:{port}/"
+    try:
+        if file.suffix.lower() not in C64_FILES:
+            return base, f"{file.name} is not a C64 file {NAME} can open."
+        if file.stat().st_size > LARGEST:
+            return base, f"{file.name} is too large for a C64 file."
+        url = f"http://127.0.0.1:{port}/api/library/import?" + urllib.parse.urlencode({"filename": file.name[-200:]})
+        req = urllib.request.Request(url, data=file.read_bytes(), method="POST",
+                                     headers={"Content-Type": "application/octet-stream"})
+        with urllib.request.urlopen(req, timeout=60) as r:
+            return f"{base}games/{int(json.loads(r.read())['gameId'])}", None
+    except urllib.error.HTTPError as exc:
+        why = ""
+        with contextlib.suppress(Exception):
+            why = str(json.loads(exc.read())["detail"])
+        return base, f"{file.name} could not be added. {why}".strip()
+    except (OSError, ValueError, KeyError, TypeError) as exc:
+        return base, f"{file.name} could not be added. {exc}"
+
+
+def tell(text: str) -> None:
+    ctypes.windll.user32.MessageBoxW(None, text, NAME, 0x40 | 0x10000)       # information, in front
+
+
+def open_in_running(state: State, file: Path | None, headless: bool, wait: float = 60) -> None:
+    """Another copy is running, or just starting: show it, with the file added."""
+    deadline = time.monotonic() + (wait if file else 0)
+    while not (port := state.read().get("port")) and time.monotonic() < deadline:
+        time.sleep(0.2)
+    if not port:
+        if file and not headless:
+            tell(f"{NAME} is still starting. Open {file.name} again in a moment.")
+        return
+    page, problem = add_file(int(port), file) if file else (f"http://localhost:{int(port)}/", None)
+    if not headless:
+        webbrowser.open(page)
+        if problem:
+            tell(problem)
+
+
 # ------------------------------------------------------------------ the web server
 class Server:
     """The console in a background thread; can be restarted when the network choice changes."""
@@ -212,7 +262,7 @@ def start_logging(home: Path) -> Path:
 
 
 # ------------------------------------------------------------------ the small window
-def run_window(server: Server, state: State, one: Instance, home: Path, open_browser: bool) -> None:
+def run_window(server: Server, state: State, one: Instance, home: Path, open_browser: bool, file: Path | None = None) -> None:
     import tkinter as tk
     from tkinter import messagebox
 
@@ -279,7 +329,10 @@ def run_window(server: Server, state: State, one: Instance, home: Path, open_bro
             state.write(port=server.port)
             if not shown["opened"]:
                 shown["opened"] = True
-                webbrowser.open(server.url)
+                if file:                                 # not in this thread: the window must stay alive
+                    threading.Thread(target=open_in_running, args=(state, file, False), daemon=True).start()
+                else:
+                    webbrowser.open(server.url)
         root.after(250, tick)
 
     tk.Button(row, text="Quit", width=12, command=stop).pack(side="left")
@@ -291,7 +344,7 @@ def run_window(server: Server, state: State, one: Instance, home: Path, open_bro
     root.mainloop()
 
 
-def run_headless(server: Server, state: State, one: Instance) -> int:
+def run_headless(server: Server, state: State, one: Instance, file: Path | None = None) -> int:
     server.start(bool(state.read().get("lan")))
     told = False
     while not one.quit_requested():
@@ -300,6 +353,8 @@ def run_headless(server: Server, state: State, one: Instance) -> int:
         if server.ready and not told:
             told = True
             state.write(port=server.port)
+            if file:
+                open_in_running(state, file, headless=True)
         time.sleep(0.2)
     server.stop()
     return 0
@@ -311,16 +366,16 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--headless", action="store_true", help="no window and no browser (for automated tests)")
     p.add_argument("--home", type=Path, help="another folder for data (for automated tests)")
     p.add_argument("--port", type=int, default=PORT)
+    p.add_argument("file", type=Path, nargs="?", help="a C64 file to add to the library")
     a = p.parse_args(argv)
+    file = a.file.absolute() if a.file else None         # before the working folder changes
     home = (a.home or default_home()).resolve()
     one = Instance(home)
     if a.quit:
         return 0 if one.ask_to_quit() else 1
     state = State(home)
     if not one.acquire():
-        port = state.read().get("port")
-        if port and not a.headless:
-            webbrowser.open(f"http://localhost:{int(port)}/")
+        open_in_running(state, file, a.headless)
         return 0
 
     frozen = getattr(sys, "_MEIPASS", None)
@@ -335,8 +390,8 @@ def main(argv: list[str] | None = None) -> int:
     server = Server(a.port)
     try:
         if a.headless:
-            return run_headless(server, state, one)
-        run_window(server, state, one, home, open_browser=True)
+            return run_headless(server, state, one, file)
+        run_window(server, state, one, home, open_browser=True, file=file)
         return 0
     finally:
         state.write(port=None)

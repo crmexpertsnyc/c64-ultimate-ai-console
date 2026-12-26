@@ -122,6 +122,11 @@ try:
     first = json.loads(call("/api/collect/activity")[1])["items"][:1]
     check("a new file reached the library and the C64's stick", bool(first) and first[0]["state"] == "done"
           and (first[0]["c64"] or {}).get("state") == "copied", (first, s["c64"], s["last"]))
+    game = home / "Double Click (1987).prg"              # what Windows does with a double-click on a C64 file
+    game.write_bytes(b"\x01\x08\x0b\x08" + line + b"\x99\x00\x00\x00")
+    subprocess.run([*args, str(game)], env=env, timeout=90)
+    titles = [g["title"] for g in json.loads(call("/api/library?limit=200")[1])["items"]]
+    check("a file opened from Windows is in the library", any("Double Click" in t for t in titles), titles)
     again = subprocess.run(args, env=env, timeout=40)
     check("a second start does nothing", again.returncode == 0 and proc.poll() is None, again.returncode)
 finally:

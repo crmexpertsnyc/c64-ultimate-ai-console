@@ -22,6 +22,7 @@ VIAddVersionKey "LegalCopyright" "See the licenses folder"
 !define MUI_UNICON "${ICON}"
 !define MUI_FINISHPAGE_RUN "$INSTDIR\${EXE}"
 !define MUI_FINISHPAGE_RUN_TEXT "Start ${NAME}"
+!define MUI_COMPONENTSPAGE_SMALLDESC
 !insertmacro MUI_PAGE_WELCOME
 !insertmacro MUI_PAGE_DIRECTORY
 !insertmacro MUI_PAGE_COMPONENTS
@@ -42,6 +43,41 @@ VIAddVersionKey "LegalCopyright" "See the licenses folder"
       Abort
     ${EndIf}
   ${EndIf}
+!macroend
+
+; C64 files. RetroPilot is offered under "Open with" for each, and becomes the program for a double-click only where
+; no other program has the file type (.crt, for one, is a certificate to Windows). Nothing is taken over.
+!define PROGID "RetroPilotAI.C64File"
+!macro EachType Do
+  !insertmacro ${Do} ".prg"
+  !insertmacro ${Do} ".d64"
+  !insertmacro ${Do} ".d71"
+  !insertmacro ${Do} ".d81"
+  !insertmacro ${Do} ".g64"
+  !insertmacro ${Do} ".t64"
+  !insertmacro ${Do} ".tap"
+  !insertmacro ${Do} ".crt"
+  !insertmacro ${Do} ".p00"
+!macroend
+!macro AddType Ext
+  WriteRegStr HKCU "Software\Classes\${Ext}\OpenWithProgids" "${PROGID}" ""
+  WriteRegStr HKCU "Software\Classes\Applications\${EXE}\SupportedTypes" "${Ext}" ""
+  ReadRegStr $1 HKCR "${Ext}" ""
+  ${If} $1 == ""
+    WriteRegStr HKCU "Software\Classes\${Ext}" "" "${PROGID}"
+  ${EndIf}
+!macroend
+!macro RemoveType Ext
+  DeleteRegValue HKCU "Software\Classes\${Ext}\OpenWithProgids" "${PROGID}"
+  DeleteRegKey /ifempty HKCU "Software\Classes\${Ext}\OpenWithProgids"
+  ReadRegStr $1 HKCU "Software\Classes\${Ext}" ""
+  ${If} $1 == "${PROGID}"
+    DeleteRegValue HKCU "Software\Classes\${Ext}" ""
+  ${EndIf}
+  DeleteRegKey /ifempty HKCU "Software\Classes\${Ext}"
+!macroend
+!macro TypesChanged
+  System::Call 'shell32::SHChangeNotify(i 0x08000000, i 0, p 0, p 0)'
 !macroend
 
 Section "${NAME} (required)" SecApp
@@ -75,6 +111,17 @@ Section "Desktop shortcut" SecDesktop
   CreateShortcut "$DESKTOP\${NAME}.lnk" "$INSTDIR\${EXE}"
 SectionEnd
 
+Section "Open C64 files (.prg, .d64 ...) with ${NAME}" SecTypes
+  WriteRegStr HKCU "Software\Classes\${PROGID}" "" "C64 file"
+  WriteRegStr HKCU "Software\Classes\${PROGID}" "FriendlyTypeName" "C64 file"
+  WriteRegStr HKCU "Software\Classes\${PROGID}\DefaultIcon" "" '"$INSTDIR\${EXE}",0'
+  WriteRegStr HKCU "Software\Classes\${PROGID}\shell\open\command" "" '"$INSTDIR\${EXE}" "%1"'
+  WriteRegStr HKCU "Software\Classes\Applications\${EXE}" "FriendlyAppName" "${NAME}"
+  WriteRegStr HKCU "Software\Classes\Applications\${EXE}\shell\open\command" "" '"$INSTDIR\${EXE}" "%1"'
+  !insertmacro EachType AddType
+  !insertmacro TypesChanged
+SectionEnd
+
 Section "Uninstall"
   SetShellVarContext current
   !insertmacro StopRunning
@@ -85,6 +132,10 @@ Section "Uninstall"
   RMDir "$INSTDIR"                               ; only if nothing else is in it
   Delete "$SMPROGRAMS\${NAME}.lnk"
   Delete "$DESKTOP\${NAME}.lnk"
+  !insertmacro EachType RemoveType
+  DeleteRegKey HKCU "Software\Classes\${PROGID}"
+  DeleteRegKey HKCU "Software\Classes\Applications\${EXE}"
+  !insertmacro TypesChanged
   DeleteRegKey HKCU "${UNKEY}"
   DeleteRegKey HKCU "Software\RetroPilotAI"
   ; Games, saves and settings stay unless the person says otherwise (and always stay in a silent uninstall).

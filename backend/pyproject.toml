@@ -1,6 +1,6 @@
 [project]
 name = "c64-ai-console"
-version = "0.7.6"
+version = "0.7.7"
 description = "AI-assisted remote console for the Commodore 64 Ultimate, built on the documented Ultimate REST API."
 requires-python = ">=3.11"
 dependencies = [

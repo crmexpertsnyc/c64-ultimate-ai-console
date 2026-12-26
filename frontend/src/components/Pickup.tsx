@@ -77,7 +77,7 @@ export function PickupPanel() {
         <div key={w.id} className={`pickup-row pickup-${w.state}`} role="status">
           <div>
             <strong>{w.state === 'added' ? '✓ ' : w.state === 'waiting' ? '⏳ ' : ''}{w.title}</strong>
-            {w.state === 'waiting' && <span> Click <b>Download</b> on the itch.io page. The game is added here when it arrives.</span>}
+            {w.state === 'waiting' && <span> Click <b>Download</b> on the itch.io page. The game is added here when it arrives. There is no need to open the file.</span>}
             {w.state === 'added' && <span> is in your library. {w.c64 && (C64[w.c64.state] ?? w.c64.note)}{w.c64?.state === 'waiting' && st.c64Why && ` Waiting: ${st.c64Why}.`}</span>}
             {w.note && <div className="muted small">{w.note}</div>}
             {w.folder && <div className="muted small">Unpacked to {w.folder}</div>}
