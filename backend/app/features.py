@@ -21,7 +21,7 @@ log = logging.getLogger("c64.features")
 FEATURES = ("shop", "repair", "jukebox", "collection", "magazines", "events", "bbs", "game_store", "directory", "platform",
             "tidy", "collect", "stick", "releases", "compat", "doctor", "vault", "manuals", "hidden", "course",
             "preserve", "native", "community", "sentences", "finder", "years",
-            "pickup")
+            "pickup", "library_sync")
 
 
 def _module(path: str) -> ModuleType | None:

@@ -125,6 +125,8 @@ UI edits are stored in `DATA_DIR/settings.json` (created with owner‑only permi
 * **Display** — the C64 at 50 fps with sound; Play buttons jump here and start picture + sound
   automatically. **TV mode** (double‑click / F), **screenshots** (📷 / S), **⏱ latency readout**,
   the Ultimate menu side panel, and **Go live** (Twitch/YouTube RTMP) / **⏺ Record** (MP4).
+* **Library sync** — two copies of RetroPilot at home (say, the Windows app and the browser version) share games, favorites and
+  ratings, both ways, without an account. Nothing is deleted, and nothing leaves your network.
 * **Gallery** — screenshots and recordings: view, share, download, use a screenshot as cover art.
 * **Cover art** — real box art and title screens from the libretro thumbnails collection (~2,800 C64
   titles), CSDB screenshots that pass a quality check, and otherwise the best in‑game frame captured while

@@ -54,6 +54,21 @@ Conventions
 
 Launch methods: `auto, run_prg, load_prg, run_crt, mount_and_load, mount_only, dma_first_prg, t64_extract, p00_extract, sid, mod`.
 
+## Library sync
+
+Two copies of RetroPilot on one computer or in one home network. One connects to the other with a code that works once, and then does
+the syncing. Only this computer or a signed-in device may use these; there is no MCP tool for it. Nothing is deleted on either side.
+
+| | | |
+|---|---|---|
+| GET | `/api/sync` · `/api/sync/nearby` | connected copies and the last sync · other copies on this same computer |
+| POST | `/api/sync/code` · `/api/sync/connect` | a code (10 minutes, once) · `{"url": "192.168.1.20:8064", "code": "ABCD-EFGH"}`; home addresses only |
+| GET | `/api/sync/peers/{id}/preview` | what would be copied, both ways |
+| POST | `/api/sync/peers/{id}/run` | sync now |
+| PATCH, DELETE | `/api/sync/peers/{id}` | `{"auto": true}` once an hour, `{"bringBack": true}` · disconnect |
+
+`/api/sync/v1/…` is for the other copy and needs the key it got when the two were connected.
+
 ## Commands
 
 | Method | Path | Notes |

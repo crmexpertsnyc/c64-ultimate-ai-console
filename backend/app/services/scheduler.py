@@ -292,4 +292,8 @@ def build(container) -> Scheduler:  # noqa: ANN001, C901
             return (await asyncio.to_thread(backup.run))["summary"]
         sch.add(Job("backup", "💾 Backup of your data", "system", DAY, run_backup,
                     note="Library, saves, imports, screenshots, art and settings — to your backup folder"))
+    sync = getattr(c, "library_sync", None)
+    if sync is not None:
+        sch.add(Job("library-sync", "Library sync with your other RetroPilot", "library", HOUR, sync.run_auto, sync.why_not,
+                    note="Games, favorites and ratings, both ways. Only copies you connected and switched on"))
     return sch

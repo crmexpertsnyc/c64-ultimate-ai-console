@@ -326,6 +326,7 @@ def init_db(url: str) -> sessionmaker:
         events,
         hidden,
         jukebox,
+        library_sync,
         magazines,
         manuals,
         media_notes,

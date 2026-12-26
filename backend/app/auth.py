@@ -28,7 +28,7 @@ SESSION_DAYS = 30
 ITERATIONS = 240_000
 LOCAL_HOSTS = {"127.0.0.1", "::1", "localhost"}
 PROXY_HEADERS = (b"x-forwarded-for", b"x-forwarded-host", b"tailscale-user-login", b"forwarded", b"x-real-ip")
-PUBLIC_API = ("/api/auth/", "/api/health")
+PUBLIC_API = ("/api/auth/", "/api/health", "/api/sync/v1/")   # sync/v1 checks its own key: api/library_sync_api.py
 MAX_FAILURES, FAILURE_WINDOW = 5, 300.0
 
 _failures: dict[str, list[float]] = {}

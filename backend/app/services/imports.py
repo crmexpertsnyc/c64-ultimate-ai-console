@@ -114,6 +114,19 @@ class ImportService:
                 log.info("cover art for imported game failed: %s", exc)
         return game_id
 
+    async def add_files(self, files: list[tuple[str, bytes]], title: str, source: str) -> int:
+        """All files of one game that is already sorted out elsewhere (every version of it, not only the best one)."""
+        digest = hashlib.sha1(b"".join(hashlib.sha1(d).digest() for _, d in files)).hexdigest()[:10]
+        folder = self.root / f"{_slug(title)}-{digest}"
+        async with self._lock:
+            existing = self._game_in(folder)
+            if existing:
+                return existing
+            folder.mkdir(parents=True, exist_ok=True)
+            for name, data in files:
+                await asyncio.to_thread(safe_cache_path(folder, name).write_bytes, data)
+            return await asyncio.to_thread(self._index, folder, title, source, None)
+
     async def import_url(self, url: str, title: str | None = None) -> int:
         """Direct download — CSDb only (other sites are opened by the user, who then drops the file in)."""
         filename, data, url = await self.download(url)
