@@ -75,7 +75,7 @@ export interface LibraryQuery {
   joystick_port?: number
   place?: PlaceFilter
   fits?: string
-  sort?: SortOrder
+  sort?: SortOrder | 'added'
   limit?: number
   offset?: number
 }

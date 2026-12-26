@@ -9,6 +9,7 @@ import { useToast } from './Toasts'
 import { SettingsBanner } from './CompatCard'
 import { Dot } from './common'
 import { ShareButton } from './ShareAccess'
+import { PickupPanel } from './Pickup'
 import { ProfileSwitcher } from './ProfileSwitcher'
 import { newsSeenAt } from '../pages/NewsPage'
 import { CommandPalette } from './CommandPalette'
@@ -136,6 +137,7 @@ export function Layout() {
         <main className="content">
           <PasswordNudge />
           <SettingsBanner />
+          <PickupPanel />
           <Outlet />
         </main>
         <Tour />

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { Card, Empty, Spinner } from '../components/common'
+import { GetOnItch } from '../components/Pickup'
 import { PlayChoice } from '../components/PlayChoice'
 import { useToast } from '../components/Toasts'
 import { useLive } from '../hooks/useLive'
@@ -26,7 +27,7 @@ export interface NewsItem {
   playable: boolean
   gameId: number | null
   publishedAt: string | null
-  stats: { downloads?: number; comments?: number; votes?: number; rating?: number; ratings?: number; rank?: number; stars?: number; views?: number; likes?: number } | null
+  stats: { downloads?: number; comments?: number; votes?: number; rating?: number; ratings?: number; rank?: number; stars?: number; webOnly?: boolean; views?: number; likes?: number } | null
   popularity: number | null   // 0-100: share of this source's recent items it beats
   trend: number | null        // the same, per day since release (what's hot right now)
 }
@@ -135,6 +136,10 @@ export function NewsPage() {
 
   const [week, setWeek] = useState<Week | null>(null)
   const [hidden, setHidden] = useState<HiddenEntry[]>([])
+  useEffect(() => {                                 // a download from itch.io has reached the library
+    window.addEventListener('pickup-added', load)
+    return () => window.removeEventListener('pickup-added', load)
+  }, [load])
   const loadHidden = useCallback(() => { get<{ items: HiddenEntry[] }>('/api/hidden').then((r) => setHidden(r.items.filter((x) => x.kind === 'news' || x.kind === 'source'))).catch(() => {}) }, [])
   useEffect(loadHidden, [loadHidden])
   const hide = async (kind: 'news' | 'source', key: string, label: string) => {
@@ -296,12 +301,13 @@ export function NewsPage() {
               {!!r.alsoAt?.length && <span className="small">Also at {r.alsoAt.map((a, i) => <span key={a.url}>{i > 0 && ', '}<a href={a.url} target="_blank" rel="noopener noreferrer">{a.sourceLabel}</a></span>)}</span>}
               <StatLine item={r} />
               <div className="release-actions">
-                {r.playable ? (
+                {r.playable || r.gameId ? (
                   <PlayChoice busy={busy === r.id} onC64={() => play(r, 'c64')} onBrowser={() => play(r, 'browser')} />
                 ) : r.source.startsWith('store:') ? (
                   <a className="btn btn-sm btn-primary" href={r.url} target="_blank" rel="noopener noreferrer" title={`Buy it from ${r.sourceLabel} (new tab)`}>🛍 Buy ↗</a>
-                ) : r.url.includes('.itch.io/') ? (
-                  <a className="btn btn-sm" href={r.url} target="_blank" rel="noopener noreferrer" title="Play, download or support the developer on itch.io (new tab)">▶ On itch.io ↗</a>
+                ) : r.url.includes('.itch.io/') ? (r.source === 'itch-amiga' || r.stats?.webOnly ? (
+                  <a className="btn btn-sm" href={r.url} target="_blank" rel="noopener noreferrer" title="Play, download or support the developer on itch.io (new tab)">{r.stats?.webOnly ? '▶ Play on itch.io ↗' : '▶ On itch.io ↗'}</a>
+                ) : <GetOnItch title={r.title} url={r.url} newsId={r.id} />
                 ) : null}
                 {(r.playable || r.source === 'csdb' || r.source === 'pouet') && <a className="btn btn-ghost btn-sm" href={r.url} target="_blank" rel="noopener noreferrer">{r.source === 'pouet' ? 'Pouët' : 'CSDb'} ↗</a>}
                 {r.gameId && <button className="btn btn-ghost btn-sm" onClick={() => navigate(`/games/${r.gameId}`)} title="In your library">▤</button>}

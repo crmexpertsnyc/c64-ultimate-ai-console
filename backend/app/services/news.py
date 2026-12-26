@@ -367,13 +367,15 @@ def parse_csdb_page(page: str) -> dict[str, Any]:
 
 
 def parse_itch_page(page: str) -> dict[str, Any]:
-    """An itch.io game page → {ratings, stars} from its structured data (no rating yet → zeros)."""
+    """An itch.io game page → {ratings, stars} from its structured data (no rating yet → zeros), and webOnly for a game
+    that is only played on its page: nothing to download."""
+    only = {"webOnly": True} if "html-classic" in page and not re.search(r"upload_name|buy_btn|download_btn", page) else {}
     block = re.search(r'"aggregateRating"\s*:\s*\{([^}]*)\}', page)
     count = re.search(r'"ratingCount"\s*:\s*"?(\d+)', block.group(1)) if block else None
     value = re.search(r'"ratingValue"\s*:\s*"?([\d.]+)', block.group(1)) if block else None
     if not count or not value:
-        return {"ratings": 0}
-    return {"ratings": int(count.group(1)), "stars": float(value.group(1))}
+        return {"ratings": 0, **only}
+    return {"ratings": int(count.group(1)), "stars": float(value.group(1)), **only}
 
 
 def _bayes(avg: float | None, n: int, prior: float, weight: int = 8) -> float:
@@ -837,6 +839,16 @@ class NewsService:
             if n:
                 n.game_id = game_id
                 s.commit()
+
+    async def web_only(self, url: str) -> bool:
+        """Whether an itch.io game can only be played on its page. Remembered for its place in What's new."""
+        stats = parse_itch_page(await self._fetch(url))
+        if stats.get("webOnly"):
+            with self.sf() as s:
+                for n in s.scalars(select(NewsItem).where(NewsItem.url == url)):
+                    n.stats = {**(n.stats or {}), "webOnly": True}
+                s.commit()
+        return bool(stats.get("webOnly"))
 
     # ------------------------------------------------------------ 🤖 digest
     async def make_digest(self) -> dict[str, Any]:

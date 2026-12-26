@@ -76,8 +76,8 @@ Lemon64**) — the console searches those sites (needs the Brave key) and shows 
 
 * **CSDb release** — fetched automatically (Assembly64 mirrors CSDb releases under the same id; otherwise
   **⬇ Add from CSDb** downloads the release file from csdb.dk). Then 📺 Play on C64 / 💻 Play in browser.
-* **itch.io** — **▶ Play on itch.io ↗** (the game's browser build, on itch) or **🛒 Get it on itch.io ↗**
-  (buy / name your price / download). itch.io pages cannot be embedded, and buying there supports the developer.
+* **itch.io** — **▶ Play on itch.io ↗** (the game's browser build, on itch) or **⬇ Get it on itch.io ↗**
+  (buy / name your price / download; the finished download is picked up from this PC's Downloads folder). itch.io pages cannot be embedded, and buying there supports the developer.
 * **Lemon64** — link to the game page.
 * **⬆ Add downloaded file** / Library → **⬆ Add game file** (or drag & drop): .prg .d64 .crt .t64 .p00 .g64 .tap
   .zip … go to `DATA_DIR/imports/` and play like any other title. The same file is never added twice.

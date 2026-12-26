@@ -176,6 +176,8 @@ export interface Game {
   coverUrl: string | null
   favorite: boolean
   lastPlayed: string | null
+  /** When it came into the library. */
+  addedAt?: string
   playCount: number
   sourceRoot: string | null
   /** What the file name says about the version: "pal, german". */

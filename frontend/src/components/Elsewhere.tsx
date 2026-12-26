@@ -2,6 +2,7 @@ import { useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { api, errorMessage } from '../services/api'
 import type { CatalogItem } from '../shared/types'
+import { GetOnItch } from './Pickup'
 import { PlayChoice } from './PlayChoice'
 import { ArchivePlay } from './ArchiveSearch'
 import type { ArchiveResult } from './ArchiveSearch'
@@ -27,7 +28,7 @@ export async function importFile(file: File, title?: string): Promise<number> {
 
 /**
  * Where a game lives outside the catalog, with what you can do there:
- *   itch.io → ▶ Play on itch.io ↗ / Get it on itch.io ↗ (new tab), then ⬆ Add the downloaded file
+ *   itch.io → ▶ Play or get it on itch.io ↗ / Get it on itch.io ↗ (new tab); the download is picked up by itself (Pickup.tsx)
  *   CSDb    → ⬇ Add from CSDb (downloads the release), Lemon64 → page link
  * Once added, the game plays 📺 on the C64 or 💻 in the browser like any other.
  */
@@ -71,12 +72,7 @@ export function ElsewhereLinks({ title, results }: { title: string; results: Els
             title={archive.title ?? archive.label}>{archive.label} ↗</a>
         </>
       )}
-      {itch && (
-        <a className="btn btn-sm" href={itch.url} target="_blank" rel="noopener noreferrer"
-          title={itch.playable ? 'Plays in your browser on itch.io (opens a new tab) — you can also support the developer there'
-            : 'Buy, name your price or download it on itch.io (new tab), then add the file here with ⬆'}>
-          {itch.playable ? '▶ Play on itch.io ↗' : '🛒 Get it on itch.io ↗'}</a>
-      )}
+      {itch && <GetOnItch title={title} url={itch.url} label={itch.playable ? '▶ Play or get it on itch.io ↗' : '⬇ Get it on itch.io ↗'} />}
       {csdb && !csdb.catalog && (
         <button className="btn btn-sm" disabled={busy} onClick={() => fromCsdb(csdb)} title="Download this release from CSDb into your library">
           ⬇ Add from CSDb</button>

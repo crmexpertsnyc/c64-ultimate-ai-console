@@ -113,6 +113,8 @@ UI edits are stored in `DATA_DIR/settings.json` (created with owner‑only permi
   metadata editing and the disk directory.
 * **Release years** — finds when each game first came out (the earliest release in CSDb, through the online catalog). You see every
   year before anything changes. Every list of games can be sorted by year, oldest or newest first.
+* **Get it on itch.io** — download a game on its itch.io page, and the app unpacks it and adds it to the library by itself (in a browser
+  on the PC the app runs on).
 * **On my C64** — the games on the Ultimate's own USB stick: play them from there or add them to the library.
 * **Mouse** — firmware 1.2.1+: use your phone as a trackpad, or 🖱 on the live picture to use your own mouse on the C64.
 * **Desktop** — C64 Screen → 🖥 Desktop: the C64 fills your screen and your mouse and keyboard work on it (GEOS, C64 OS, paint programs).

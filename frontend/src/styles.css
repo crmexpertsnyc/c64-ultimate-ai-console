@@ -145,6 +145,10 @@ input:focus, select:focus, textarea:focus, .btn:focus-visible, .chip:focus-visib
   padding: .3rem .75rem; cursor: pointer; font: inherit; font-size: .85rem;
 }
 .chip:hover, .chip.on { border-color: var(--accent); background: rgba(124, 112, 218, .18); }
+.pickup { position: fixed; right: 1rem; bottom: 1rem; z-index: 40; display: grid; gap: .5rem; width: min(460px, calc(100vw - 2rem)); max-height: 60vh; overflow: auto; }
+.pickup-row { display: flex; flex-wrap: wrap; gap: .6rem 1rem; align-items: center; padding: .8rem 1rem; border-radius: 12px; border: 1px solid rgba(111, 182, 216, .6); background: var(--card-2); box-shadow: 0 8px 30px rgba(0, 0, 0, .5); }
+.pickup-added { border-color: rgba(95, 209, 110, .8); }
+.pickup-row > div:first-child { flex: 1 1 14rem; min-width: 0; overflow-wrap: anywhere; }
 .sort-by { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; }
 .chips { display: flex; flex-wrap: wrap; gap: .4rem; margin-top: .6rem; }
 .tag { font-size: .72rem; padding: .08rem .45rem; border-radius: 5px; background: var(--card-2); color: var(--muted); font-weight: 700; }
@@ -1034,3 +1038,5 @@ a:focus-visible, summary:focus-visible, button:focus-visible, [role="button"]:fo
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; scroll-behavior: auto !important; }
 }
+
+@media (max-width: 800px) { .pickup { bottom: 5rem; } }

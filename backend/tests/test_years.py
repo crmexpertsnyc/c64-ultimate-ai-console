@@ -49,6 +49,9 @@ def test_the_library_is_sorted_by_year_across_pages(c, tmp_path):
     assert get(sort="year") == ["Gamma", "Delta", "Alpha", "Beta"]
     assert get(sort="year_desc") == ["Alpha", "Delta", "Gamma", "Beta"]
     assert get(sort="year", limit=2, offset=2) == ["Alpha", "Beta"]
+    assert get(sort="added") == ["Delta", "Gamma", "Beta", "Alpha"], "the last one added comes first"
+    assert get(sort="added", limit=2, offset=2) == ["Beta", "Alpha"]
+    assert all(g["addedAt"].endswith("+00:00") for g in c.get("/api/library").json()["items"])
     assert c.get("/api/library", params={"sort": "size"}).status_code == 422
 
 

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import difflib
 from datetime import UTC, datetime
-from typing import Any
+from typing import Any, Literal
 
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session, selectinload
@@ -41,6 +41,7 @@ def game_to_dict(g: Game, include_media: bool = True) -> dict[str, Any]:
         "loadCommand": g.load_command, "runAfterLoad": g.run_after_load, "resetBeforeLoad": g.reset_before_load,
         "startupDelay": g.startup_delay, "loadTimeout": g.load_timeout, "needsFire": g.needs_fire,
         "notes": g.notes, "tags": g.tags or [], "coverUrl": g.cover_url, "favorite": g.favorite,
+        "addedAt": g.created_at.replace(tzinfo=g.created_at.tzinfo or UTC).isoformat(),
         "lastPlayed": g.last_played.isoformat() if g.last_played else None, "playCount": g.play_count,
         "sourceRoot": g.source_root,
         "version": (g.extra or {}).get("version"),  # what the file name says: "pal, cr flt"
@@ -92,7 +93,7 @@ class LibraryRepository:
                category: str | None = None, multiplayer: bool | None = None, joystick_port: int | None = None,
                place: PlaceFilter | None = None, unplayed: bool = False, no_joystick: bool = False,
                year_from: int | None = None, year_to: int | None = None, fits: str | None = None,
-               sort: Sort | None = None, limit: int = 60, offset: int = 0) -> tuple[list[Game], int]:
+               sort: Sort | Literal["added"] | None = None, limit: int = 60, offset: int = 0) -> tuple[list[Game], int]:
         stmt = select(Game).options(selectinload(Game.media))
         if q:
             like = f"%{q.lower()}%"
@@ -141,6 +142,8 @@ class LibraryRepository:
         order = [Game.last_played.desc()] if recent and not sort else [Game.title.asc()]
         if sort in ("year", "year_desc"):               # not known: last, whichever way it is sorted
             order = [Game.year.is_(None), Game.year.desc() if sort == "year_desc" else Game.year.asc(), *order]
+        if sort == "added":
+            order = [Game.created_at.desc(), Game.id.desc()]
         games = list(self.s.scalars(stmt.order_by(*order).limit(limit).offset(offset)).unique())
         no_filters = not (favorites or recent or fmt or publisher or year or genre or category or joystick_port or place
                           or multiplayer is not None or unplayed or no_joystick or year_from or year_to)

@@ -18,6 +18,8 @@ from any screen (PC, tablet, phone, TV). Copying games to the C64, blank disks a
 | Files | Copy to USB/SD or a TeensyROM with preview and read-back check, blank and save disks, sync (simulator only so far) |
 | On my C64 | The games on the C64's own stick: see them, play them from there, add them to the app. The list follows what the app copies (playing from the stick works on a real C64 Ultimate; with a TeensyROM in the port its menu comes first, and the app says which key to press) |
 | Release years | Finds when each game first came out (the earliest release in CSDb), in the app and on the stick. Suggestions only; the year of a later version stays visible |
+| Newest games first | The library opens with the games you added last on top, with the date; Title and Year are one click away |
+| Get it on itch.io | Opens the game's page; the download you make there is unpacked, added to the library and copied to the C64's stick by itself (only in a browser on the PC the app runs on; works with a real itch.io download) |
 | Devices | Machines, drives, capability report, read-only hardware settings, input inspector |
 | Create | AI Studio: write, check and load Commodore BASIC |
 

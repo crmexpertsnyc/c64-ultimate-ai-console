@@ -1,3 +1,4 @@
+import { GetOnItch } from '../components/Pickup'
 import { useEffect, useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { Empty, Spinner } from '../components/common'
@@ -123,8 +124,8 @@ export function StorePage() {
                 <span className="muted small">{i.maker}{shops[i.shop] && shops[i.shop].country !== 'Worldwide' ? ` · ${shops[i.shop].country}` : ''}</span>
                 {i.formats.length > 0 && <span className="muted small">{i.formats.map((f) => `${FORMAT_ICON[f] ?? ''} ${f}`).join(' · ')}</span>}
                 <Price item={i} />
-                <a className={`btn btn-sm ${i.stock === 'out' ? 'btn-ghost' : 'btn-primary'}`} href={i.url} target="_blank" rel="noopener noreferrer"
-                  title={`Opens ${new URL(i.url).hostname}`}>{i.stock === 'out' ? 'View ↗' : i.stock === 'preorder' ? 'Pre-order ↗' : 'Buy ↗'}</a>
+                {i.shop === 'itch' ? <GetOnItch title={i.title} url={i.url} label="Buy ↗" className="btn btn-sm btn-primary" /> : <a className={`btn btn-sm ${i.stock === 'out' ? 'btn-ghost' : 'btn-primary'}`} href={i.url} target="_blank" rel="noopener noreferrer"
+                  title={`Opens ${new URL(i.url).hostname}`}>{i.stock === 'out' ? 'View ↗' : i.stock === 'preorder' ? 'Pre-order ↗' : 'Buy ↗'}</a>}
               </article>
             ))}
           </div>
@@ -182,7 +183,7 @@ function Details({ item, all, shops, onClose, onPick }: {
         <div className="modal-foot">
           <button className="btn btn-ghost" onClick={onClose}>Close</button>
           <button className="btn" onClick={wish} disabled={wished}>{wished ? '⭐ On your wishlist' : '☆ Wishlist'}</button>
-          <a className="btn btn-primary" href={item.url} target="_blank" rel="noopener noreferrer">{item.stock === 'out' ? 'View' : item.stock === 'preorder' ? 'Pre-order' : 'Buy'} at {new URL(item.url).hostname.replace(/^www\./, '')} ↗</a>
+          {item.shop === 'itch' ? <GetOnItch title={item.title} url={item.url} label="Buy at itch.io ↗" className="btn btn-primary" /> : <a className="btn btn-primary" href={item.url} target="_blank" rel="noopener noreferrer">{item.stock === 'out' ? 'View' : item.stock === 'preorder' ? 'Pre-order' : 'Buy'} at {new URL(item.url).hostname.replace(/^www\./, '')} ↗</a>}
         </div>
       </div>
     </div>

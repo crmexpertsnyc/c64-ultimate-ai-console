@@ -9,7 +9,7 @@ import { importFile } from '../components/Elsewhere'
 import { useToast } from '../components/Toasts'
 import { useLive } from '../hooks/useLive'
 import { api, errorMessage } from '../services/api'
-import type { DetailsJob, LibraryQuery, SortOrder } from '../services/api'
+import type { DetailsJob, LibraryQuery } from '../services/api'
 import { looksLikeSentence, releases } from '../services/releases'
 import type { Found } from '../services/releases'
 import { FILTERS, isFilter, shownFilters } from '../services/places'
@@ -18,7 +18,18 @@ import type { Game } from '../shared/types'
 
 const PAGE = 48
 
-const sortOf = (v: string | null): SortOrder | undefined => (v === 'year' || v === 'year_desc' ? v : undefined)
+type Sort = 'added' | 'title' | 'played' | 'year' | 'year_desc'
+/** Newest first, unless something else was picked. Recently played has its own order. */
+const sortOf = (p: URLSearchParams): Sort => {
+  const v = p.get('sort')
+  return v === 'title' || v === 'year' || v === 'year_desc' || v === 'added' ? v : p.get('recent') === '1' ? 'played' : 'added'
+}
+
+function added(at: string): string {
+  const d = new Date(at), day = (x: Date) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime()
+  const ago = Math.round((day(new Date()) - day(d)) / 86400000)
+  return ago <= 0 ? 'Added today' : ago === 1 ? 'Added yesterday' : `Added ${d.toLocaleDateString()}`
+}
 
 export function Library() {
   const [params, setParams] = useSearchParams()
@@ -40,6 +51,7 @@ export function Library() {
   const storage = places?.volumes.map((v) => `${v.id}${v.connected}`).join() ?? ''
 
   const [details, setDetails] = useState<DetailsJob | null>(null)
+  const sort = sortOf(params)
   const query: LibraryQuery = useMemo(() => ({
     q: params.get('q') ?? undefined,
     favorites: params.get('favorites') === '1',
@@ -54,12 +66,18 @@ export function Library() {
     no_joystick: params.get('keyboard') === '1',
     joystick_port: params.get('port') ? Number(params.get('port')) : undefined,
     fits: params.get('fits') ?? undefined,
-    sort: sortOf(params.get('sort')),
+    sort: sort === 'played' ? undefined : sort,
     place: isFilter(params.get('place')) ? params.get('place') as keyof typeof FILTERS : undefined,
     offset: Number(params.get('offset') ?? 0),
     limit: PAGE,
-  }), [params])
+  }), [params, sort])
 
+  const [arrived, setArrived] = useState(0)           // a download from itch.io came in while this page is open
+  useEffect(() => {
+    const on = () => setArrived((n) => n + 1)
+    window.addEventListener('pickup-added', on)
+    return () => window.removeEventListener('pickup-added', on)
+  }, [])
   const [understood, setUnderstood] = useState<Found | null>(null)
   useEffect(() => {
     let cancelled = false
@@ -74,11 +92,11 @@ export function Library() {
       .catch((e) => toast(errorMessage(e), 'error'))
       .finally(() => !cancelled && setLoading(false))
     return () => { cancelled = true }
-  }, [query, toast, scan?.running, coverVersion, details?.running, storage])
+  }, [query, toast, scan?.running, coverVersion, details?.running, storage, arrived])
 
-  useEffect(() => { api.places().then(setPlaces).catch(() => {}) }, [scan?.running, status?.connected])
+  useEffect(() => { api.places().then(setPlaces).catch(() => {}) }, [scan?.running, status?.connected, arrived])
 
-  useEffect(() => { api.facets().then(setFacets).catch(() => {}) }, [scan?.running, details?.running])
+  useEffect(() => { api.facets().then(setFacets).catch(() => {}) }, [scan?.running, details?.running, arrived])
 
   // Debounced search box → URL.
   useEffect(() => {
@@ -246,8 +264,8 @@ export function Library() {
       </div>
 
       {!understood && (
-        <div className="place-row"><SortBy value={query.sort ?? 'title'} others={[['title', query.recent ? 'Last played' : 'Title']]}
-          onChange={(s) => set('sort', s === 'title' ? null : s)} /></div>)}
+        <div className="place-row"><SortBy<Sort> value={sort} others={[...(query.recent ? [['played', 'Last played'] as [Sort, string]] : []), ['added', 'Newest added'], ['title', 'Title']]}
+          onChange={(s) => set('sort', s === 'played' || (s === 'added' && !query.recent) ? null : s)} /></div>)}
       {places && (
         <div className="place-row" role="group" aria-label="Where the game is">
           <span className="muted small">Where:</span>
@@ -295,6 +313,7 @@ export function Library() {
                 <div className="muted small">
                   {[g.publisher, g.year, g.format.toUpperCase(), g.numDisks > 1 ? `${g.numDisks} disks` : null, g.version, g.releaseYear && g.releaseYear !== g.year ? `this version ${g.releaseYear}` : null].filter(Boolean).join(' · ')}
                 </div>
+                {sort === 'added' && !understood && g.addedAt && <div className="muted small">{added(g.addedAt)}</div>}
                 <Places places={g.places} />
               </div>
               <div className="game-actions">

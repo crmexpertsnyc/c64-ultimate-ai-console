@@ -45,7 +45,8 @@ async def library(
     unplayed: bool = Query(False, description="Games that were never started from the console"),
     no_joystick: bool = Query(False, description="Only games known to work from the keyboard"),
     year_from: int | None = None, year_to: int | None = None,
-    sort: Sort | None = Query(None, description="By title, or by release year: oldest (year) or newest (year_desc) first"),
+    sort: Sort | Literal["added"] | None = Query(
+        None, description="By title, by release year (oldest: year, newest: year_desc), or last added to the library first"),
     limit: int = Query(60, ge=1, le=500), offset: int = Query(0, ge=0), c: Container = Depends(get_container),
 ):
     with c.sf() as s:
